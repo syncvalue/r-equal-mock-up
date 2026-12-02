@@ -427,7 +427,7 @@ function ownTodos(full) {
 }
 // 出品する: 読み取った商品。Webに出品するなら準備を始めて開く、業者へ出荷なら一覧に入れる
 function ppScan(raw) {
-  const fail = (r) => ({ ok: false, text: `${r.code ? `${r.code}: ` : ''}${reasonText(r.reason)}` });
+  const fail = (r) => ({ ok: false, text: `${r.code ? `${r.code}: ` : ''}${r.message ?? reasonText(r.reason)}` });
   if (ui.pp.mode === 'sheet') {
     const r = addToCart(ui.pp.cart, ownRows(), board(), raw);
     ui.pp = { ...ui.pp, cart: r.cart, last: r.ok ? { ok: true, text: `${r.unit.name}（${r.code}）を入れました` } : fail(r) };

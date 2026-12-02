@@ -3,7 +3,8 @@
 // 出品先は Web（ヤフオクはAPI、メルカリは管理画面で出品して記録）だけ。業者へ出荷（アプレ・スターバイヤーズ）は、別の流れ（listBatch と出品リスト）。
 // 操作はすべて新しい board を返す。
 import { SITES, siteOf, listingsOf, listReason, priceOf, rowByCode, norm, listBatch } from './listingBoard.js';
-import { addDays } from './salesCycle.js';
+import { addDays, weekLabel } from './salesCycle.js';
+import { dateKey } from './workday.js';
 
 export const MAX_PHOTOS = 10;
 export const WEB_SITES = SITES.filter((s) => s.how === 'web');
@@ -29,7 +30,16 @@ export function startDraft(board, rows, raw, { at = Date.now(), by = '' } = {}) 
   if (!row) return { ok: false, board, code, reason: 'unknown' };
   if (draftOf(board, row.unit.code)) return { ok: true, board, code: row.unit.code, unit: row.unit, existing: true };
   const ls = listingsOf(board, row.unit.code);
+  // 出品中（公開待ちを含む）の商品は、出品できない（2026-12-02。ほかの出品先に足すことも、ここではしない）
+  const active = ls.filter((l) => l.status === 'active');
+  const names = (list) => SITES.filter((s) => list.some((l) => l.site === s.key)).map((s) => s.label).join('・');
+  if (active.length) {
+    const sched = active.find((l) => l.startsOn && l.startsOn > dateKey(new Date(at)));
+    return { ok: false, board, code, reason: 'listed', message: sched ? `すでに出品の登録が済んでいます（${weekLabel(sched.startsOn)}に公開。${names(active)}）` : `すでに出品中です（${names(active)}）` };
+  }
   const reason = listReason(row, ls);
+  if (reason === 'cooling') return { ok: false, board, code, reason, message: `まだ出品できません。クーリングオフの保管中です（${weekLabel(addDays(row.coolEnd, 1))}から出品できます）` };
+  if (reason === 'notStock') return { ok: false, board, code, reason, message: 'まだ出品できません。入庫していないか、移動中・返品対応中などです' };
   if (reason) return { ok: false, board, code, reason };
   const draft = {
     code: row.unit.code, title: titleTemplate(row.unit), description: descriptionTemplate(row.unit), photos: [], price: priceOf(row.unit, ls), minPrice: priceOf(row.unit, ls), // price: 開始価格／minPrice: 最低落札価格（ヤフオク・ラクマ・メルカリ。2026-12-02）

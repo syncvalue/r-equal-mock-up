@@ -91,7 +91,7 @@ test('画面: 出品する（準備の一覧・編集・業者に渡す）と、
   const s = buildSample(NOW);
   const own = W.buildRows(W.scopeState(s, OSAKA.id, M), NOW);
   let b = L.demoBoard(W.buildRows(s, NOW), M, NOW);
-  const code = own.find((r) => r.canList).unit.code;
+  const code = L.unlistedStock(own, b)[0].unit.code;
   b = P.startDraft(b, own, code, { at: NOW, by: '小川 直樹' }).board;
   const ps = { mode: 'web', open: code, cart: [], sites: [], last: null };
   const html = prepTab(own, b, ps, NOW);
@@ -126,4 +126,18 @@ test('出品の作業量: 今日出品できる（一覧）／明日クーリン
   let b = L.listBatch(L.emptyBoard(), r, { codes: ['D'], sites: ['yahoo'], at: T }).board;
   const f = L.listingForecast(r, b, W.dateOf(T));
   assert.deepEqual([f.today.map((x) => x.unit.code), f.tomorrow, f.later], [['A'], 1, 1]);
+});
+
+test('出品できない商品を読み取ったら、理由を出して、下書きを始めない（出品中・公開待ち・クーリングオフ中・入庫前）', () => {
+  let b = L.listBatch(L.emptyBoard(), rows(), { codes: ['A'], sites: ['yahoo', 'mercari'], at: NOW }).board;
+  const listed = start(b, 'A');
+  assert.deepEqual([listed.ok, listed.reason, listed.message], [false, 'listed', 'すでに出品中です（ヤフオク・メルカリ）']);
+  assert.equal(P.draftsOf(listed.board).length, 0);
+  b = P.listDraft(P.addDraftPhoto(start(L.emptyBoard(), 'B').board, 'B', 'p'), rows(), 'B', { at: NOW, publish: '2026-12-07' }).board;
+  assert.equal(start(b, 'B').message, 'すでに出品の登録が済んでいます（12/7(月)に公開。ヤフオク・ラクマ）');
+  const c = start(L.emptyBoard(), 'D');
+  assert.equal(c.reason, 'cooling');
+  assert.match(c.message, /^まだ出品できません。クーリングオフの保管中です（\d+\/\d+\(.\)から出品できます）$/);
+  const pending = P.startDraft(L.emptyBoard(), W.buildRows({ units: [unit('E', { status: 'pending', storedAt: null })], records: {}, returns: [], transfers: [] }, NOW), 'E');
+  assert.equal(pending.message, 'まだ出品できません。入庫していないか、移動中・返品対応中などです');
 });
