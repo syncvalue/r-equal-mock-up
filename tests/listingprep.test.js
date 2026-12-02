@@ -1,0 +1,106 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const mem = new Map();
+globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+
+const W = await import('../src/warehouse.js');
+const L = await import('../src/listingBoard.js');
+const P = await import('../src/listingPrep.js');
+const { DEFAULT_MASTER: M } = await import('../src/warehouseMaster.js');
+const { buildSample } = await import('../src/warehouseSample.js');
+const [OSAKA] = M.warehouses;
+
+const NOW = new Date(2026, 11, 2, 12, 0).getTime();
+const day = (n) => new Date(2026, 11, 2 - n, 10, 0).getTime();
+const unit = (code, over = {}) => ({
+  code, visitId: `V-${code}`, userId: 'u01', customerName: '山田 花子', at: day(20), date: W.dateOf(day(20)), itemId: code, name: `ルイ・ヴィトン 商品${code}`, category: 'ブランドバッグ', rank: 'A', n: 1, qty: 1, price: 10000,
+  sealColor: 'yellow', status: 'stored', storedAt: day(20), location: OSAKA.locations[0], by: 'x', warehouseId: OSAKA.id, ...over,
+});
+const rows = () => W.buildRows({ units: [unit('A'), unit('B'), unit('D', { at: day(3), date: W.dateOf(day(3)) })], records: {}, returns: [], transfers: [] }, NOW);
+const start = (b, raw) => P.startDraft(b, rows(), raw, { at: NOW, by: '小川 直樹' });
+const ready = (b, code) => {
+  let x = P.updateDraft(b, code, { title: 'ルイ・ヴィトン 商品A', description: '状態の良い品です' });
+  x = P.addDraftPhoto(x, code, 'data:image/png;base64,AAA');
+  return x;
+};
+
+test('出品の準備: QRで商品を特定すると、準備（下書き）ができる。タイトル・説明文はひな形、価格は目安、出品先はヤフオク・楽天', () => {
+  const r = start(L.emptyBoard(), ' a ');
+  assert.ok(r.ok && !r.existing);
+  assert.equal(r.code, 'A');
+  const d = P.draftOf(r.board, 'A');
+  assert.ok(d.title.includes('ルイ・ヴィトン 商品A'));
+  assert.ok(d.description.includes('ブランドバッグ') && d.description.includes('A'));
+  assert.deepEqual([d.price, d.sites, d.photos, d.by, d.createdAt], [13000, ['yahoo', 'rakuten'], [], '小川 直樹', NOW]);
+  assert.ok(start(r.board, 'A').existing); // 同じ商品をもう一度読んでも、準備は1つ
+  assert.equal(P.draftsOf(start(r.board, 'A').board).length, 1);
+  assert.equal(start(L.emptyBoard(), 'D').reason, 'cooling');
+  assert.equal(start(L.emptyBoard(), 'ZZ').reason, 'unknown');
+  assert.equal(start(L.emptyBoard(), '').reason, 'empty');
+});
+
+test('出品の準備: そろっていないもの（タイトル・説明文・写真・価格・出品先）を出す。出品先は、Web（ヤフオク・楽天・メルカリ）だけ', () => {
+  let b = start(L.emptyBoard(), 'A').board;
+  assert.deepEqual(P.draftProblems(P.draftOf(b, 'A')), ['photos']); // ひな形でタイトル・説明文は入っている
+  b = P.updateDraft(b, 'A', { title: '  ', description: '', price: 0 });
+  assert.deepEqual(P.draftProblems(P.draftOf(b, 'A')), ['title', 'description', 'photos', 'price']);
+  b = P.updateDraft(b, 'A', { site: 'yahoo' });
+  b = P.updateDraft(b, 'A', { site: 'rakuten' });
+  assert.deepEqual(P.draftOf(b, 'A').sites, []);
+  assert.ok(P.draftProblems(P.draftOf(b, 'A')).includes('sites'));
+  b = P.updateDraft(b, 'A', { site: 'apre' }); // 業者に渡す出品先は、ここでは選べない
+  assert.deepEqual(P.draftOf(b, 'A').sites, []);
+  b = P.updateDraft(b, 'A', { site: 'mercari' });
+  assert.deepEqual(P.draftOf(b, 'A').sites, ['mercari']);
+  assert.equal(P.CHECKS.photos, '出品用の写真');
+});
+
+test('出品用の写真: 撮った順に足す。外せる。上限は10枚', () => {
+  let b = start(L.emptyBoard(), 'A').board;
+  for (let i = 0; i < 12; i++) b = P.addDraftPhoto(b, 'A', `p${i}`);
+  assert.equal(P.draftOf(b, 'A').photos.length, 10);
+  b = P.removeDraftPhoto(b, 'A', 0);
+  assert.deepEqual(P.draftOf(b, 'A').photos.slice(0, 2), ['p1', 'p2']);
+  assert.equal(P.addDraftPhoto(b, 'A', ''), b);
+});
+
+test('出品する: そろったらAPIで出品。出品番号・タイトル・写真の枚数が出品の記録に残り、準備は消える。そろっていなければ出品できない', () => {
+  let b = start(L.emptyBoard(), 'A').board;
+  const ng = P.listDraft(b, rows(), 'A', { at: NOW, by: '中島 里奈' });
+  assert.deepEqual([ng.ok, ng.reason, ng.problems], [false, 'notReady', ['photos']]);
+  b = ready(b, 'A');
+  const r = P.listDraft(b, rows(), 'A', { at: NOW, by: '中島 里奈' });
+  assert.ok(r.ok);
+  const ls = L.listingsOf(r.board, 'A');
+  assert.deepEqual(ls.map((l) => [l.site, l.via, l.by, l.title, l.photoCount]), [['yahoo', 'api', '中島 里奈', 'ルイ・ヴィトン 商品A', 1], ['rakuten', 'api', '中島 里奈', 'ルイ・ヴィトン 商品A', 1]]);
+  assert.ok(ls.every((l) => l.listingNo));
+  assert.equal(P.draftOf(r.board, 'A'), undefined);
+  assert.equal(P.listDraft(r.board, rows(), 'A', { at: NOW }).reason, 'noDraft');
+});
+
+test('準備をやめる。保存してあった古い記録（準備なし）も読める', () => {
+  const b = start(L.emptyBoard(), 'A').board;
+  assert.equal(P.draftsOf(P.discardDraft(b, 'A')).length, 0);
+  assert.deepEqual(P.draftsOf({ listings: [], batches: [], seq: 0 }), []);
+});
+
+test('画面: 出品する（準備の一覧・編集・業者に渡す）と、出品状況（要対応・一覧・作業の記録）を描画できる', async () => {
+  const { prepTab } = await import('../warehouse/prepTab.js');
+  const { listingTab } = await import('../warehouse/listingTab.js');
+  const s = buildSample(NOW);
+  const own = W.buildRows(W.scopeState(s, OSAKA.id, M), NOW);
+  let b = L.demoBoard(W.buildRows(s, NOW), M, NOW);
+  const code = own.find((r) => r.canList).unit.code;
+  b = P.startDraft(b, own, code, { at: NOW, by: '小川 直樹' }).board;
+  const ps = { mode: 'web', open: code, cart: [], sites: [], last: null };
+  const html = prepTab(own, b, ps, NOW);
+  for (const t of ['QRで読む', '出品の準備中', 'タイトル', '説明文', '出品用の写真', 'ヤフオク', '楽天', 'メルカリ', 'あと1つ', 'data-pp-list', 'data-pp-photo-file']) assert.ok(html.includes(t), t);
+  assert.ok(!html.includes('data-pp-sheet-site')); // Webに出品するときは、業者に渡す出品先を選ばせない
+  const sheet = prepTab(own, b, { ...ps, mode: 'sheet', sites: ['apre'] }, NOW);
+  assert.ok(sheet.includes('data-pp-sheet-site="starbuyers"') && sheet.includes('出品リスト（CSV）'));
+  const st = listingTab(own, b, { filter: 'all', site: '', q: '' }, NOW);
+  for (const t of ['要対応', '出品の一覧', '出品作業の記録', 'オークションID', 'data-lb-sold', 'data-pp-start']) assert.ok(st.includes(t), t);
+  assert.ok(!st.includes('まとめて出品') && !st.includes('data-lb-pick'));
+  for (const h of [html, sheet, st]) assert.ok(!h.includes('undefined') && !h.includes('NaN'));
+});

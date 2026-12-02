@@ -109,7 +109,7 @@
 | 5.4 | [features/warehouse-packing](features/warehouse-packing/spec.md) | パックの流れ（倉庫間移動・委託・購入者への発送。書類、CSV） |
 | 5.5 | [features/warehouse-stock](features/warehouse-stock/spec.md) | 自分の倉庫の商品だけ扱える |
 | 5.6 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 販売（出品）・売上管理 |
-| 5.6.1 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 出品管理（たたき: 出品先×商品の一覧、QRでまとめて出品、先に売れた方が優先） |
+| 5.6.1 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 出品する（たたき: QRで特定・タイトル・説明文・写真の準備・APIで出品／業者に渡す）・出品状況（たたき: 要対応・出品先×商品の一覧・出品作業の記録） |
 | 5.7 | [features/warehouse-cooloff](features/warehouse-cooloff/spec.md) | クーリングオフ返品（保管10日間、依頼、倉庫の回答・返送・完了、やり取り） |
 | 6 | [features/gmosign](features/gmosign/spec.md) | GMOサイン（ダミー）: 本人確認書類、契約書の印刷 |
 | 7（冒頭） | [features/master-employees](features/master-employees/spec.md) | マスタ管理の共通のルール（削除はなく有効・無効だけ） |

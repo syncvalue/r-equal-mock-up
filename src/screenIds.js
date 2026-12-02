@@ -122,13 +122,15 @@ export const SCREENS = [
     ['05-1', '販売（出品）（パックの作業）', 'mode'],
     ['06', '売上管理', 'tab'],
     ['07', 'クーリングオフ返品', 'tab'],
-    ['08', '出品管理（たたき）（出品先・出品日の一覧、まとめて出品）', 'tab'],
+    ['08', '出品状況（たたき）（要対応・出品の一覧・出品作業の記録）', 'tab'],
+    ['09', '出品する（たたき）（Webに出品する: 読み取り・準備・APIで出品）', 'tab'],
+    ['09-1', '出品する（たたき）（業者に渡す: 出品リストの出力）', 'mode'],
     ['M01', 'メニュー', 'overlay'],
     ['M02', 'クーリングオフ依頼の詳細（やり取り・回答・返送）', 'modal'],
     ['M03', 'カメラ（商品を探す）', 'overlay'],
     ['M04', 'カメラ（読み取って入庫）', 'overlay'],
     ['M05', 'カメラ（読み取って、パックに入れる）', 'overlay'],
-    ['M06', 'カメラ（読み取って、まとめて出品のかごに入れる）', 'overlay'],
+    ['M06', 'カメラ（出品する商品を読み取る）', 'overlay'],
     ['P01', '送付明細・委託明細・納品書（印刷）', 'print'],
     ['P02', '発送伝票（印刷）', 'print'],
   ]),
@@ -238,7 +240,7 @@ export const storeScreenId = ({ staff, view, draft } = {}) => {
 };
 
 // 倉庫・物流。packOpen=パックを開いている（作業の画面）、scan=QR読取結果を出している、lot=買取日・お客様別
-export function whScreenId({ staff, tab, packOpen = false, scan = false, lot = false } = {}) {
+export function whScreenId({ staff, tab, packOpen = false, scan = false, lot = false, prepSheet = false } = {}) {
   if (!staff) return 'WH-01';
   if (tab === 'receive') return 'WH-03';
   if (tab === 'transfer') return packOpen ? 'WH-04-1' : 'WH-04';
@@ -246,6 +248,7 @@ export function whScreenId({ staff, tab, packOpen = false, scan = false, lot = f
   if (tab === 'sales') return 'WH-06';
   if (tab === 'return') return 'WH-07';
   if (tab === 'listing') return 'WH-08';
+  if (tab === 'prep') return prepSheet ? 'WH-09-1' : 'WH-09';
   return scan ? 'WH-02-2' : lot ? 'WH-02-1' : 'WH-02';
 }
 

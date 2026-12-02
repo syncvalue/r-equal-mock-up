@@ -154,20 +154,6 @@ test('見本の出品: 既存の記録から作る。複数出品・取り下げ
 });
 
 
-test('出品管理（たたき）の画面: 要対応・まとめて出品・出品先ごとの一覧を描画できる', async () => {
-  const { listingTab } = await import('../warehouse/listingTab.js');
-  const s = buildSample(NOW);
-  const own = W.buildRows(W.scopeState(s, OSAKA.id, M), NOW);
-  const b = L.demoBoard(W.buildRows(s, NOW), M, NOW);
-  const lb = { cart: [{ code: own.find((r) => r.canList).unit.code, price: 13000 }], sites: ['yahoo', 'rakuten'], filter: 'all', site: '', q: '', last: { ok: true, text: '入れました' } };
-  const html = listingTab(own, b, lb, NOW);
-  for (const t of ['要対応', 'まとめて出品', 'QRで読む', 'ヤフオク', 'スターバイヤーズ', '出品の一覧', 'ヤフオク・楽天に出品する（1点 × 2か所）', 'APIで出品します', 'data-lb-sold', 'data-lb-close', 'たたき', '出品作業の記録', 'オークションID', '商品番号']) assert.ok(html.includes(t), t);
-  assert.ok(listingTab(own, b, { ...lb, sites: ['mercari'] }, NOW).includes('メルカリに、出品済みにする（1点 × 1か所）'));
-  assert.ok(!html.includes('undefined') && !html.includes('NaN'));
-  const sheet = listingTab(own, b, { ...lb, sites: ['apre'] }, NOW);
-  assert.ok(sheet.includes('出品リスト（CSV）を出力して、アプレに渡した記録をつける'));
-});
-
 test('API連携: ヤフオク・楽天は、APIで出品し、出品番号（ヤフオクのオークションID・楽天の商品番号）を記録する。メルカリは手で記録（出品番号なし）', () => {
   assert.deepEqual(L.SITES.filter((s) => s.api).map((s) => s.key), ['yahoo', 'rakuten']);
   const r = list(L.emptyBoard(), ['A', 'B'], ['yahoo', 'rakuten', 'mercari']);

@@ -1,0 +1,125 @@
+// 出品する（たたき）: 出品の作業だけの画面。
+// Webに出品する: QRで商品を特定 → タイトル・説明文・出品用の写真・価格・出品先をそろえる → そろったら、ヤフオク・楽天へAPIで出品（メルカリは記録）。
+// 業者に渡す: QRで続けて読み取り、アプレ・スターバイヤーズの出品リスト（CSV）を出力して、渡した記録をつける。
+// 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
+import { SITES, siteOf, listingsOf } from '../src/listingBoard.js';
+import { CHECKS, MAX_PHOTOS, WEB_SITES, draftsOf, draftOf, draftProblems } from '../src/listingPrep.js';
+import { moneyInputHtml } from '../src/moneyInput.js';
+import { photoOf } from '../src/image.js';
+import { yen, esc } from '../src/format.js';
+import { helpIcon } from '../src/help.js';
+import { icon } from '../src/icons.js';
+import { mdTime } from './ui.js';
+
+const lastMsg = (last) => (last ? `<div class="text-sm rounded px-2 py-1 font-bold ${last.ok ? 'bg-teal-50 text-teal-800' : 'bg-rose-50 text-rose-700'}">${last.ok ? '✓' : '⚠'} ${esc(last.text)}</div>` : '');
+const scanBox = (ps, placeholder) => `<div class="flex gap-2"><button class="b b-pri flex items-center gap-1 shrink-0" data-pp-cam>${icon('search', 18)} QRで読む</button>
+  <input class="inp flex-1" data-pp-scan-input placeholder="${esc(placeholder)}" /></div>${lastMsg(ps.last)}`;
+
+const modeSwitch = (mode) => `<div class="inline-flex rounded-xl border bg-white p-1 gap-1">
+  ${[['web', 'Webに出品する', 'ヤフオク・楽天（API）・メルカリ'], ['sheet', '業者に渡す', 'アプレ・スターバイヤーズ']].map(([k, l, s]) => `<button class="rounded-lg px-4 py-2 text-left ${mode === k ? 'bg-teal-700 text-white' : 'hover:bg-slate-100'}" data-pp-mode="${k}"><span class="block font-bold">${l}</span><span class="text-xs ${mode === k ? 'text-teal-100' : 'text-slate-500'}">${s}</span></button>`).join('')}
+</div>`;
+
+// ---- Webに出品する ------------------------------------------------------------------
+function draftList(drafts, units, open) {
+  return `<section class="rounded-xl border bg-white p-4 space-y-2">
+    <h2 class="font-bold">出品の準備中（${drafts.length}点）${helpIcon('読み取った商品は、出品するまで、ここに残ります（途中でやめても、続きから再開できます）。\nタイトル・説明文・出品用の写真・価格・出品先が、そろったら出品できます。')}</h2>
+    ${drafts.length ? drafts.map((d) => {
+      const u = units.get(d.code);
+      const miss = draftProblems(d);
+      return `<button class="w-full text-left rounded-lg border p-2 flex items-center gap-2 ${open === d.code ? 'border-teal-600 bg-teal-50' : 'hover:bg-slate-50'}" data-pp-open="${esc(d.code)}">
+        <img src="${d.photos[0] ?? photoOf(u ?? { name: d.code, category: '' })}" alt="" class="w-10 h-10 rounded object-cover border ${d.photos[0] ? '' : 'opacity-40'}" />
+        <span class="flex-1 min-w-0"><span class="block font-bold text-sm truncate">${esc(u?.name ?? d.code)}</span><span class="block text-xs text-slate-500 font-mono">${esc(d.code)}</span></span>
+        ${miss.length ? `<span class="text-xs font-bold text-amber-700 whitespace-nowrap" title="${esc(miss.map((k) => CHECKS[k]).join('・'))}">あと${miss.length}つ</span>` : '<span class="text-xs font-bold text-teal-700 whitespace-nowrap">✓ 準備OK</span>'}
+      </button>`;
+    }).join('') : '<div class="text-sm text-slate-400">準備中の商品はありません。</div>'}
+  </section>`;
+}
+
+function editor(d, u, board) {
+  const miss = draftProblems(d);
+  const listed = listingsOf(board, d.code).filter((l) => l.status === 'active').map((l) => siteOf(l.site).label);
+  const api = d.sites.filter((k) => siteOf(k).api).map((k) => siteOf(k).label).join('・');
+  const manual = d.sites.filter((k) => !siteOf(k).api).map((k) => siteOf(k).label).join('・');
+  const step = (n, title, ok, body) => `<div class="space-y-2"><div class="flex items-center gap-2"><span class="w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center ${ok ? 'bg-teal-600 text-white' : 'bg-slate-200 text-slate-600'}">${ok ? '✓' : n}</span><span class="font-bold">${title}</span></div><div class="pl-8">${body}</div></div>`;
+  return `<section class="rounded-xl border bg-white p-5 space-y-5">
+    <div class="flex items-start gap-3">
+      <img src="${photoOf(u)}" alt="" class="w-16 h-16 rounded object-cover border" />
+      <div class="flex-1 min-w-0"><div class="font-bold text-lg">${esc(u.name)}</div>
+        <div class="text-sm text-slate-500"><span class="font-mono">${esc(u.code)}</span>　${esc(u.category)}　${esc(u.rank ?? '')}ランク　原価 ${yen(u.price)}</div>
+        ${listed.length ? `<div class="text-xs text-teal-700">すでに出品中: ${esc(listed.join('・'))}（ほかの出品先に足せます）</div>` : ''}
+        <div class="text-xs text-slate-400">準備を始めた: ${esc(mdTime(d.createdAt))} ${esc(d.by)}</div></div>
+      <button class="text-xs underline text-slate-500" data-pp-discard="${esc(d.code)}">準備をやめる</button>
+    </div>
+    ${step(1, 'タイトル・説明文', !miss.includes('title') && !miss.includes('description'), `
+      <label class="block text-sm font-bold">タイトル <span class="font-normal text-xs text-slate-500">${d.title.length}文字</span><input class="inp mt-1 font-normal" data-pp-field="title" value="${esc(d.title)}" /></label>
+      <label class="block text-sm font-bold mt-2">説明文<textarea class="inp mt-1 font-normal" rows="6" data-pp-field="description">${esc(d.description)}</textarea></label>
+      <button class="text-xs underline text-slate-500" data-pp-template="${esc(d.code)}">ひな形に戻す</button>`)}
+    ${step(2, `出品用の写真（${d.photos.length}/${MAX_PHOTOS}枚）`, d.photos.length > 0, `
+      <div class="flex flex-wrap gap-2">
+        ${d.photos.map((src, i) => `<div class="relative"><img src="${src}" alt="写真${i + 1}" class="w-24 h-24 rounded object-cover border" />${i === 0 ? '<span class="absolute top-0 left-0 rounded-br bg-teal-700 text-white text-[10px] px-1">メイン</span>' : ''}
+          <button class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border text-slate-600 hover:text-rose-600" data-pp-photo-remove="${i}" aria-label="写真を外す">×</button></div>`).join('')}
+        ${d.photos.length < MAX_PHOTOS ? `<label class="w-24 h-24 rounded border-2 border-dashed flex flex-col items-center justify-center text-sm text-slate-600 cursor-pointer hover:bg-slate-50">📷<span class="text-xs font-bold">撮影・選択</span>
+          <input type="file" accept="image/*" capture="environment" multiple class="hidden" data-pp-photo-file="${esc(d.code)}" /></label>
+          <button class="w-24 h-24 rounded border-2 border-dashed text-xs text-slate-500 hover:bg-slate-50" data-pp-photo-sample="${esc(d.code)}">見本の写真を足す<br />（モック）</button>` : ''}
+      </div>
+      <div class="text-xs text-slate-500 mt-1">1枚目が、出品先のメインの写真になります。</div>`)}
+    ${step(3, '価格・出品先', !miss.includes('price') && !miss.includes('sites'), `
+      <label class="block text-sm font-bold w-48">価格<span class="font-normal text-xs text-slate-500">（目安: 原価の1.3倍）</span>${moneyInputHtml({ attrs: `data-pp-price="${esc(d.code)}"`, value: d.price, cls: 'inp mt-1 font-normal' })}</label>
+      <div class="flex flex-wrap gap-1 mt-2">${WEB_SITES.map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${d.sites.includes(s.key) ? 'on' : ''}" data-pp-site="${s.key}">${d.sites.includes(s.key) ? '✓ ' : ''}${esc(s.label)}<span class="text-[10px] font-normal ml-1">${s.api ? 'API' : '手で記録'}</span></button>`).join('')}</div>`)}
+    <div class="rounded-lg bg-slate-50 p-3 space-y-2">
+      <div class="flex flex-wrap gap-2 text-sm">${Object.entries(CHECKS).map(([k, l]) => `<span class="${miss.includes(k) ? 'text-amber-700' : 'text-teal-700'} font-bold">${miss.includes(k) ? '□' : '✓'} ${l}</span>`).join('')}</div>
+      <button class="b b-pri w-full text-lg" data-pp-list="${esc(d.code)}" ${miss.length ? 'disabled' : ''}>${miss.length ? `あと${miss.length}つ（${esc(miss.map((k) => CHECKS[k]).join('・'))}）` : `${esc(d.sites.map((k) => siteOf(k).label).join('・'))}に出品する`}</button>
+      ${api ? `<div class="text-xs text-slate-500">${esc(api)}: APIで出品します。出品番号と、出品した人（あなた）・日時が記録されます。</div>` : ''}
+      ${manual ? `<div class="text-xs text-slate-500">${esc(manual)}: 管理画面で出品してから押してください（出品した記録だけ残します）。</div>` : ''}
+    </div>
+  </section>`;
+}
+
+function webMode(rows, board, ps) {
+  const units = new Map(rows.map((r) => [r.unit.code, r.unit]));
+  const drafts = draftsOf(board).filter((d) => units.has(d.code));
+  const d = ps.open && draftOf(board, ps.open);
+  const u = d && units.get(d.code);
+  return `<div class="grid lg:grid-cols-[22rem_1fr] gap-4 items-start">
+    <div class="space-y-4">
+      <section class="rounded-xl border bg-white p-4 space-y-2"><h2 class="font-bold">商品を読み取る</h2>${scanBox(ps, 'シールNo.（読取機・手入力してEnter）')}</section>
+      ${draftList(drafts, units, ps.open)}
+    </div>
+    ${d && u ? editor(d, u, board) : `<section class="rounded-xl border-2 border-dashed bg-white p-10 text-center text-slate-500 space-y-3">
+      <div class="text-4xl">📷</div><div class="font-bold text-lg text-slate-700">出品する商品の、シールのQRを読み取ってください</div>
+      <div class="text-sm">読み取ると、ここで、タイトル・説明文・出品用の写真・価格・出品先をそろえます。<br />そろったら、ヤフオク・楽天にAPIで出品します。</div>
+      <button class="b b-pri" data-pp-cam>QRで読む</button></section>`}
+  </div>`;
+}
+
+// ---- 業者に渡す（アプレ・スターバイヤーズ）-----------------------------------------------
+function sheetMode(rows, board, ps) {
+  const byCode = new Map(rows.map((r) => [r.unit.code, r]));
+  const n = ps.cart.length;
+  const site = ps.sites[0] ? siteOf(ps.sites[0]) : null;
+  return `<section class="rounded-xl border bg-white p-4 space-y-4 max-w-3xl">
+    <h2 class="font-bold text-lg">業者に渡す${helpIcon('アプレ・スターバイヤーズは、指定の形式の出品リストと、商品を一緒に渡すと出品になります。\n商品が倉庫を出るので、Webとは同時に出せません（Webで出品中の商品は、取り下げてから渡します）。')}</h2>
+    <div class="space-y-2"><div class="text-sm font-bold">① 渡す商品を、続けて読み取る</div>${scanBox(ps, 'シールNo.（読取機・手入力してEnter）')}
+      <div class="rounded-lg border divide-y max-h-80 overflow-y-auto">
+        ${n ? ps.cart.map((c) => {
+          const r = byCode.get(c.code);
+          return `<div class="flex items-center gap-2 p-2"><div class="flex-1 min-w-0"><div class="font-bold text-sm truncate">${esc(r?.unit.name ?? c.code)}</div><div class="text-xs text-slate-500"><span class="font-mono">${esc(c.code)}</span>　原価 ${yen(r?.unit.price)}</div></div>
+            <div class="w-36"><span class="text-[11px] text-slate-500">希望価格</span>${moneyInputHtml({ attrs: `data-pp-cart-price="${esc(c.code)}"`, value: c.price, cls: 'inp !py-1 text-right' })}</div>
+            <button class="text-slate-400 hover:text-rose-600 px-2 text-lg" data-pp-remove="${esc(c.code)}" aria-label="外す">×</button></div>`;
+        }).join('') : '<div class="p-3 text-sm text-slate-400">まだ読み取っていません。</div>'}
+      </div>
+      ${n ? `<div class="flex justify-between text-xs text-slate-500"><span>${n}点</span><button class="underline" data-pp-clear>すべて外す</button></div>` : ''}</div>
+    <div class="space-y-1"><div class="text-sm font-bold">② 渡す先</div>
+      <div class="flex gap-1">${SITES.filter((s) => s.how === 'sheet').map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${ps.sites.includes(s.key) ? 'on' : ''}" data-pp-sheet-site="${s.key}">${esc(s.label)}</button>`).join('')}</div></div>
+    <div class="space-y-1"><div class="text-sm font-bold">③ 出品リストを出力して、渡した記録をつける</div>
+      <button class="b b-pri w-full" data-pp-sheet-list ${n && site ? '' : 'disabled'}>${site ? `出品リスト（CSV）を出力して、${esc(site.label)}に渡した記録をつける（${n}点）` : '渡す先を選んでください'}</button>
+      <div class="text-xs text-slate-500">出力した出品リストを印刷し、商品と一緒に渡してください（列は仮。指定の形式に合わせます）。</div></div>
+  </section>`;
+}
+
+// rows: 自分の倉庫の buildRows／board: 出品の記録と準備／ps: { mode: web・sheet, open: 開いている準備の商品No., cart, sites, last }
+export function prepTab(rows, board, ps) {
+  return `<div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。出品したあとの確認は「出品状況」へ。ヤフオク・楽天のAPIはモックです（仮の出品番号を作ります）。</div>
+  ${modeSwitch(ps.mode)}
+  ${ps.mode === 'sheet' ? sheetMode(rows, board, ps) : webMode(rows, board, ps)}`;
+}

@@ -1,9 +1,9 @@
-// 出品管理（たたき）。1つの商品を、複数の出品先に同時に出品できる形（ヤフオクと楽天の両方に出す、など）を試す。
+// 出品の記録（たたき。画面は「出品する」prepTab.js・「出品状況」listingTab.js）。1つの商品を、複数の出品先に同時に出品できる形（ヤフオクと楽天の両方に出す、など）を試す。
 // 出品先は2種類: Web（ヤフオク・楽天・メルカリ。同時にいくつでも。ヤフオク・楽天は、APIで出品する。メルカリは、倉庫担当が管理画面で出品して、ここに記録する）／
 // 商品を渡す（アプレ・スターバイヤーズ。指定の形式の出品リストと商品を一緒に渡す。商品が倉庫を出るので、1か所だけ）。
 // 先に売れた出品先が優先。ほかの出品先は「取り下げ待ち」になり、取り下げが間に合わず後から売れたら、その購入者にキャンセルの連絡をする。
 // たたき（検討用）なので、既存の出品・売上の記録（warehouse.js の records）とは連動しない。保存も別（LISTING_KEY）。
-// 状態（board）は { listings: 出品の記録, batches: 商品を渡した記録（出品リスト）, seq: 採番 }。操作はすべて新しい board を返す。
+// 状態（board）は { listings: 出品の記録, batches: 商品を渡した記録（出品リスト）, drafts: 出品の準備（listingPrep.js）, seq: 採番 }。操作はすべて新しい board を返す。
 import { suggestPrice } from './warehouse.js';
 import { warehouseIdOf } from './warehouseMaster.js';
 
@@ -47,11 +47,11 @@ export const REASONS = {
   listedOnWeb: 'Webで出品中です。業者に渡す前に、Webの出品を取り下げてください', noSite: '出品先を選んでください', mixSheet: 'アプレ・スターバイヤーズは商品を渡すため、1か所だけ選べます（ほかと一緒には選べません）', noItems: '商品を、かごに入れてください',
 };
 
-export const emptyBoard = () => ({ listings: [], batches: [], seq: 0 });
+export const emptyBoard = () => ({ listings: [], batches: [], drafts: [], seq: 0 });
 export const loadBoard = () => {
   try {
     const v = JSON.parse(localStorage.getItem(LISTING_KEY));
-    return v && Array.isArray(v.listings) ? v : null;
+    return v && Array.isArray(v.listings) ? { ...v, drafts: Array.isArray(v.drafts) ? v.drafts : [] } : null;
   } catch {
     return null;
   }
@@ -94,7 +94,7 @@ export function itemState(ls, row = null) {
 }
 
 // 出品できない理由（できるなら null）
-function listReason(row, ls) {
+export function listReason(row, ls) {
   if (!row) return 'unknown';
   if (ls.some((l) => ['sold', 'cancel', 'cancelled'].includes(l.status))) return 'sold';
   if (open(ls).some((l) => isSheet(l.site))) return 'handed';
@@ -102,9 +102,9 @@ function listReason(row, ls) {
   if (!row.canList) return 'notStock';
   return null;
 }
-const norm = (raw) => String(raw ?? '').trim().toUpperCase();
-const rowByCode = (rows, code) => rows.find((r) => r.unit.code.toUpperCase() === code);
-const priceOf = (unit, ls) => open(ls)[0]?.price ?? suggestPrice(unit);
+export const norm = (raw) => String(raw ?? '').trim().toUpperCase();
+export const rowByCode = (rows, code) => rows.find((r) => r.unit.code.toUpperCase() === code);
+export const priceOf = (unit, ls) => open(ls)[0]?.price ?? suggestPrice(unit);
 
 // QR（手入力も）で読み取った商品を、かご（まとめて出品する商品）に入れる。cart は [{ code, price }]
 export function addToCart(cart, rows, board, raw) {
@@ -148,7 +148,7 @@ export function listBatch(board, rows, { codes, sites, prices = {}, at = Date.no
     accepted.push(row.unit.code);
   });
   const batch = sheet && accepted.length ? { id: batchId, site: sites[0], codes: accepted, at, by } : null;
-  const next = { listings: [...board.listings, ...added], batches: batch ? [...board.batches, batch] : board.batches, seq };
+  const next = { ...board, listings: [...board.listings, ...added], batches: batch ? [...board.batches, batch] : board.batches, seq };
   return { ok: added.length > 0, board: next, added: added.length, rejected, batch, reason: added.length ? null : rejected[0]?.reason ?? null };
 }
 
@@ -283,5 +283,5 @@ export function demoBoard(rows, master, now = Date.now()) {
       if (i === 2) push({ ...other, status: 'withdrawn', closedAt: Math.min(now, rec.soldAt + HOUR) });
     }
   });
-  return { listings, batches: batches.map(({ wh, ...b }) => b), seq };
+  return { listings, batches: batches.map(({ wh, ...b }) => b), drafts: [], seq };
 }

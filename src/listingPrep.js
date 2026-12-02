@@ -1,0 +1,85 @@
+// 出品する（たたき）: 出品の準備（下書き）。QRで商品を特定し、タイトル・説明文・出品用の写真・価格・出品先をそろえてから、APIで出品する。
+// 準備は board.drafts に持つ（商品1点に1つ）。出品したら、出品の記録（board.listings）に移り、準備は消える。
+// 出品先は Web（ヤフオク・楽天はAPI、メルカリは管理画面で出品して記録）だけ。業者に渡す（アプレ・スターバイヤーズ）は、別の流れ（listBatch と出品リスト）。
+// 操作はすべて新しい board を返す。
+import { SITES, siteOf, listingsOf, listReason, priceOf, rowByCode, norm, listBatch } from './listingBoard.js';
+
+export const MAX_PHOTOS = 10;
+export const WEB_SITES = SITES.filter((s) => s.how === 'web');
+// そろえるもの（足りないものを、この順で出す）
+export const CHECKS = { title: 'タイトル', description: '説明文', photos: '出品用の写真', price: '価格', sites: '出品先' };
+
+export const draftsOf = (board) => board.drafts ?? [];
+export const draftOf = (board, code) => draftsOf(board).find((d) => d.code === code);
+const patchDraft = (board, code, p, at) => ({ ...board, drafts: draftsOf(board).map((d) => (d.code === code ? { ...d, ...p, ...(at ? { updatedAt: at } : {}) } : d)) });
+
+// タイトル・説明文のひな形（商品の情報から）。倉庫担当が直す前提
+export const titleTemplate = (unit) => `${unit.name}${unit.rank ? ` ${unit.rank}ランク` : ''}`;
+export const descriptionTemplate = (unit) => [
+  `商品名: ${unit.name}`, `カテゴリ: ${unit.category}`, `状態: ${unit.rank ?? ''}ランク`, '付属品: ', '',
+  '中古品のため、使用感がある場合があります。写真で状態をご確認ください。',
+].join('\n');
+
+// QR（読取機・手入力も）で商品を特定し、準備を始める。すでに準備中なら、それを開く（existing: true）。reason は listingBoard.js の REASONS
+export function startDraft(board, rows, raw, { at = Date.now(), by = '' } = {}) {
+  const code = norm(raw);
+  if (!code) return { ok: false, board, reason: 'empty' };
+  const row = rowByCode(rows, code);
+  if (!row) return { ok: false, board, code, reason: 'unknown' };
+  if (draftOf(board, row.unit.code)) return { ok: true, board, code: row.unit.code, unit: row.unit, existing: true };
+  const ls = listingsOf(board, row.unit.code);
+  const reason = listReason(row, ls);
+  if (reason) return { ok: false, board, code, reason };
+  const draft = {
+    code: row.unit.code, title: titleTemplate(row.unit), description: descriptionTemplate(row.unit), photos: [], price: priceOf(row.unit, ls),
+    sites: ['yahoo', 'rakuten'], createdAt: at, by, updatedAt: at,
+  };
+  return { ok: true, board: { ...board, drafts: [draft, ...draftsOf(board)] }, code: row.unit.code, unit: row.unit, existing: false };
+}
+
+// 準備を直す。patch: { title, description, price, site（押した出品先。選ぶ・外す）}。Web以外の出品先は選べない
+export function updateDraft(board, code, patch, at = null) {
+  const d = draftOf(board, code);
+  if (!d) return board;
+  const p = {};
+  if ('title' in patch) p.title = String(patch.title ?? '');
+  if ('description' in patch) p.description = String(patch.description ?? '');
+  if ('price' in patch) p.price = Number(patch.price) || 0;
+  if ('site' in patch && siteOf(patch.site)?.how === 'web') p.sites = d.sites.includes(patch.site) ? d.sites.filter((s) => s !== patch.site) : WEB_SITES.map((s) => s.key).filter((k) => k === patch.site || d.sites.includes(k));
+  return patchDraft(board, code, p, at);
+}
+
+export function addDraftPhoto(board, code, src, at = null) {
+  const d = draftOf(board, code);
+  if (!d || !src || d.photos.length >= MAX_PHOTOS) return board;
+  return patchDraft(board, code, { photos: [...d.photos, src] }, at);
+}
+export function removeDraftPhoto(board, code, index, at = null) {
+  const d = draftOf(board, code);
+  return d ? patchDraft(board, code, { photos: d.photos.filter((_, i) => i !== index) }, at) : board;
+}
+export const discardDraft = (board, code) => ({ ...board, drafts: draftsOf(board).filter((d) => d.code !== code) });
+
+// そろっていないもの（CHECKS のキー）
+export function draftProblems(d) {
+  const out = [];
+  if (!d.title.trim()) out.push('title');
+  if (!d.description.trim()) out.push('description');
+  if (!d.photos.length) out.push('photos');
+  if (!(d.price > 0)) out.push('price');
+  if (!d.sites.length) out.push('sites');
+  return out;
+}
+
+// 出品する。ヤフオク・楽天はAPI（出品番号が返る）、メルカリは記録だけ。タイトル・写真の枚数を、出品の記録に残す。reason: noDraft／notReady（problems つき）／listBatch の理由
+export function listDraft(board, rows, code, { at = Date.now(), by = '' } = {}) {
+  const d = draftOf(board, code);
+  if (!d) return { ok: false, board, reason: 'noDraft' };
+  const problems = draftProblems(d);
+  if (problems.length) return { ok: false, board, reason: 'notReady', problems };
+  const r = listBatch(board, rows, { codes: [code], sites: d.sites, prices: { [code]: d.price }, at, by });
+  if (!r.ok) return { ok: false, board, reason: r.rejected[0]?.reason ?? r.reason };
+  const before = new Set(board.listings.map((l) => l.id));
+  const listings = r.board.listings.map((l) => (before.has(l.id) ? l : { ...l, title: d.title.trim(), photoCount: d.photos.length }));
+  return { ok: true, board: discardDraft({ ...r.board, listings }, code), added: r.added, sites: d.sites };
+}

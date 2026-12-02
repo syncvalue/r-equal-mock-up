@@ -8,7 +8,8 @@ export const TABS = [
   { key: 'receive', icon: 'inbox', label: '入庫', sub: '届いた商品の入庫・シール貼り替え' },
   { key: 'transfer', icon: 'truck', label: '倉庫間移動', sub: '他の倉庫へ送る・受け取る' },
   { key: 'list', icon: 'cart', label: '販売（出品）', sub: '出品・委託・売却の登録' },
-  { key: 'listing', icon: 'grid', label: '出品管理（たたき）', sub: '出品先・出品日の一覧、QRでまとめて出品' },
+  { key: 'prep', icon: 'cart', label: '出品する（たたき）', sub: 'QRで特定・タイトル・説明文・写真 → APIで出品' },
+  { key: 'listing', icon: 'grid', label: '出品状況（たたき）', sub: 'どこに・いつ・誰が出品したか、売れた後の対応' },
   { key: 'sales', icon: 'chart', label: '売上管理', sub: '売上・利益（会社全体も）' },
   { key: 'return', icon: 'undo', label: 'クーリングオフ返品', sub: '依頼の一覧・やり取り・回答・返送' },
 ];
