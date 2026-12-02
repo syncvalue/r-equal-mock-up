@@ -102,7 +102,7 @@ test('画面: 出品する（準備の一覧・編集・業者に渡す）と、
   const sheet = prepTab(own, b, { ...ps, mode: 'sheet', sites: ['apre'] }, NOW);
   assert.ok(sheet.includes('data-pp-sheet-site="starbuyers"') && sheet.includes('出品リスト（CSV）'));
   const st = listingTab(own, b, { filter: 'all', site: '', q: '' }, NOW);
-  for (const t of ['要対応', '出品の一覧', '出品作業の記録', 'オークションID', 'data-lb-sold', 'data-pp-start']) assert.ok(st.includes(t), t);
+  for (const t of ['要対応', '出品の一覧', 'オークションID', 'data-lb-sold', 'data-pp-start']) assert.ok(st.includes(t), t);
   assert.ok(!st.includes('まとめて出品') && !st.includes('data-lb-pick'));
   for (const h of [html, sheet, st]) assert.ok(!h.includes('undefined') && !h.includes('NaN'));
 });

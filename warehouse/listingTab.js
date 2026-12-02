@@ -1,7 +1,7 @@
 // 出品状況（たたき）: 出品したあとの画面。各商品が、どの出品先に・いつ・誰の作業で出品されているかを一覧で見る（出品番号つき）。
-// 売れたら「先に売れた方が優先」: ほかの出品先の取り下げ、後から売れた出品先の購入者へのキャンセル連絡を、要対応として出す。出品作業の記録も出す。
+// 売れたら「先に売れた方が優先」: ほかの出品先の取り下げ、後から売れた出品先の購入者へのキャンセル連絡を、要対応として出す。各出品のマスに、出品作業をした人・日時を出す。
 // 出品の作業は「出品する」（prepTab.js）。ロジックは src/listingBoard.js。既存の「販売（出品）」タブ（いったん非表示）・売上管理とは、まだ連動しない（検討用）。
-import { activeSites, siteOf, roundOf, LISTING_STATUS, REASONS, VIA_LABEL, boardRows, boardCounts, filterBoard, todos, openBySite, listingsOf, workLog } from '../src/listingBoard.js';
+import { activeSites, siteOf, roundOf, LISTING_STATUS, REASONS, VIA_LABEL, boardRows, boardCounts, filterBoard, todos, openBySite, listingsOf } from '../src/listingBoard.js';
 import { yen, esc } from '../src/format.js';
 import { helpIcon } from '../src/help.js';
 import { dateOf } from '../src/warehouse.js';
@@ -61,17 +61,6 @@ function todoPanel(list, unitsByCode, board) {
   </section>`;
 }
 
-// 出品作業の記録（誰が・いつ・どこへ・何点）。自分の倉庫の商品の分
-function workLogPanel(board, mine) {
-  const log = workLog({ listings: board.listings.filter((l) => mine.has(l.code)) }).slice(0, 8);
-  return `<section class="rounded-xl border bg-white p-4 space-y-2">
-    <h2 class="font-bold">出品作業の記録${helpIcon('誰が・いつ・どの出品先に・何点出品したかの記録です（新しい順に8件）。\n出品ごとの作業者と日時は、一覧の各マスにも出ます。')}</h2>
-    ${log.length ? `<table class="w-full text-sm"><tbody>${log.map((w) => `<tr class="border-b"><td class="text-slate-500">${esc(mdTime(w.at))}</td><td class="font-bold">${esc(w.by)}</td>
-      <td class="!whitespace-normal">${w.sites.map((k) => `${esc(siteOf(k).label)}${siteOf(k).api ? '<span class="text-[10px] text-indigo-700">（API）</span>' : ''}`).join('・')}</td><td class="text-right">${w.count}点</td></tr>`).join('')}</tbody></table>`
-      : '<div class="text-sm text-slate-400">まだ出品作業の記録はありません。</div>'}
-  </section>`;
-}
-
 function siteCards(board) {
   const c = openBySite(board);
   return `<div class="flex flex-wrap gap-2">${activeSites().map((s) => `<div class="rounded-xl bg-white border px-3 py-2 min-w-[7.5rem]"><div class="text-xs text-slate-500">${esc(s.label)}${s.how === 'sheet' ? '（出荷済み）' : ''}</div><div class="text-xl font-bold">${c[s.key]}<span class="text-sm font-normal"> 点</span></div></div>`).join('')}</div>`;
@@ -108,10 +97,7 @@ export function listingTab(rows, board, lb, now = Date.now()) {
   <div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。出品の作業は「出品する」の画面で。ここでの記録は、「売上管理」とは、まだ連動しません。最終更新: ${mdTime(now)}</div>
   ${todoPanel(todos(board).filter((l) => mine.has(l.code)), unitsByCode, board)}
   ${siteCards({ listings: board.listings.filter((l) => mine.has(l.code)) })}
-  <div class="grid 2xl:grid-cols-[1fr_22rem] gap-4 items-start">
-    ${boardTable(list, lb, boardCounts(all), dateOf(now), board)}
-    ${workLogPanel(board, mine)}
-  </div>`;
+  ${boardTable(list, lb, boardCounts(all), dateOf(now), board)}`;
 }
 
 export const reasonText = (reason) => REASONS[reason] ?? reason;
