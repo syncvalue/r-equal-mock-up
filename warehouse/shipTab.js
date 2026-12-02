@@ -7,7 +7,7 @@
 // ロジックは src/listingShip.js・src/auctionResults.js・src/salesCycle.js。業者（アプレ・スターバイヤーズ）へ商品を渡すのは「出荷」（業務としては出品作業）で、「出品する」の画面で行う。
 import { SITES, siteOf } from '../src/listingBoard.js';
 import { awaitingPack, awaitingPickup, awaitingNotify, recentShipped, bySite, checkPack } from '../src/listingShip.js';
-import { toConfirm, endedAuctions } from '../src/auctionResults.js';
+import { confirmRows, endedAuctions } from '../src/auctionResults.js';
 import { cycleFor, mondayOf, weekLabel } from '../src/salesCycle.js';
 import { CARRIERS, carrierOf } from '../src/shipping.js';
 import { dateOf } from '../src/warehouse.js';
@@ -36,21 +36,28 @@ const STEPS = [
 ];
 
 // ① 落札状況確認（公開中の出品）。ヤフオクは、終わったオークションの落札状況をAPIで取得する
-function confirmStep(list, units, ended, site, today, soldOpen, nowLocal) {
+function confirmStep(list, units, ended, site, today, soldOpen, nowLocal, onlyOpen) {
   const showApi = site === 'yahoo'; // 出品先でヤフオクを選んだときだけ（2026-12-02）
-  return `<div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg mr-2">落札状況確認（公開中 ${list.length}点）${helpIcon('公開中の出品です（公開待ちは除く）。\\nヤフオク: 日曜にオークションが終わったら「落札状況を取得」。落札されたものは ② 梱包へ（落札額・落札者つき）。落札されなかったものは「落札なし」になり、出品する画面から再出品できます。\\nラクマなど: 管理画面で売れたものを見て、「販売済みにする」を押します。\\n同じ商品をほかの出品先にも出していたら、そちらは「取り下げ待ち」になります（出品状況の要対応）。')}</h2>
+  const openN = list.filter((l) => l.status === 'active').length;
+  const status = (l) => (l.status === 'sold' ? `<span class="font-bold text-teal-700">✓ 落札済み</span>${l.soldVia === 'api' ? ' <span class="text-[10px] rounded bg-indigo-100 text-indigo-800 px-1 font-bold">API</span>' : ''}<div class="text-[11px]">${yen(l.soldPrice ?? l.price)}／${esc(mdTime(l.soldAt))}</div><div class="text-[11px] text-slate-500">→ ② 梱包へ</div>`
+    : l.status === 'unsold' ? '<span class="font-bold text-slate-500">落札なし</span><div class="text-[11px] text-slate-500">再出品できます</div>'
+      : l.endsOn && l.endsOn < today ? '<span class="font-bold text-amber-800">終了・未確認</span>' : '<span class="text-slate-600">出品中</span>');
+  return `<div class="flex flex-wrap items-center gap-3"><h2 class="font-bold text-lg mr-1">落札状況確認（未落札 ${openN}点）${helpIcon('公開中の出品と、この1週間に落札済み・落札なしになったものです（公開待ちは除く）。\\nヤフオク: 日曜にオークションが終わったら「落札状況を取得」。落札されたものは「落札済み」になり、② 梱包へ（落札額・落札者つき）。落札されなかったものは「落札なし」になり、出品する画面から再出品できます。\\nラクマ・メルカリ: 管理画面で落札されたものを見て、「落札済みにする」を押します。\\n同じ商品をほかの出品先にも出していたら、そちらは「取り下げ待ち」になります（出品状況の要対応）。')}</h2>
+      <label class="text-sm flex items-center gap-1"><input type="checkbox" data-sh-only-open ${onlyOpen ? 'checked' : ''} /> 未落札のものだけ表示</label>
       ${showApi ? `<button class="b b-pri" data-sh-fetch ${ended ? '' : 'disabled'}>ヤフオクの落札状況を取得（API）${ended ? `<span class="ml-1 text-xs font-normal">終わったオークション ${ended}点</span>` : ''}</button>` : ''}</div>
-    ${table(['商品', '出品先', '公開・終了', '<span class="block text-right">価格</span>', ''], list.map((l) => {
-      const done = l.endsOn && l.endsOn < today;
-      return `<tr class="border-b ${done ? 'bg-amber-50/60' : ''}"><td class="!whitespace-normal min-w-[12rem]">${item(l, units)}</td><td>${siteCell(l)}</td>
-        <td class="text-xs">${l.startsOn ? `公開 ${weekLabel(l.startsOn)}` : `出品 ${esc(mdTime(l.listedAt))}`}${l.endsOn ? `<div class="${done ? 'font-bold text-amber-800' : ''}">${done ? '終了' : '終了予定'} ${weekLabel(l.endsOn)}</div>` : ''}</td>
+    ${table(['商品', '出品先', '公開・終了', '<span class="block text-right">価格</span>', '状態', ''], list.map((l) => {
+      const open = l.status === 'active';
+      const done = open && l.endsOn && l.endsOn < today;
+      return `<tr class="border-b ${done ? 'bg-amber-50/60' : open ? '' : 'bg-slate-50 text-slate-600'}"><td class="!whitespace-normal min-w-[12rem]">${item(l, units)}</td><td>${siteCell(l)}</td>
+        <td class="text-xs">${l.startsOn ? `公開 ${weekLabel(l.startsOn)}` : `出品 ${esc(mdTime(l.listedAt))}`}${l.endsOn ? `<div class="${done ? 'font-bold text-amber-800' : ''}">${l.endsOn < today ? '終了' : '終了予定'} ${weekLabel(l.endsOn)}</div>` : ''}</td>
         <td class="text-right">${yen(l.price)}</td>
-        <td><button class="b b-sec !min-h-[34px] !py-1 text-sm" data-sh-sold="${esc(l.id)}">落札済みにする</button></td></tr>
-        ${soldOpen === l.id ? `<tr class="bg-slate-50 border-b"><td colspan="5"><div class="flex flex-wrap items-end gap-3 p-2">
+        <td class="text-xs">${status(l)}</td>
+        <td>${open ? `<button class="b b-sec !min-h-[34px] !py-1 text-sm" data-sh-sold="${esc(l.id)}">落札済みにする</button>` : ''}</td></tr>
+        ${soldOpen === l.id && open ? `<tr class="bg-slate-50 border-b"><td colspan="6"><div class="flex flex-wrap items-end gap-3 p-2">
           <label class="text-sm font-bold">落札額${moneyInputHtml({ attrs: `data-sh-sold-price="${esc(l.id)}"`, value: 0, placeholder: String(l.price), cls: 'inp mt-1 font-normal !w-40' })}</label>
           <label class="text-sm font-bold">落札日時<input type="datetime-local" class="inp mt-1 font-normal !w-56" data-sh-sold-at="${esc(l.id)}" value="${esc(nowLocal)}" /></label>
           <button class="b b-pri" data-sh-sold-ok="${esc(l.id)}">落札済みにする</button><button class="b b-sec" data-sh-sold-cancel>やめる</button></div></td></tr>` : ''}`;
-    }).join(''), 5, '公開中の出品はありません。')}`;
+    }).join(''), 6, onlyOpen ? '未落札の出品はありません。' : '公開中の出品はありません。')}`;
 }
 
 // ② 梱包: 1つずつ。箱に入れる前に、その行の商品のシールをQRで照合する（商品の取り違えを防ぐ）。照合が合ってから「梱包した」→ 発送待ち
@@ -103,14 +110,14 @@ export function shipTab(rows, board, sh, now = Date.now()) {
   const today = dateOf(now);
   const thisMonday = mondayOf(today);
   const lists = {
-    confirm: bySite(toConfirm(board, rows, today), site), pack: bySite(awaitingPack(board, rows), site), pickup: bySite(awaitingPickup(board, rows), site),
+    confirm: bySite(confirmRows(board, rows, today, now, { onlyOpen: Boolean(sh.onlyOpen) }), site), pack: bySite(awaitingPack(board, rows), site), pickup: bySite(awaitingPickup(board, rows), site),
     notify: bySite(awaitingNotify(board, rows), site), done: bySite(recentShipped(board, rows), site),
   };
   const chip = (k, l) => `<button class="b b-sec !min-h-[36px] !py-1 !px-3 text-sm ${site === k ? 'on' : ''}" data-sh-site="${k}">${esc(l)}</button>`;
   const tab = ([k, l, sub]) => `<button class="flex-1 min-w-[9rem] rounded-lg px-3 py-2 text-left ${step === k ? 'bg-teal-700 text-white' : 'bg-white border hover:bg-slate-50'}" data-sh-step="${k}">
     <span class="flex items-center justify-between gap-2"><span class="font-bold">${l}</span>${k !== 'done' && k !== 'confirm' ? `<span class="rounded-full px-2 text-xs font-bold ${lists[k].length ? (step === k ? 'bg-white text-teal-800' : 'bg-amber-500 text-white') : 'opacity-60'}">${lists[k].length}</span>` : ''}</span>
     ${sub ? `<span class="block text-[11px] ${step === k ? 'text-teal-100' : 'text-slate-500'}">${sub}</span>` : ''}</button>`;
-  const body = { confirm: () => confirmStep(lists.confirm, units, endedAuctions(board, rows, today).length, site, today, sh.soldOpen ?? '', localDateTime(now)), pack: () => packStep(lists.pack, units, sh), pickup: () => pickupStep(lists.pickup, units), notify: () => notifyStep(lists.notify, units), done: () => doneStep(lists.done, units, thisMonday) }[step];
+  const body = { confirm: () => confirmStep(lists.confirm, units, endedAuctions(board, rows, today).length, site, today, sh.soldOpen ?? '', localDateTime(now), Boolean(sh.onlyOpen)), pack: () => packStep(lists.pack, units, sh), pickup: () => pickupStep(lists.pickup, units), notify: () => notifyStep(lists.notify, units), done: () => doneStep(lists.done, units, thisMonday) }[step];
   return `<div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。売れた商品を、購入者へ発送します。上の手順のタブを、左から順に進めます。</div>
   <div class="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl border bg-white px-4 py-3">
     <div><span class="text-xs text-slate-500">今週の発送日</span> <b class="text-lg">${weekLabel(thisMonday)}</b></div>

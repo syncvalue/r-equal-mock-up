@@ -309,5 +309,20 @@ export function demoBoard(rows, master, now = Date.now()) {
       if (i === 2) push({ ...other, status: 'withdrawn', closedAt: Math.min(now, rec.soldAt + HOUR) });
     }
   });
+  // 出品中の見本を増やす（2026-12-02）: まだ出品していない在庫を、倉庫ごとに3点に2点、出品中にする（1点は、出品する画面で試せるよう残す）。
+  // 先週の月曜に公開・日曜に終了したオークション（落札状況を取得して試せる）と、今週公開中のものを、交互に
+  const today = dateKey(new Date(now));
+  const thisMon = mondayOf(today);
+  const stockIdx = {};
+  [...rows].filter((r) => r.stage === 'stock' && r.canList && !listings.some((l) => l.code === r.unit.code)).sort((a, b) => a.unit.code.localeCompare(b.unit.code)).forEach((r) => {
+    const wh = warehouseIdOf(r.unit, master);
+    const i = (stockIdx[wh] = (stockIdx[wh] ?? -1) + 1);
+    if (i % 3 === 2) return;
+    const mon = i % 3 === 0 ? addDays(thisMon, -7) : thisMon;
+    const at = new Date(`${addDays(mon, -3)}T15:00:00`).getTime(); // 公開の前の週に登録した
+    const base = { code: r.unit.code, price: suggestPrice(r.unit), listedAt: at, startsOn: mon, endsOn: addDays(mon, 6), status: 'active' };
+    push({ ...base, site: 'yahoo' });
+    if (i % 2 === 0) push({ ...base, site: i % 4 === 0 ? 'rakuma' : 'mercari', listedAt: at + HOUR });
+  });
   return { listings, batches: batches.map(({ wh, ...b }) => b), drafts: [], seq };
 }

@@ -110,3 +110,23 @@ test('手で落札済み・販売済みにするときは、落札額と落札�
   const res = A.mockYahooResults(A.endedAuctions(b, rows(), TODAY));
   assert.ok(res.filter((x) => x.sold).every((x) => x.soldAt === new Date('2026-11-29T22:00:00').getTime()));
 });
+
+test('落札状況確認の一覧: 落札済み・落札なしも、状態を変えて残す（直近1週間）。未落札だけに絞れる。終わった未落札を先に', () => {
+  let b = board();
+  b = A.applyAuctionResults(b, [{ id: yahooOf(b, 'A').id, sold: true, price: 26000, winner: 'w', soldAt: day(3) }, { id: yahooOf(b, 'B').id, sold: false }], { at: NOW }).board;
+  const all = A.confirmRows(b, rows(), TODAY, NOW);
+  assert.deepEqual(all.map((l) => [l.code, l.site, l.status]), [['C', 'mercari', 'active'], ['B', 'yahoo', 'unsold'], ['A', 'yahoo', 'sold']]); // 取り下げ待ち（ラクマ）は、出品状況の要対応で扱うので出さない
+  assert.deepEqual(A.confirmRows(b, rows(), TODAY, NOW, { onlyOpen: true }).map((l) => [l.code, l.status]), [['C', 'active']]);
+  assert.ok(all.some((l) => l.code === 'A' && l.status === 'sold') && all.some((l) => l.code === 'B' && l.status === 'unsold'));
+  assert.ok(!all.some((l) => l.code === 'D')); // 公開待ちは出さない
+  assert.equal(A.confirmRows(b, rows(), TODAY, NOW + 8 * 86400000).filter((l) => l.status !== 'active').length, 0); // 1週間より前に落札・終了したものは、出さない
+});
+
+test('見本: 出品中（公開中）の商品が、倉庫ごとに数点あり、終わったヤフオクのオークションも数点ある', () => {
+  const s = buildSample(NOW);
+  const own = W.buildRows(W.scopeState(s, OSAKA.id, M), NOW);
+  const demo = L.demoBoard(W.buildRows(s, NOW), M, NOW);
+  assert.ok(A.toConfirm(demo, own, TODAY).length >= 5);
+  assert.ok(A.endedAuctions(demo, own, TODAY).length >= 3);
+  assert.ok(L.unlistedStock(own, demo).length >= 2); // 出品する画面で試せる在庫も残す
+});

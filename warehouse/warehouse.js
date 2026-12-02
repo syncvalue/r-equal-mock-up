@@ -465,7 +465,7 @@ function shSold(id) {
   if (!r.ok) return alert(SOLD_REASONS[r.reason]);
   ui.sh = { ...ui.sh, soldOpen: '' };
   saveBoard(r.board);
-  ui.sh = { ...ui.sh, last: r.double ? { ok: false, text: 'ほかの出品先で、先に売れています。購入者にキャンセルの連絡をしてください（出品状況の要対応）' } : { ok: true, text: '販売済みにしました。② 梱包に移りました' } };
+  ui.sh = { ...ui.sh, last: r.double ? { ok: false, text: 'ほかの出品先で、先に売れています。購入者にキャンセルの連絡をしてください（出品状況の要対応）' } : { ok: true, text: '落札済みにしました。② 梱包に移りました' } };
 }
 // 発送 ① ヤフオクの落札状況をAPIで取得（モック）。終わったオークションだけ
 function shFetch() {
@@ -777,6 +777,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   if (e.target.matches?.('[data-wh-sel]')) { ui.whSel = e.target.value; render(); return; }
+  if (e.target.matches?.('[data-sh-only-open]')) { ui.sh = { ...ui.sh, onlyOpen: e.target.checked }; render(); return; }
   if (e.target.matches?.('[data-lb-site-filter]')) { ui.lb = { ...ui.lb, site: e.target.value }; render(); return; }
   if (e.target.matches?.('[data-pp-field], [data-pp-price]')) { render(); return; } // 入力が終わったら、そろったかの表示を直す
   if (e.target.matches?.('[data-pp-photo-file]')) { // 出品用の写真を撮影・選択して足す（複数可）

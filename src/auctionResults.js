@@ -53,3 +53,14 @@ export function recordSold(board, id, { price, soldAt, by = '', now = Date.now()
   return r.ok ? r : { ...r, reason: 'notOpen' };
 }
 export const SOLD_REASONS = { noPrice: '落札額（売れた金額）を入れてください', noDate: '落札日時（売れた日時）を入れてください', futureDate: '落札日時が、未来になっています', notOpen: '出品中ではありません' };
+
+// 落札状況確認の一覧（2026-12-02）: 公開中（未落札）に加え、**落札済み・落札なしも、状態を変えて残す**（落札・終了から1週間）。
+// onlyOpen: 未落札（出品中）だけ。並び: 終わった未落札 → 未落札 → 落札済み・落札なし（新しい順）
+export function confirmRows(board, rows, today, now = Date.now(), { onlyOpen = false } = {}) {
+  const open = toConfirm(board, rows, today);
+  if (onlyOpen) return open;
+  const m = mine(rows);
+  const closed = board.listings.filter((l) => ['sold', 'unsold'].includes(l.status) && m.has(l.code) && !siteOf(l.site)?.vendorShips && now - (l.soldAt ?? l.closedAt ?? 0) <= 7 * 86400000)
+    .sort((a, b) => (b.soldAt ?? b.closedAt) - (a.soldAt ?? a.closedAt));
+  return [...open, ...closed];
+}
