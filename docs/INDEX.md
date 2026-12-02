@@ -109,6 +109,7 @@
 | 5.4 | [features/warehouse-packing](features/warehouse-packing/spec.md) | パックの流れ（倉庫間移動・委託・購入者への発送。書類、CSV） |
 | 5.5 | [features/warehouse-stock](features/warehouse-stock/spec.md) | 自分の倉庫の商品だけ扱える |
 | 5.6 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 販売（出品）・売上管理 |
+| 5.6.1 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 出品管理（たたき: 出品先×商品の一覧、QRでまとめて出品、先に売れた方が優先） |
 | 5.7 | [features/warehouse-cooloff](features/warehouse-cooloff/spec.md) | クーリングオフ返品（保管10日間、依頼、倉庫の回答・返送・完了、やり取り） |
 | 6 | [features/gmosign](features/gmosign/spec.md) | GMOサイン（ダミー）: 本人確認書類、契約書の印刷 |
 | 7（冒頭） | [features/master-employees](features/master-employees/spec.md) | マスタ管理の共通のルール（削除はなく有効・無効だけ） |
@@ -181,6 +182,7 @@
 | 顧客検索・電話の履歴の共有・しつこい電話の防止 | [1.9](features/tablet-customer-search/spec.md)、FUTURE_REQUIREMENTS R-[2](features/callcenter-intake/spec.md) |
 | **チラシ・反響管理**（チラシのID、どのチラシが効果的か、今日配布のチラシ） | [12章](features/marketing-flyers/spec.md)、[2.1](features/callcenter-intake/spec.md)（来電のきっかけ）、FUTURE_REQUIREMENTS R-[6](features/marketing-flyers/spec.md) |
 | **電話の仕組み**（MiiTel から自前へ。受電・架電の録音、着信時のお客様情報の表示、音声からの自動入力。クライアントへの確認事項） | FUTURE_REQUIREMENTS R-[8](features/callcenter-intake/spec.md) |
+| **出品先**（ヤフオク・楽天・メルカリ・アプレ・スターバイヤーズ）・**複数の出品先への同時出品**・取り下げ・キャンセル連絡・出品リスト | [5.6.1](features/warehouse-sales/spec.md)、FUTURE_REQUIREMENTS R-9、[用語集](shared/glossary.md) |
 | **情報の公開範囲**（他の鑑定士の情報を見せない） | FUTURE_REQUIREMENTS R-[1](features/tablet-auth-menu/spec.md) |
 | ダミーであるもの・モックの限界 | [0.4](shared/overview.md)、[10章](shared/production-gaps.md) |
 | まだ決まっていないこと・保留 | FUTURE_REQUIREMENTS（保留中の要件）、[2.7](features/visit-calendar/spec.md)・[4.2](features/accounting-expense-check/spec.md)・[10章](shared/production-gaps.md) |
@@ -203,6 +205,7 @@
 | R-5 | 査定の確定の流れは、鑑定士の区分で変わる（責任者＝自分で確定／一般＝査定部が確認して確定）。モックは、紫・赤をすべて査定待ちにしている | 正式版の要件（モックでは実装しない） |
 | R-7 | 店舗のお客様画面: 端末のサーバー経由のひもづけ、登録した端末だけが開ける、お客様に見せてよい項目だけをサーバーが返す | 正式版の要件（モックでは実装しない） |
 | R-8 | 電話の仕組み: MiiTel から自前へ（受電・架電の録音、お客様情報の表示、音声からの自動入力）。フリーダイヤルは変えない。クライアントへの確認事項つき | 正式版の要件（モックでは実装しない） |
+| R-9 | 出品管理: たたき（出品先×商品の一覧、QRでまとめて出品）の先で決めること。楽天の種類、出品リストの実物の形式、一括出品・API、既存の販売タブとの統合 | 未定 |
 | 保留中の要件 | 経費精算の二次チェック以降、店舗系（レジ現金・査定部連動・店舗別業績・営業時間・納入先・古物台帳・契約書様式）、配車確定の過去日のランク、訪問カレンダーの濃さの区切り | 保留 |
 
 ---

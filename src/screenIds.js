@@ -122,11 +122,13 @@ export const SCREENS = [
     ['05-1', '販売（出品）（パックの作業）', 'mode'],
     ['06', '売上管理', 'tab'],
     ['07', 'クーリングオフ返品', 'tab'],
+    ['08', '出品管理（たたき）（出品先・出品日の一覧、まとめて出品）', 'tab'],
     ['M01', 'メニュー', 'overlay'],
     ['M02', 'クーリングオフ依頼の詳細（やり取り・回答・返送）', 'modal'],
     ['M03', 'カメラ（商品を探す）', 'overlay'],
     ['M04', 'カメラ（読み取って入庫）', 'overlay'],
     ['M05', 'カメラ（読み取って、パックに入れる）', 'overlay'],
+    ['M06', 'カメラ（読み取って、まとめて出品のかごに入れる）', 'overlay'],
     ['P01', '送付明細・委託明細・納品書（印刷）', 'print'],
     ['P02', '発送伝票（印刷）', 'print'],
   ]),
@@ -243,6 +245,7 @@ export function whScreenId({ staff, tab, packOpen = false, scan = false, lot = f
   if (tab === 'list') return packOpen ? 'WH-05-1' : 'WH-05';
   if (tab === 'sales') return 'WH-06';
   if (tab === 'return') return 'WH-07';
+  if (tab === 'listing') return 'WH-08';
   return scan ? 'WH-02-2' : lot ? 'WH-02-1' : 'WH-02';
 }
 

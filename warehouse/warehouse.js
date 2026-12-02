@@ -18,6 +18,10 @@ import { formatMoneyInput } from '../src/moneyInput.js';
 import { esc } from '../src/format.js';
 import { stockTab } from './stockTab.js';
 import { listTab } from './listTab.js';
+import { listingTab, reasonText } from './listingTab.js';
+import {
+  LISTING_KEY, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, closeListing, toggleSite, todos, sheetCsv, sheetFileName, siteOf,
+} from '../src/listingBoard.js';
 import { salesTab } from './salesTab.js';
 import { returnTab } from './returnTab.js';
 import { receiveTab } from './receiveTab.js';
@@ -45,6 +49,7 @@ let staff = loadSession(); // ログイン中の倉庫担当（操作した人�
 let loginError = '';
 const blankPk = () => ({ id: '', toId: '', q: '', last: null, tracking: '', bName: '', bZip: '', bAddress: '', bPhone: '' }); // 送るパックの作業（開いているパック）
 const ui = { rl: { code: '', newCode: '', color: '' }, pk: blankPk(), tr: { checks: [], locs: {} }, salesScope: '', scope: staff?.warehouseId ?? 'all', scan: { raw: '' }, rc: { location: '', last: null, checks: [] }, filter: 'all', view: 'list', page: 1, pageSize: 20, q: '', period: 'day', lf: blankList(), sf: blankSell(), rt: { q: '', filter: 'all', open: '', draft: {} } };
+ui.lb = { cart: [], sites: ['yahoo'], filter: 'all', site: '', q: '', last: null }; // 出品管理（たたき）: かご・出品先・一覧の絞り込み
 let dirty = false; // 入力中に届いた更新を、入力完了後に反映するためのフラグ
 
 let master = loadMaster();
@@ -60,6 +65,7 @@ const tabBody = (full, now) => {
   if (tab === 'receive') return receiveTab(full, ui, myWarehouse(), master);
   if (tab === 'transfer') return transferTab(full, master, ui, staff, now);
   if (tab === 'list') return ownNotice + listTab({ ...own, rows: buildRows(own, now) }, ui, now, { full, master, me: staff });
+  if (tab === 'listing') return listingTab(buildRows(own, now), board(), ui.lb, now);
   if (tab === 'sales') return salesTab(full, master, ui, staff, now);
   if (tab === 'return') return `<div class="text-xs rounded bg-slate-50 border border-slate-200 p-2">扱える依頼: あなたの倉庫（${esc(myWarehouse().name)}）の商品の分だけ${helpIcon('ここで扱えるのは、あなたの倉庫の商品の依頼だけです。依頼は、コールセンターの「クーリングオフ」タブで受電して作ります。')}</div>${returnTab(own, ui, now, { full, master })}`;
   return stockTab(data, ui);
@@ -80,7 +86,7 @@ function render() {
   const state = scopeState(full, ui.scope, master);
   const rows = buildRows(state, now);
   // メニューの項目に出す件数（入庫待ち・受け取り待ち・返品対応中）
-  const badges = { receive: full.units.filter((u) => u.status !== 'stored').length, transfer: incoming(full, staff.warehouseId).length, return: scopeState(full, staff.warehouseId, master).returns.filter((r) => returnAlerts(r).length).length }; // 返品は、自分の倉庫の未対応の件数
+  const badges = { receive: full.units.filter((u) => u.status !== 'stored').length, transfer: incoming(full, staff.warehouseId).length, return: scopeState(full, staff.warehouseId, master).returns.filter((r) => returnAlerts(r).length).length, listing: ownTodos(full) }; // 出品の要対応も、自分の倉庫の分 // 返品は、自分の倉庫の未対応の件数
   const menuBadge = badges.receive + badges.transfer > 0;
   // タブレットの幅でも崩れないよう、見出しは折り返し、本文が残りの高さを使う
   $('#root').innerHTML = `<div class="flex flex-col h-screen">
@@ -216,6 +222,15 @@ function openCamera(mode) {
       },
       onFound: (code) => { packAdd(code); render(); },
       getMessage: () => ui.pk.last,
+    });
+    return;
+  }
+  if (mode === 'listing') {
+    closeCamera = openMockCamera({
+      screenId: 'WH-M06', title: '読み取って、まとめて出品', subtitle: `${myWarehouse().name}の在庫`, continuous: true,
+      pickNext: () => nextScannable(ui.lb.cart, ownRows(), board()), // モック: まだ出品していない在庫を、順に読み取る
+      onFound: (code) => { lbAdd(code); render(); },
+      getMessage: () => ui.lb.last,
     });
     return;
   }
@@ -368,6 +383,44 @@ function doLogin() {
   if (r.ok) { staff = r.staff; saveSession(r.staff.id); ui.scope = r.staff.warehouseId; } // ログインすると、所属する倉庫が対象になる
 }
 
+// ---- 出品管理（たたき）。記録は src/listingBoard.js。既存の出品・売上の記録とは連動しない ----------------------
+// 初めて開いたときは、既存の記録（出品中・委託中・売却済み）から見本を作る
+function board() {
+  const b = loadBoard();
+  if (b) return b;
+  const demo = demoBoard(buildRows(loadState()), master, Date.now());
+  saveBoard(demo);
+  return demo;
+}
+const ownRows = () => buildRows(scopeState(loadState(), staff.warehouseId, master));
+function ownTodos(full) {
+  const mine = new Set(scopeState(full, staff.warehouseId, master).units.map((u) => u.code));
+  return todos(board()).filter((l) => mine.has(l.code)).length;
+}
+function lbAdd(raw) {
+  const r = addToCart(ui.lb.cart, ownRows(), board(), raw);
+  const name = r.unit?.name ?? '';
+  ui.lb = { ...ui.lb, cart: r.cart, last: r.ok ? { ok: true, text: `${name}（${r.code}）を、かごに入れました` } : { ok: false, text: `${r.code ? `${r.code}: ` : ''}${reasonText(r.reason)}` } };
+}
+function lbList() {
+  const { cart, sites } = ui.lb;
+  const r = listBatch(board(), ownRows(), { codes: cart.map((c) => c.code), sites, prices: Object.fromEntries(cart.map((c) => [c.code, c.price])), by: staff.name });
+  const ng = r.rejected.map((x) => `${x.code}: ${reasonText(x.reason)}`).join('\n');
+  if (!r.ok) return alert(`出品できませんでした。\n${ng || reasonText(r.reason)}`);
+  saveBoard(r.board);
+  if (r.batch) downloadText(sheetFileName(r.batch), sheetCsv(r.batch, loadUnits(), r.board)); // アプレ・スターバイヤーズに渡す出品リスト
+  const names = sites.map((k) => siteOf(k).label).join('・');
+  ui.lb = { ...ui.lb, cart: [], last: { ok: true, text: `${cart.length - r.rejected.length}点を、${names}に${r.batch ? '渡した記録をつけました（出品リストを出力）' : '出品済みにしました'}` } };
+  if (ng) alert(`次の商品は、出品できませんでした。\n${ng}`);
+}
+function lbSold(id) {
+  const r = markSold(board(), id, { by: staff.name });
+  if (!r.ok) return;
+  saveBoard(r.board);
+  if (r.double) alert('ほかの出品先で、先に売れています。\nこの出品先の購入者に、キャンセルの連絡をしてください（要対応に出ます）。');
+}
+const lbClose = (id) => saveBoard(closeListing(board(), id, { by: staff.name }));
+
 const ACTIONS = {
   tab: (v) => { tab = v; menuOpen = false; ui.page = 1; },
   menuOpen: () => { menuOpen = true; },
@@ -400,6 +453,15 @@ const ACTIONS = {
   pkCsvAll: (v) => { const [kind, carrier] = v.split(':'); packCsv(carrier, drafts(loadState(), staff.warehouseId, kind).filter((p) => p.carrier === carrier)); },
   pkShip: packShip,
   camPack: () => { openCamera('pack'); return false; },
+  lbCam: () => { openCamera('listing'); return false; },
+  lbPick: (v) => { if (ui.lb.cart.some((c) => c.code === v)) ui.lb = { ...ui.lb, cart: ui.lb.cart.filter((c) => c.code !== v), last: null }; else lbAdd(v); },
+  lbRemove: (v) => { ui.lb = { ...ui.lb, cart: ui.lb.cart.filter((c) => c.code !== v), last: null }; },
+  lbClear: () => { ui.lb = { ...ui.lb, cart: [], last: null }; },
+  lbSite: (v) => { ui.lb = { ...ui.lb, sites: toggleSite(ui.lb.sites, v) }; },
+  lbList,
+  lbSold,
+  lbClose,
+  lbFilter: (v) => { ui.lb = { ...ui.lb, filter: v }; },
   qrClose: () => { ui.scan = { raw: '' }; },
   rcLoc: (v) => { ui.rc = { ...ui.rc, location: v }; },
   rcSubmit: () => storeCode($('[data-rc-code]')?.value),
@@ -443,6 +505,8 @@ const ACTIONS = {
   sample: () => {
     if (!confirm('倉庫の商品・出品・売上・返品のデータを、サンプルデータに置き換えます（鑑定士が登録した入庫待ちの商品は残ります）。よろしいですか？')) return false;
     seedSample(Date.now(), true);
+    localStorage.removeItem(LISTING_KEY); // 出品管理（たたき）の見本も、作り直す
+    ui.lb = { ...ui.lb, cart: [], last: null };
     ui.sf = blankSell();
     ui.lf = blankList();
     return true;
@@ -470,6 +534,12 @@ function onField(e, isInput) {
   return true;
 }
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('[data-lb-scan-input]')) { // 出品のかごに入れる（読取機は、読み取るとEnterを送る）
+    lbAdd(e.target.value);
+    render();
+    $('[data-lb-scan-input]')?.focus(); // 続けて読み取れるように
+    return;
+  }
   if (e.key === 'Escape' && ui.rt.open) { ui.rt = { ...ui.rt, open: '' }; render(); return; }
   if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('[data-ret-msg]')) { // 日本語入力の確定のEnterでは送らない
     if (sendMessage(e.target.dataset.retMsg) !== false) render();
@@ -498,6 +568,19 @@ document.addEventListener('keydown', (e) => {
   $('[data-rc-code]')?.focus(); // 続けて読み取れるように
 });
 document.addEventListener('input', (e) => {
+  if (e.target.matches?.('[data-lb-price]')) { // かごの商品の出品価格（再描画しない）
+    const price = Number(formatMoneyInput(e.target)) || 0;
+    ui.lb = { ...ui.lb, cart: ui.lb.cart.map((c) => (c.code === e.target.dataset.lbPrice ? { ...c, price } : c)) };
+    return;
+  }
+  if (e.target.matches?.('[data-lb-q]')) {
+    ui.lb = { ...ui.lb, q: e.target.value };
+    render();
+    const el = $('[data-lb-q]');
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+    return;
+  }
   if (e.target.matches?.('[data-ret-msg]')) { ui.rt = { ...ui.rt, draft: { ...ui.rt.draft, [e.target.dataset.retMsg]: e.target.value } }; return; } // 送信前のメッセージは、再描画しても残す
   if (e.target.matches?.('[data-ret-q]')) {
     ui.rt = { ...ui.rt, q: e.target.value };
@@ -536,6 +619,7 @@ document.addEventListener('input', (e) => {
   }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.matches?.('[data-lb-site-filter]')) { ui.lb = { ...ui.lb, site: e.target.value }; render(); return; }
   if (e.target.matches?.('[data-photo-file]')) { // 商品の写真を撮影・選択して登録する
     const file = e.target.files?.[0];
     const code = e.target.dataset.photoFile;
@@ -622,7 +706,7 @@ document.addEventListener('change', (e) => {
 // 鑑定士のタブレット（入庫）や、別タブでの更新を反映。入力中なら、入力欄から離れたときに反映する
 const isEditing = () => Boolean(document.activeElement?.matches?.('input, select, textarea'));
 window.addEventListener('storage', (e) => {
-  if (![STOCK_KEY, WAREHOUSE_KEY, RETURN_KEY, TRANSFER_KEY, MASTER_KEY].includes(e.key)) return;
+  if (![STOCK_KEY, WAREHOUSE_KEY, RETURN_KEY, TRANSFER_KEY, MASTER_KEY, LISTING_KEY].includes(e.key)) return;
   if (isEditing()) dirty = true;
   else render();
 });

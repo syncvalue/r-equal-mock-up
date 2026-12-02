@@ -1,0 +1,253 @@
+// 出品管理（たたき）。1つの商品を、複数の出品先に同時に出品できる形（ヤフオクと楽天の両方に出す、など）を試す。
+// 出品先は2種類: Web（ヤフオク・楽天・メルカリ。倉庫担当が各サイトの管理画面で自分で出品する。同時にいくつでも）／
+// 商品を渡す（アプレ・スターバイヤーズ。指定の形式の出品リストと商品を一緒に渡す。商品が倉庫を出るので、1か所だけ）。
+// 先に売れた出品先が優先。ほかの出品先は「取り下げ待ち」になり、取り下げが間に合わず後から売れたら、その購入者にキャンセルの連絡をする。
+// たたき（検討用）なので、既存の出品・売上の記録（warehouse.js の records）とは連動しない。保存も別（LISTING_KEY）。
+// 状態（board）は { listings: 出品の記録, batches: 商品を渡した記録（出品リスト）, seq: 採番 }。操作はすべて新しい board を返す。
+import { suggestPrice } from './warehouse.js';
+import { warehouseIdOf } from './warehouseMaster.js';
+
+export const LISTING_KEY = 'rq-mock-listings';
+
+export const SITES = [
+  { key: 'yahoo', label: 'ヤフオク', how: 'web' },
+  { key: 'rakuten', label: '楽天', how: 'web' },
+  { key: 'mercari', label: 'メルカリ', how: 'web' },
+  { key: 'apre', label: 'アプレ', how: 'sheet' },
+  { key: 'starbuyers', label: 'スターバイヤーズ', how: 'sheet' },
+];
+export const siteOf = (key) => SITES.find((s) => s.key === key);
+const isSheet = (key) => siteOf(key)?.how === 'sheet';
+
+// 出品の記録の状態。active: 出品中（商品を渡す出品先では、渡して出品中）／sold: 売れた／withdraw: 取り下げ待ち（ほかで売れた）／withdrawn: 取り下げ済み／
+// cancel: キャンセル連絡待ち（ほかで先に売れていた）／cancelled: キャンセル済み
+export const LISTING_STATUS = { active: '出品中', sold: '売れた', withdraw: '取り下げ待ち', withdrawn: '取り下げ済み', cancel: 'キャンセル連絡待ち', cancelled: 'キャンセル済み' };
+
+// 商品ごとの状態（一覧の絞り込み）
+export const ITEM_STATES = {
+  todo: '要対応', multi: '2か所以上に出品中', listed: '出品中', handed: '業者に渡した', sold: '売れた', none: '未出品', cooling: '保管中（クーリングオフ）',
+};
+const RANK = { todo: 0, multi: 1, listed: 2, handed: 3, sold: 4, none: 5, cooling: 6 };
+
+export const REASONS = {
+  empty: 'シールNo.を読み取ってください', unknown: '見つからない商品です', inCart: 'すでに、かごに入っています', cooling: 'クーリングオフの保管中です（買取から10日間は出品できません）',
+  notStock: '在庫ではありません（入庫前・移動中・返品対応中など）', sold: 'すでに売れた商品です', handed: '業者（アプレ・スターバイヤーズ）に渡している商品です',
+  listedOnWeb: 'Webで出品中です。業者に渡す前に、Webの出品を取り下げてください', noSite: '出品先を選んでください', mixSheet: 'アプレ・スターバイヤーズは商品を渡すため、1か所だけ選べます（ほかと一緒には選べません）', noItems: '商品を、かごに入れてください',
+};
+
+export const emptyBoard = () => ({ listings: [], batches: [], seq: 0 });
+export const loadBoard = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(LISTING_KEY));
+    return v && Array.isArray(v.listings) ? v : null;
+  } catch {
+    return null;
+  }
+};
+export const saveBoard = (b) => {
+  try {
+    localStorage.setItem(LISTING_KEY, JSON.stringify(b));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const listingsOf = (board, code) => board.listings.filter((l) => l.code === code);
+const open = (ls) => ls.filter((l) => l.status === 'active');
+
+// 出品先の組み合わせの問題（なければ null）
+export function sitesProblem(sites) {
+  if (!sites.length || sites.some((s) => !siteOf(s))) return 'noSite';
+  if (sites.some(isSheet) && sites.length > 1) return 'mixSheet';
+  return null;
+}
+// 出品先のボタンを押したとき。商品を渡す出品先は1か所だけなので、選ぶと、ほかは外れる
+export function toggleSite(sites, key) {
+  if (sites.includes(key)) return sites.filter((s) => s !== key);
+  if (isSheet(key)) return [key];
+  return [...sites.filter((s) => !isSheet(s)), key];
+}
+
+// 商品ごとの状態
+export function itemState(ls, row = null) {
+  const pick = (key) => ({ key, label: ITEM_STATES[key] });
+  if (ls.some((l) => ['withdraw', 'cancel'].includes(l.status))) return pick('todo');
+  if (ls.some((l) => l.status === 'sold')) return pick('sold');
+  const o = open(ls);
+  if (o.some((l) => isSheet(l.site))) return pick('handed');
+  if (o.length >= 2) return pick('multi');
+  if (o.length === 1) return pick('listed');
+  return pick(row?.cooling ? 'cooling' : 'none');
+}
+
+// 出品できない理由（できるなら null）
+function listReason(row, ls) {
+  if (!row) return 'unknown';
+  if (ls.some((l) => ['sold', 'cancel', 'cancelled'].includes(l.status))) return 'sold';
+  if (open(ls).some((l) => isSheet(l.site))) return 'handed';
+  if (row.stage === 'stock' && row.cooling) return 'cooling';
+  if (!row.canList) return 'notStock';
+  return null;
+}
+const norm = (raw) => String(raw ?? '').trim().toUpperCase();
+const rowByCode = (rows, code) => rows.find((r) => r.unit.code.toUpperCase() === code);
+const priceOf = (unit, ls) => open(ls)[0]?.price ?? suggestPrice(unit);
+
+// QR（手入力も）で読み取った商品を、かご（まとめて出品する商品）に入れる。cart は [{ code, price }]
+export function addToCart(cart, rows, board, raw) {
+  const code = norm(raw);
+  if (!code) return { ok: false, cart, reason: 'empty' };
+  const row = rowByCode(rows, code);
+  if (!row) return { ok: false, cart, code, reason: 'unknown' };
+  if (cart.some((c) => c.code === row.unit.code)) return { ok: false, cart, code, reason: 'inCart' };
+  const ls = listingsOf(board, row.unit.code);
+  const reason = listReason(row, ls);
+  if (reason) return { ok: false, cart, code, reason };
+  return { ok: true, cart: [...cart, { code: row.unit.code, price: priceOf(row.unit, ls) }], code: row.unit.code, unit: row.unit };
+}
+// モックのカメラが次に読み取る商品: まだ、どこにも出品していない在庫（かごに入っていないもの）
+export const nextScannable = (cart, rows, board) => rows.find((r) => !cart.some((c) => c.code === r.unit.code) && !listReason(r, listingsOf(board, r.unit.code)) && !open(listingsOf(board, r.unit.code)).length)?.unit.code ?? '';
+
+// まとめて出品する。codes の各商品を、sites の各出品先に出す（その出品先で出品中なら、重ねない）。prices は { 商品No.: 価格 }（なければ目安）。
+// 出せない商品は rejected に理由つきで返す。商品を渡す出品先なら、渡した記録（batch）を作る（出品リストのCSVのもと）
+export function listBatch(board, rows, { codes, sites, prices = {}, at = Date.now(), by = '' }) {
+  const problem = sitesProblem(sites);
+  if (problem) return { ok: false, board, reason: problem, added: 0, rejected: [] };
+  if (!codes.length) return { ok: false, board, reason: 'noItems', added: 0, rejected: [] };
+  const sheet = isSheet(sites[0]);
+  const batchId = sheet ? `LB${board.seq + 1}` : null;
+  let seq = board.seq + (sheet ? 1 : 0);
+  const added = [];
+  const rejected = [];
+  const accepted = [];
+  codes.forEach((raw) => {
+    const code = norm(raw);
+    const row = rowByCode(rows, code);
+    const ls = row ? listingsOf(board, row.unit.code) : [];
+    const reason = listReason(row, ls) ?? (sheet && open(ls).length ? 'listedOnWeb' : null);
+    if (reason) { rejected.push({ code, reason }); return; }
+    const price = prices[row.unit.code] > 0 ? prices[row.unit.code] : priceOf(row.unit, ls);
+    sites.filter((s) => !open(ls).some((l) => l.site === s)).forEach((site) => {
+      seq += 1;
+      added.push({ id: `LS${seq}`, code: row.unit.code, site, price, listedAt: at, by, status: 'active', ...(batchId ? { batchId } : {}) });
+    });
+    accepted.push(row.unit.code);
+  });
+  const batch = sheet && accepted.length ? { id: batchId, site: sites[0], codes: accepted, at, by } : null;
+  const next = { listings: [...board.listings, ...added], batches: batch ? [...board.batches, batch] : board.batches, seq };
+  return { ok: added.length > 0, board: next, added: added.length, rejected, batch, reason: added.length ? null : rejected[0]?.reason ?? null };
+}
+
+const patchListing = (board, id, p) => ({ ...board, listings: board.listings.map((l) => (l.id === id ? { ...l, ...p } : l)) });
+
+// 売れた（落札された）。先に売れた方が優先: ほかの出品中のものは「取り下げ待ち」。すでにほかで売れていたら、これは「キャンセル連絡待ち」（double: true）
+export function markSold(board, id, { at = Date.now(), by = '' } = {}) {
+  const l = board.listings.find((x) => x.id === id);
+  if (!l || !['active', 'withdraw'].includes(l.status)) return { ok: false, board };
+  const others = listingsOf(board, l.code).filter((x) => x.id !== id);
+  if (others.some((x) => x.status === 'sold')) return { ok: true, double: true, board: patchListing(board, id, { status: 'cancel', soldAt: at, soldBy: by }) };
+  const listings = board.listings.map((x) => (x.id === id ? { ...x, status: 'sold', soldAt: at, soldBy: by } : x.code === l.code && x.status === 'active' ? { ...x, status: 'withdraw' } : x));
+  return { ok: true, double: false, board: { ...board, listings } };
+}
+
+// 片付ける: 出品中・取り下げ待ち → 取り下げ済み／キャンセル連絡待ち → キャンセル済み。それ以外は変えない
+export function closeListing(board, id, { at = Date.now(), by = '' } = {}) {
+  const l = board.listings.find((x) => x.id === id);
+  const next = { active: 'withdrawn', withdraw: 'withdrawn', cancel: 'cancelled' }[l?.status];
+  return next ? patchListing(board, id, { status: next, closedAt: at, closedBy: by }) : board;
+}
+
+// 要対応（取り下げ待ち・キャンセル連絡待ち）。キャンセル連絡を先に
+export const todos = (board) => board.listings.filter((l) => ['withdraw', 'cancel'].includes(l.status))
+  .sort((a, b) => Number(b.status === 'cancel') - Number(a.status === 'cancel') || a.listedAt - b.listedAt);
+
+// 出品先ごとの、出品中の数
+export const openBySite = (board) => Object.fromEntries(SITES.map((s) => [s.key, board.listings.filter((l) => l.site === s.key && l.status === 'active').length]));
+
+// 一覧の行。出品できる在庫（保管中も含む）と、出品の記録がある商品。cells は 出品先 → その出品先の最新の記録
+export function boardRows(rows, board, now = Date.now()) {
+  return rows.filter((r) => r.stage === 'stock' || listingsOf(board, r.unit.code).length).map((row) => {
+    const ls = listingsOf(board, row.unit.code);
+    const cells = {};
+    ls.forEach((l) => { if (!cells[l.site] || l.listedAt >= cells[l.site].listedAt) cells[l.site] = l; });
+    const o = open(ls);
+    const since = o.length ? Math.min(...o.map((l) => l.listedAt)) : null;
+    return { unit: row.unit, row, listings: ls, cells, state: itemState(ls, row), since, days: since ? Math.floor((now - since) / 86400000) : null };
+  }).sort((a, b) => RANK[a.state.key] - RANK[b.state.key] || (a.since ?? Infinity) - (b.since ?? Infinity) || a.unit.code.localeCompare(b.unit.code));
+}
+
+const LISTED = ['multi', 'listed', 'handed'];
+export function boardCounts(list) {
+  const n = (f) => list.filter(f).length;
+  return {
+    all: list.length, none: n((r) => r.state.key === 'none'), listed: n((r) => LISTED.includes(r.state.key)), multi: n((r) => r.state.key === 'multi'), handed: n((r) => r.state.key === 'handed'),
+    sold: n((r) => r.state.key === 'sold'), todo: n((r) => r.state.key === 'todo'), cooling: n((r) => r.state.key === 'cooling'),
+  };
+}
+// 絞り込み。filter: all／none／listed（出品中すべて）／multi／handed／sold／todo／cooling。site: その出品先に記録がある商品。q: 商品名・シールNo.・カテゴリ
+export function filterBoard(list, { filter = 'all', site = '', q = '' } = {}) {
+  const key = String(q).replace(/\s+/g, '').toLowerCase();
+  return list.filter((r) => (filter === 'all' || (filter === 'listed' ? LISTED.includes(r.state.key) : r.state.key === filter))
+    && (!site || r.cells[site])
+    && (!key || [r.unit.name, r.unit.code, r.unit.category].some((t) => String(t ?? '').replace(/\s+/g, '').toLowerCase().includes(key))));
+}
+
+// ---- 出品リスト（アプレ・スターバイヤーズ）---------------------------------------------------
+// それぞれが指定する形式のCSV。列は仮（実物のフォーマットを入手したら差し替える）
+const SHEET_COLUMNS = {
+  apre: ['管理番号', 'ブランド', '商品名', 'カテゴリ', 'ランク', '最低落札価格', '備考'],
+  starbuyers: ['No.', '管理番号', 'ジャンル', 'ブランド', '商品名', '状態', '希望価格', '備考'],
+};
+export function sheetCsv(batch, units, board) {
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = batch.codes.map((code, i) => {
+    const u = units.find((x) => x.code === code) ?? { code, name: '', category: '', rank: '' };
+    const price = board.listings.find((l) => l.batchId === batch.id && l.code === code)?.price ?? '';
+    const brand = String(u.name).split(/\s+/)[0];
+    return batch.site === 'apre' ? [code, brand, u.name, u.category, u.rank, price, ''] : [i + 1, code, u.category, brand, u.name, u.rank, price, ''];
+  });
+  return `﻿${[SHEET_COLUMNS[batch.site], ...rows].map((r) => r.map(q).join(',')).join('\r\n')}\r\n`;
+}
+export const sheetFileName = (batch) => `出品リスト_${siteOf(batch.site)?.label ?? batch.site}_${new Date(batch.at).toISOString().slice(0, 10)}.csv`;
+
+// ---- 見本 ---------------------------------------------------------------------------
+// 既存の記録（出品中・委託中・売却済み）から、たたき用の出品の記録を作る。どの倉庫にも、複数出品・取り下げ待ち・キャンセル連絡待ちの例が出るようにする
+const FROM_CHANNEL = { mercari: 'mercari', yahoo: 'yahoo', rakuma: 'rakuten' };
+const HOUR = 3600000;
+export function demoBoard(rows, master, now = Date.now()) {
+  const listings = [];
+  const batches = [];
+  let seq = 0;
+  const push = (l) => { seq += 1; listings.push({ id: `LS${seq}`, by: '小川 直樹', ...l }); return l; };
+  const soldIdx = {};
+  const handIdx = {};
+  [...rows].sort((a, b) => a.unit.code.localeCompare(b.unit.code)).forEach((r) => {
+    const { unit, rec } = r;
+    if (!rec) return;
+    const wh = warehouseIdOf(unit, master);
+    const base = { code: unit.code, price: rec.listPrice, listedAt: rec.listedAt };
+    if (r.stage === 'listed') {
+      const site = FROM_CHANNEL[rec.channel];
+      if (!site) return;
+      push({ ...base, site, status: 'active' });
+      push({ ...base, site: site === 'yahoo' ? 'rakuten' : 'yahoo', status: 'active', listedAt: rec.listedAt + HOUR }); // ヤフオクと楽天の両方に出している
+    } else if (r.stage === 'consigned') {
+      const site = (handIdx[wh] = (handIdx[wh] ?? 0) + 1) % 2 ? 'apre' : 'starbuyers';
+      let batch = batches.find((b) => b.site === site && b.wh === wh);
+      if (!batch) { seq += 1; batch = { id: `LB${seq}`, site, codes: [], at: rec.listedAt, by: '小川 直樹', wh }; batches.push(batch); }
+      batch.codes.push(unit.code);
+      push({ ...base, site, status: 'active', batchId: batch.id });
+    } else if (r.stage === 'sold') {
+      const site = FROM_CHANNEL[rec.channel];
+      if (!site) return;
+      const i = (soldIdx[wh] = (soldIdx[wh] ?? -1) + 1);
+      push({ ...base, site, status: 'sold', soldAt: rec.soldAt });
+      const other = { ...base, site: site === 'yahoo' ? 'rakuten' : 'yahoo' };
+      if (i === 0) push({ ...other, status: 'withdraw' }); // ほかで売れたので、取り下げ待ち
+      if (i === 1) push({ ...other, status: 'cancel', soldAt: Math.min(now, rec.soldAt + 2 * HOUR) }); // 取り下げが間に合わず、後から落札された
+      if (i === 2) push({ ...other, status: 'withdrawn', closedAt: Math.min(now, rec.soldAt + HOUR) });
+    }
+  });
+  return { listings, batches: batches.map(({ wh, ...b }) => b), seq };
+}
