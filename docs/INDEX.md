@@ -112,7 +112,7 @@
 | 5.4 | [features/warehouse-packing](features/warehouse-packing/spec.md) | パックの流れ（倉庫間移動・委託・購入者への発送。書類、CSV） |
 | 5.5 | [features/warehouse-stock](features/warehouse-stock/spec.md) | 自分の倉庫の商品だけ扱える |
 | 5.6 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 販売（出品）（いったん非表示）・売上管理 |
-| 5.6.1 | [features/warehouse-listing](features/warehouse-listing/spec.md) | 出品する・出品状況・落札・販売状況管理（たたき）。業務上の前提（出品先・週のサイクル・非公開登録・倉庫ごと・発送は出品先の管理画面）、**出品の記録の状態遷移図**、画面の構成 |
+| 5.6.1 | [features/warehouse-listing](features/warehouse-listing/spec.md) | 出品する・出品状況・落札・販売状況管理。業務上の前提（出品先・週のサイクル・非公開登録・倉庫ごと・発送は出品先の管理画面）、**出品の記録の状態遷移図**、画面の構成 |
 | 5.6.2 | [features/warehouse-listing](features/warehouse-listing/spec.md) | 販売状況のステータス（現行システム。22種類。記号の意味・新システムとの対応は未決） |
 | 5.7 | [features/warehouse-cooloff](features/warehouse-cooloff/spec.md) | クーリングオフ返品（保管10日間、依頼、倉庫の回答・返送・完了、やり取り） |
 | 6 | [features/gmosign](features/gmosign/spec.md) | GMOサイン（ダミー）: 本人確認書類、契約書の印刷 |
@@ -186,7 +186,7 @@
 | 顧客検索・電話の履歴の共有・しつこい電話の防止 | [1.9](features/tablet-customer-search/spec.md)、FUTURE_REQUIREMENTS R-[2](features/callcenter-intake/spec.md) |
 | **チラシ・反響管理**（チラシのID、どのチラシが効果的か、今日配布のチラシ） | [12章](features/marketing-flyers/spec.md)、[2.1](features/callcenter-intake/spec.md)（来電のきっかけ）、FUTURE_REQUIREMENTS R-[6](features/marketing-flyers/spec.md) |
 | **電話の仕組み**（MiiTel から自前へ。受電・架電の録音、着信時のお客様情報の表示、音声からの自動入力。クライアントへの確認事項） | FUTURE_REQUIREMENTS R-[8](features/callcenter-intake/spec.md) |
-| **出品先**（ヤフオク・ラクマ・メルカリ・アプレ・スターバイヤーズ。マスタ）・**同時出品**・取り下げ・キャンセル連絡・出品リスト・**APIでの出品（ヤフオク）・非公開登録・登録待ち・出品済み**・出品番号・出品作業の記録・**週のサイクル**・**落札済み（落札額・落札日時・支払い方法）・落札なし・不成立・最低落札価格**・何回目の出品・**出荷と発送の違い** | [5.6.1](features/warehouse-listing/spec.md)（状態遷移図あり）、FUTURE_REQUIREMENTS R-9、[用語集](shared/glossary.md)、[マスタ一覧](shared/masters.md) |
+| **出品先**（ヤフオク・ラクマ・メルカリ・アプレ・スターバイヤーズ。マスタ）・**同時出品**・取り下げ・キャンセル連絡・出品リスト・**APIでの出品（ヤフオク）・非公開登録・登録待ち・出品済み**・出品番号・出品作業の日時と人・**要対応の列**・**QRで出品状況を見る**・**週のサイクル**・**落札済み（落札額・落札日時・支払い方法）・落札なし・不成立・最低落札価格**・何回目の出品・**出荷と発送の違い** | [5.6.1](features/warehouse-listing/spec.md)（状態遷移図あり）、FUTURE_REQUIREMENTS R-9、[用語集](shared/glossary.md)、[マスタ一覧](shared/masters.md) |
 | **マスタ**（どんなマスタ・選択肢があるか、DBで持つか定数か） | [マスタ一覧](shared/masters.md) |
 | **販売状況のステータス**（現行システム。アプレ出品予定・本社送り・販売完了など） | [5.6.2](features/warehouse-listing/spec.md)、[マスタ一覧](shared/masters.md) |
 | **情報の公開範囲**（他の鑑定士の情報を見せない） | FUTURE_REQUIREMENTS R-[1](features/tablet-auth-menu/spec.md) |

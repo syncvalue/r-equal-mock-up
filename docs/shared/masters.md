@@ -88,7 +88,7 @@
 | 出品先 | ヤフオク・ラクマ・メルカリ（Webに出品。オークション）・アプレ・スターバイヤーズ（業者へ出荷）。出品のしかた・API連携・出品番号の呼び方・有効/無効。今後も増える | 画面で管理（マスタ管理「出品先」MST-08。`rq-mock-sales-sites`。`src/listingSites.js`） | **DB（マスタ管理）**。ただし、APIの連携・出品リストの形式は、出品先ごとにコードが要る（API連携の有無は、実装済みの出品先だけ有効にする）。手数料率を持つなら設定値 | [5.6.1](../features/warehouse-listing/spec.md) |
 | **販売状況のステータス（現行システム）** | アプレ出品予定・再出品中・基準外で【本社送り】・販売完了【在庫なし】・金貨【本社】など**22種類** | **未実装** | **未決**。新システムの商品の状態は定数で持ち、**現行システムのステータスへの変換表**（過渡期に流し込む場合）を外部の値として持つ案。ステータスを業務で増やすなら DB | [5.6.2](../features/warehouse-listing/spec.md) |
 | 支払い方法（落札） | 銀行振込・クレジットカード・コンビニ払い・QR・電子マネー・キャリア決済・その他（**仮**） | コードの定数（`src/auctionResults.js` PAYMENT_METHODS） | 未決（出品先ごとに違うなら、出品先マスタに持たせる）。定数か DB | [5.6.1](../features/warehouse-listing/spec.md) |
-| 出品の記録の状態（たたき） | 登録待ち・登録済み（非公開）・出品中・落札済み・落札なし・取り下げ待ち・取り下げ済み・キャンセル連絡待ち・キャンセル済み | コードの定数（`src/listingBoard.js` LISTING_STATUS） | 定数（状態遷移図は [5.6.1](../features/warehouse-listing/spec.md)） | [5.6.1](../features/warehouse-listing/spec.md) |
+| 出品の記録の状態 | 登録待ち・登録済み（非公開）・出品中・落札済み・落札なし・取り下げ待ち・取り下げ済み・キャンセル連絡待ち・キャンセル済み | コードの定数（`src/listingBoard.js` LISTING_STATUS） | 定数（状態遷移図は [5.6.1](../features/warehouse-listing/spec.md)） | [5.6.1](../features/warehouse-listing/spec.md) |
 | 商品の状態 | 入庫待ち・所在不明・在庫・出品中・梱包中・輸送中・委託中・売却済み・返品対応中・返品済み | コードの定数（`src/warehouse.js` STAGES） | 定数 | [5章](../features/warehouse-stock/spec.md) |
 | 出品リストの列 | アプレ・スターバイヤーズが指定する形式（**いまは仮**） | コードの定数（`src/listingBoard.js`） | 外部（各社の指定の形式に合わせて、定数で持つ） | [5.6.1](../features/warehouse-listing/spec.md) |
 | クーリングオフの返品の理由 | 家族に反対された・金額に納得できない・手放したくなくなった・その他 | コードの定数（`src/warehouse.js` RETURN_REASONS） | 定数 | [5.7](../features/warehouse-cooloff/spec.md) |

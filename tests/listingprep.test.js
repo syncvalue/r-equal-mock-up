@@ -87,7 +87,7 @@ test('準備をやめる。保存してあった古い記録（準備なし）�
   assert.deepEqual(P.draftsOf({ listings: [], batches: [], seq: 0 }), []);
 });
 
-test('画面: 出品する（準備の一覧・編集・業者に渡す）と、出品状況（要対応・一覧・作業の記録）を描画できる', async () => {
+test('画面: 出品する（準備の一覧・編集・業者に渡す）と、出品状況（要対応・一覧）を描画できる', async () => {
   const { prepTab } = await import('../warehouse/prepTab.js');
   const { listingTab } = await import('../warehouse/listingTab.js');
   const s = buildSample(NOW);
@@ -104,6 +104,8 @@ test('画面: 出品する（準備の一覧・編集・業者に渡す）と、
   const st = listingTab(own, b, { filter: 'all', site: '', q: '' }, NOW);
   for (const t of ['要対応', '出品の一覧', 'オークションID', 'data-lb-sold', 'data-pp-start']) assert.ok(st.includes(t), t);
   assert.ok(!st.includes('まとめて出品') && !st.includes('data-lb-pick'));
+  assert.ok(!st.includes('出品作業の記録') && !st.includes('たたき')); // 作業の記録の欄と「（たたき）」の表記は出さない
+  for (const t of ['data-lb-cam', 'data-lb-by', 'data-lb-days', 'data-lb-category']) assert.ok(st.includes(t), t);
   for (const h of [html, sheet, st]) assert.ok(!h.includes('undefined') && !h.includes('NaN'));
 });
 
@@ -168,4 +170,18 @@ test('デモ: 読み取りを試す商品を、種類ごとに1つずつ選ぶ�
   assert.deepEqual(demo.map((d) => [d.kind, d.code]), [['ok', 'A'], ['listed', 'B'], ['cooling', 'D'], ['pending', 'P']]);
   const s = P.startDraft(b, r, 'P', { pending });
   assert.deepEqual([s.ok, s.reason, s.message], [false, 'pending', 'まだ出品できません。まだ入庫していません（入庫待ち）']);
+});
+
+test('出品状況: 要対応は一覧の列に出す（やることとボタン）。QRで読んだ商品は、その行だけを光らせて出す', async () => {
+  const { listingTab } = await import('../warehouse/listingTab.js');
+  let b = L.listBatch(L.emptyBoard(), rows(), { codes: ['A'], sites: ['yahoo', 'rakuma'], at: day(3), by: '小川 直樹' }).board;
+  const [y, r] = L.listingsOf(b, 'A');
+  b = L.markSold(b, y.id, { at: NOW }).board; // ヤフオクで売れた → ラクマは取り下げ待ち
+  const lb = { filter: 'all', site: '', q: '', by: '', days: 0, category: '' };
+  const st = listingTab(rows(), b, lb, NOW);
+  assert.ok(st.includes('ラクマを取り下げる') && st.includes(`data-lb-close="${r.id}"`) && st.includes(`data-lb-sold="${r.id}"`) && st.includes('ヤフオクで'));
+  const hit = listingTab(rows(), b, { ...lb, q: 'A', scanned: 'A' }, NOW);
+  assert.ok(hit.includes('A を読み取りました') && hit.includes('outline-amber-400') && hit.includes('data-lb-clear'));
+  const miss = listingTab(rows(), b, { ...lb, q: 'ZZZ', scanned: 'ZZZ' }, NOW);
+  assert.ok(miss.includes('ZZZ は、この倉庫の出品の一覧にありません'));
 });

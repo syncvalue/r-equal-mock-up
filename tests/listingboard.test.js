@@ -190,3 +190,17 @@ test('何回目の出品か: 出品先ごとに数える（取り下げ・落札
   assert.deepEqual(ls.map((l) => [l.site, L.roundOf(b, l)]), [['yahoo', 1], ['mercari', 1], ['yahoo', 2]]);
   assert.deepEqual(L.roundsByCode(b, 'A'), { yahoo: 2, mercari: 1 });
 });
+
+test('一覧の絞り込み: 出品した人・出品からの日数（以上）・カテゴリ。選択肢は一覧に出てくる人・カテゴリ', () => {
+  const rs = W.buildRows({ units: [unit('A'), unit('B', { category: '腕時計' }), unit('C')], records: {}, returns: [], transfers: [] }, NOW);
+  let b = L.listBatch(L.emptyBoard(), rs, { codes: ['A'], sites: ['mercari'], at: day(40), by: '中島 里奈' }).board;
+  b = L.listBatch(b, rs, { codes: ['B'], sites: ['mercari'], at: day(5), by: '小川 直樹' }).board;
+  const all = L.boardRows(rs, b, NOW);
+  const codes = (o) => L.filterBoard(all, o).map((r) => r.unit.code).sort();
+  assert.deepEqual(codes({ by: '中島 里奈' }), ['A']);
+  assert.deepEqual(codes({ days: 30 }), ['A']); // 未出品（日数なし）は出さない
+  assert.deepEqual(codes({ days: 0 }), ['A', 'B', 'C']);
+  assert.deepEqual(codes({ category: '腕時計' }), ['B']);
+  assert.deepEqual(codes({ by: '小川 直樹', category: 'ブランドバッグ' }), []);
+  assert.deepEqual(L.boardOptions(all), { by: ['中島 里奈', '小川 直樹'].sort(), category: ['ブランドバッグ', '腕時計'] });
+});
