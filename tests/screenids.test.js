@@ -36,7 +36,7 @@ test('コールセンター: 状態からIDが決まる', () => {
 
 test('マスタ・経理・査定部・GMOサイン・店舗・倉庫: 状態からIDが決まる', () => {
   for (const t of ['employees', 'departments', 'offices', 'trips', 'stores', 'warehouses', 'vendors', 'sites']) seen(masterScreenId(t));
-  for (const t of ['claims', 'balance', 'weekly', 'fixed']) seen(accountingScreenId(t));
+  for (const t of ['claims', 'balance', 'receipt', 'weekly', 'fixed']) seen(accountingScreenId(t));
   for (const tab of ['dashboard', 'flyers', 'calendar', 'response']) seen(mktScreenId({ tab }));
   assert.equal(mktScreenId({ tab: 'response', selId: 'N1001' }), 'MKT-02'); // チラシの詳細は、モーダル（MKT-M02）。ページのIDは変わらない
   assert.equal(mktScreenId({ tab: 'dashboard' }), 'MKT-05');

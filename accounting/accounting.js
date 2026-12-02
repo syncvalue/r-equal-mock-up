@@ -1,4 +1,4 @@
-// 経理部デスク画面（ダミー・PC想定）。経費精算／残高・入出金管理／週間収支。（固定費の画面は、メニューから外している）
+// 経理部デスク画面（ダミー・PC想定）。経費精算／残高・入出金管理／入金管理／週間収支。（固定費の画面は、メニューから外している）
 import { setScreenBadge, accountingScreenId } from '../src/screenIds.js';
 import { WORKDAY_KEY, DEPOSIT_KEY, CUSTOMER_PAY_KEY, LEDGER_KEY, FIXED_KEY, DAILY_CHECK_KEY, ITEM_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY } from '../src/store.js';
 import { USERS, userById } from '../src/dashboard.js';
@@ -17,6 +17,12 @@ import { loadChats, saveChats, post, markRead as markChatRead } from '../src/exp
 import { loadRequests, accountingTurn, postAdv, markAdvRead } from '../src/advanceRequest.js';
 import { fixedTab, shiftMonth, fixedRows } from './fixedTab.js';
 import { weeklyTab } from './weeklyTab.js';
+import { receiptTab } from './receiptTab.js';
+import { loadBoard, saveBoard, demoBoard, reloadSites, LISTING_KEY } from '../src/listingBoard.js';
+import { loadState, buildRows } from '../src/warehouse.js';
+import { loadMaster } from '../src/warehouseMaster.js';
+import { seedSample as seedWarehouse } from '../src/warehouseSample.js';
+import { SALE_PAY_KEY, loadSalePayments, saveSalePayments, receiptRows, receiptCounts, markReceived, undoReceived, demoPayments } from '../src/salePayment.js';
 import { seedSample } from '../src/accountingSample.js';
 import { initTheme, themeToggleHtml } from '../src/theme.js';
 import { initHelp } from '../src/help.js';
@@ -40,7 +46,7 @@ const st = {
   office: AREAS.some((a) => a.id === pref('rq-mock-acc-office', '')) ? pref('rq-mock-acc-office', '') : '', // 絞り込み中の営業所（空は全営業所）
   ledger: loadLedger(), selDay: null, selUser: null,
   led: blank.led(), pay: blank.pay(), fix: blank.fix(), returning: null, chatModal: null,
-  claimFilter: 'pending', claimUser: null, chat: { text: '' }, calOpen: false, zoom: null, openPurchase: [], calMonth: shiftDate(today(), -1).slice(0, 7), checkDate: shiftDate(today(), -1), month: today().slice(0, 7), week: weekStart(today()),
+  claimFilter: 'pending', claimUser: null, receipt: { filter: 'unpaid', site: '' }, chat: { text: '' }, calOpen: false, zoom: null, openPurchase: [], calMonth: shiftDate(today(), -1).slice(0, 7), checkDate: shiftDate(today(), -1), month: today().slice(0, 7), week: weekStart(today()),
 };
 let dirty = false; // 入力中に届いた更新を、入力完了後に反映するためのフラグ
 
@@ -50,7 +56,29 @@ const officeOf = (userId) => areaById(areaOfUser(userId))?.name.replace('エリ�
 const withOffice = (u) => `${u.name}（${officeOf(u.id)}）`;
 const ctx = { st, scoped, scopedIds, officeOf, withOffice, today };
 const FILTERED_TABS = ['claims', 'balance']; // 営業所での絞り込みが効く画面（鑑定士の記録がある画面）
-const VIEWS = { balance: balanceTab, claims: claimsTab, fixed: fixedTab, weekly: weeklyTab };
+const VIEWS = { balance: balanceTab, claims: claimsTab, fixed: fixedTab, weekly: weeklyTab, receipt: (c) => receiptTab(c, receipts()) };
+
+// ---- 入金管理: 落札済みの商品（倉庫・物流の出品の記録）。まだ記録がなければ、倉庫・物流と同じ見本を作る ----
+function saleBoard() {
+  const b = loadBoard();
+  if (b) return b;
+  seedWarehouse();
+  const demo = demoBoard(buildRows(loadState()), loadMaster(), Date.now());
+  saveBoard(demo);
+  return demo;
+}
+function salePayments(board) {
+  const p = loadSalePayments();
+  if (p) return p;
+  const demo = demoPayments(board);
+  saveSalePayments(demo);
+  return demo;
+}
+function receipts() {
+  reloadSites();
+  const board = saleBoard();
+  return receiptRows(board, loadState().units, salePayments(board));
+}
 
 function render() {
   if (st.chatModal) { // 開いているやり取りは、読んだことにする
@@ -65,7 +93,8 @@ function render() {
   const pending = onlyOffice(loadCustomerPayments(), scopedIds(), Boolean(st.office)).filter((p) => p.status === 'pending').length;
   const balls = acctBalls(ctx);
   const advPending = accountingTurn(loadRequests(), loadChats(), scopedIds()).length; // 鑑定士からの補充の依頼（経理部の番）
-  const badges = { balance: pending + advPending, claims: balls.length };
+  const unpaid = receiptCounts(receipts()).unpaid; // 未入金の落札済み商品
+  const badges = { balance: pending + advPending, claims: balls.length, receipt: unpaid };
   document.title = `${balls.length + advPending ? `(${balls.length + advPending}) ` : ''}経理部`; // タブを見るだけで、対応待ちに気づけるように
   const filter = FILTERED_TABS.includes(st.tab)
     ? `<label class="text-xs font-bold">営業所 <select class="rounded bg-white/20 text-white px-1 py-0.5 font-bold" data-office><option class="text-slate-900" value="">全営業所（${USERS.length}人）</option>${AREAS.map((a) => `<option class="text-slate-900" value="${a.id}" ${st.office === a.id ? 'selected' : ''}>${esc(a.name.replace('エリア', ''))}（${officeUsers(USERS, a.id, areaOfUser).length}人）</option>`).join('')}</select></label>` : '';
@@ -125,6 +154,16 @@ const ACTIONS = {
   ledAdd: addLedger,
   payAdd: addPay,
   payDone: (d) => markPaid(d.payDone),
+  receiptFilter: (d) => { st.receipt = { ...st.receipt, filter: d.receiptFilter }; },
+  receiptDone: (d) => {
+    const r = receipts().find((x) => x.id === d.receiptDone);
+    if (!r || !confirm(`${r.code}（${r.name}）の入金 ${r.price.toLocaleString('ja-JP')}円を確かめました。入金済みにします。よろしいですか？`)) return false;
+    if (!saveSalePayments(markReceived(loadSalePayments() ?? {}, r, { by: BY }))) return alert('保存できませんでした（容量超過）');
+  },
+  receiptUndo: (d) => {
+    if (!confirm('入金済みを取り消して、未入金に戻します。よろしいですか？')) return false;
+    saveSalePayments(undoReceived(loadSalePayments() ?? {}, d.receiptUndo));
+  },
   chatOpen: (d) => { // 'claim|鑑定士ID|日付' または 'adv|依頼ID'
     const [kind, a, b] = d.chatOpen.split('|');
     st.chatModal = kind === 'claim' ? { kind, userId: a, date: b } : { kind, id: a };
@@ -176,7 +215,7 @@ const ACTIONS = {
   pickWeek: (d) => { st.week = d.pickWeek; },
   sample: () => {
     if (!confirm('鑑定士の始業・経費・補充金、入出金の帳簿、固定費、経費精算（一次チェック）の結果を、サンプルデータに置き換えます。よろしいですか？')) return false;
-    try { localStorage.removeItem(FIXED_KEY); } catch { /* 固定費は、初期の登録に戻らないだけ（モック） */ }
+    try { localStorage.removeItem(FIXED_KEY); localStorage.removeItem(SALE_PAY_KEY); } catch { /* 固定費は、初期の登録に戻らないだけ（モック） */ }
     seedSample(Date.now(), true); st.selUser = null; st.selDay = null; st.fix = blank.fix();
     return true;
   },
@@ -215,6 +254,7 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('input', (e) => { onField(e, true); });
 document.addEventListener('change', (e) => {
+  if (e.target.matches('[data-receipt-site]')) { st.receipt = { ...st.receipt, site: e.target.value }; render(); return; }
   if (e.target.matches('[data-office]')) {
     st.office = e.target.value;
     try { localStorage.setItem('rq-mock-acc-office', st.office); } catch { /* 保存できなくても動作は継続（モック） */ }
@@ -228,7 +268,7 @@ document.addEventListener('change', (e) => {
 // 鑑定士側（タブレット）などの更新を即時反映。入力中なら、入力欄から離れたときに反映する
 const isEditing = () => Boolean(document.activeElement?.dataset?.f);
 window.addEventListener('storage', (e) => {
-  if (![WORKDAY_KEY, DEPOSIT_KEY, CUSTOMER_PAY_KEY, LEDGER_KEY, FIXED_KEY, DAILY_CHECK_KEY, ITEM_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY].includes(e.key)) return;
+  if (![WORKDAY_KEY, DEPOSIT_KEY, CUSTOMER_PAY_KEY, LEDGER_KEY, FIXED_KEY, DAILY_CHECK_KEY, ITEM_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY, LISTING_KEY, SALE_PAY_KEY].includes(e.key)) return;
   if (isEditing()) dirty = true;
   else render();
 });

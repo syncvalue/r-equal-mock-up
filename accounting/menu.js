@@ -4,13 +4,14 @@ import { icon } from '../src/icons.js';
 export const TABS = [
   { key: 'claims', icon: 'receipt', label: '経費精算', sub: '営業サポートの一次チェック（日ごと・鑑定士ごと）' },
   { key: 'balance', icon: 'bank', label: '残高・入出金管理', sub: '鑑定士の補充金・支払・入金・日次残高' },
+  { key: 'receipt', icon: 'yen', label: '入金管理', sub: '落札済みの商品の入金を、1件ずつ確かめる' },
   { key: 'weekly', icon: 'chart', label: '週間収支', sub: '週の入出金・粗利・固定費・残高' },
 ];
 export const tabLabel = (key) => TABS.find((t) => t.key === key)?.label ?? '';
 
-// badges: { balance: 対応待ち（振込待ちのお客様への支払＋鑑定士からの補充の依頼）の件数, claims: 経理部の対応待ち（ボールを持っている）の件数 }
+// badges: { balance: 対応待ち（振込待ちのお客様への支払＋鑑定士からの補充の依頼）の件数, claims: 経理部の対応待ち（ボールを持っている）の件数, receipt: 未入金の件数 }
 export function menuView({ tab, badges }) {
-  const badge = { balance: ['bg-amber-500', '対応待ち'], claims: ['bg-rose-600', '対応待ち'] };
+  const badge = { balance: ['bg-amber-500', '対応待ち'], claims: ['bg-rose-600', '対応待ち'], receipt: ['bg-amber-500', '未入金'] };
   return `
   <div class="fixed inset-0 z-[55]">
     <button class="absolute inset-0 bg-black/50 cursor-default" data-menu-close aria-label="メニューを閉じる"></button>
