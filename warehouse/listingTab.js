@@ -1,13 +1,14 @@
 // 出品状況（たたき）: 出品したあとの画面。各商品が、どの出品先に・いつ・誰の作業で出品されているかを一覧で見る（出品番号つき）。
-// 売れたら「先に売れた方が優先」: ほかの出品先の取り下げ、後から売れた出品先の購入者へのキャンセル連絡を、要対応として出す。各出品のマスに、出品作業をした人・日時を出す。
+// 売れたら「先に売れた方が優先」: ほかの出品先の取り下げ、後から売れた出品先の購入者へのキャンセル連絡を、一覧の「要対応」の列に出す。各出品のマスに、出品作業をした人・日時を出す。
 // 出品の作業は「出品する」（prepTab.js）。ロジックは src/listingBoard.js。既存の「販売（出品）」タブ（いったん非表示）・売上管理とは、まだ連動しない（検討用）。
-import { activeSites, siteOf, roundOf, LISTING_STATUS, REASONS, VIA_LABEL, boardRows, boardCounts, filterBoard, todos, openBySite, listingsOf } from '../src/listingBoard.js';
+import { activeSites, siteOf, roundOf, LISTING_STATUS, REASONS, VIA_LABEL, boardRows, boardCounts, filterBoard, openBySite, listingsOf, boardOptions } from '../src/listingBoard.js';
 import { yen, esc } from '../src/format.js';
 import { helpIcon } from '../src/help.js';
 import { dateOf } from '../src/warehouse.js';
 import { weekLabel } from '../src/salesCycle.js';
 import { badge, md, mdTime } from './ui.js';
 
+const DAYS = [[0, '出品から: すべて'], [14, '出品から14日以上'], [30, '出品から30日以上'], [60, '出品から60日以上']];
 const STATE_CLS = {
   todo: 'bg-rose-100 text-rose-800', scheduled: 'bg-sky-100 text-sky-800', multi: 'bg-indigo-100 text-indigo-800', listed: 'bg-teal-100 text-teal-800', handed: 'bg-amber-100 text-amber-800',
   sold: 'bg-slate-200 text-slate-800', none: 'bg-white text-slate-600 border', cooling: 'bg-slate-100 text-slate-500',
@@ -37,28 +38,20 @@ function cellBody(l, today) {
       ${sheet ? '' : `<div class="mt-0.5 flex gap-1"><button class="${mini} text-slate-500" data-lb-close="${esc(l.id)}" title="出品を取り下げる">取下げ</button></div>`}</div>`; // 売れた（落札済み）・売れ残りの記録は、落札・販売状況管理の画面で（業者の出品も。2026-12-02）
   }
   if (l.status === 'sold') return `<div class="leading-tight"><span class="font-bold">✓ 売れた</span> <span class="text-[11px] text-slate-500">${d(l.soldAt)}</span>${no(l)}${who(l)}</div>`;
-  if (l.status === 'withdraw') return `<div class="leading-tight"><span class="font-bold text-amber-700">⚠ 取り下げ待ち</span>${no(l)}${who(l)}</div>`; // 操作は、上の要対応で
+  if (l.status === 'withdraw') return `<div class="leading-tight"><span class="font-bold text-amber-700">⚠ 取り下げ待ち</span>${no(l)}${who(l)}</div>`; // 操作は、一覧の要対応の列で
   if (l.status === 'cancel') return `<div class="leading-tight"><span class="font-bold text-rose-700">⚠ キャンセル連絡</span>${no(l)}${who(l)}</div>`;
   return `<div class="leading-tight text-slate-400 text-xs">${esc(l.status === 'unsold' && sheet ? '売れ残り（倉庫に戻った）' : LISTING_STATUS[l.status])}<div class="text-[11px]">${l.closedAt ? d(l.closedAt) : ''}</div>${no(l)}</div>`;
 }
 
-function todoPanel(list, unitsByCode, board) {
-  if (!list.length) return '';
-  return `<section class="rounded-xl border-2 border-rose-300 bg-rose-50 p-4 space-y-2">
-    <h2 class="font-bold text-lg text-rose-800">要対応（${list.length}件）${helpIcon('同じ商品を複数の出品先に出しているとき、先に売れた方が優先です。\nほかの出品先は、すぐに取り下げてください。\n取り下げが間に合わず、後から売れてしまった出品先では、購入者にキャンセルの連絡をします。')}</h2>
-    ${list.map((l) => {
-      const u = unitsByCode.get(l.code);
-      const won = listingsOf(board, l.code).find((x) => x.status === 'sold');
-      const wonText = won ? `${siteOf(won.site).label}で ${d(won.soldAt)} に売れました` : '';
-      return `<div class="flex flex-wrap items-center gap-3 rounded-lg bg-white border p-2">
-        ${badge(l.status === 'cancel' ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white', l.status === 'cancel' ? 'キャンセル連絡' : '取り下げ')}
-        <div class="flex-1 min-w-[14rem]"><div class="font-bold">${esc(u?.name ?? l.code)} <span class="font-mono text-xs text-slate-500">${esc(l.code)}</span></div>
-          <div class="text-sm">${esc(wonText)}。→ ${l.status === 'cancel' ? `<b>${esc(siteOf(l.site).label)}でも落札されました。購入者にキャンセルの連絡をしてください</b>` : `<b>${esc(siteOf(l.site).label)}の出品を取り下げてください</b>`}</div></div>
-        <button class="b ${l.status === 'cancel' ? 'b-sec' : 'b-pri'} !min-h-[36px] !py-1" data-lb-close="${esc(l.id)}">${l.status === 'cancel' ? '連絡した' : '取り下げた'}</button>
-        ${l.status === 'withdraw' ? `<button class="b b-sec !min-h-[36px] !py-1 text-rose-700" data-lb-sold="${esc(l.id)}">間に合わず、売れてしまった</button>` : ''}
-      </div>`;
-    }).join('')}
-  </section>`;
+// 要対応の列: 取り下げ待ち・キャンセル連絡待ちの、やること と ボタン（先に売れた方が優先）
+function todoCell(r, board) {
+  const ls = r.listings.filter((l) => ['withdraw', 'cancel'].includes(l.status)).sort((a, b) => Number(b.status === 'cancel') - Number(a.status === 'cancel'));
+  if (!ls.length) return '<span class="text-slate-300">−</span>';
+  const won = listingsOf(board, r.unit.code).find((x) => x.status === 'sold');
+  return `${won ? `<div class="text-[11px] text-slate-500">${esc(siteOf(won.site).label)}で ${d(won.soldAt)} に売れた</div>` : ''}${ls.map((l) => `<div class="mt-1">
+    <div class="text-xs font-bold ${l.status === 'cancel' ? 'text-rose-700' : 'text-amber-700'}">${l.status === 'cancel' ? `${esc(siteOf(l.site).label)}の購入者にキャンセル連絡` : `${esc(siteOf(l.site).label)}を取り下げる`}</div>
+    <div class="mt-0.5 flex flex-wrap gap-1"><button class="${mini} ${l.status === 'cancel' ? 'border-rose-600 text-rose-700' : 'border-teal-600 text-teal-700'}" data-lb-close="${esc(l.id)}">${l.status === 'cancel' ? '連絡した' : '取り下げた'}</button>
+    ${l.status === 'withdraw' ? `<button class="${mini} text-rose-700" data-lb-sold="${esc(l.id)}">間に合わず売れた</button>` : ''}</div></div>`).join('')}`;
 }
 
 function siteCards(board) {
@@ -66,38 +59,42 @@ function siteCards(board) {
   return `<div class="flex flex-wrap gap-2">${activeSites().map((s) => `<div class="rounded-xl bg-white border px-3 py-2 min-w-[7.5rem]"><div class="text-xs text-slate-500">${esc(s.label)}${s.how === 'sheet' ? '（出荷済み）' : ''}</div><div class="text-xl font-bold">${c[s.key]}<span class="text-sm font-normal"> 点</span></div></div>`).join('')}</div>`;
 }
 
-function boardTable(list, lb, counts, today, board) {
-  const chip = ([k, l]) => `<button class="b b-sec !min-h-[34px] !py-0.5 !px-3 text-sm ${lb.filter === k ? 'on' : ''}" data-lb-filter="${k}">${l} <span class="opacity-70">${counts[k]}</span></button>`;
+function boardTable(list, lb, counts, today, board, opts) {
+  const chip = ([k, l]) => `<button class="b b-sec !min-h-[34px] !py-0.5 !px-3 text-sm ${lb.filter === k ? 'on' : ''} ${k === 'todo' && counts.todo ? '!border-rose-400 !text-rose-700 font-bold' : ''}" data-lb-filter="${k}">${k === 'todo' && counts.todo ? '⚠ ' : ''}${l} <span class="opacity-70">${counts[k]}</span></button>`;
+  const sel = (attr, v, items, all) => `<select class="inp !w-auto !py-1" ${attr}><option value="">${all}</option>${items.map(([k, l]) => `<option value="${esc(k)}" ${String(v ?? '') === String(k) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   return `<section class="rounded-xl border bg-white p-4 space-y-3">
-    <div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg mr-2">出品の一覧${helpIcon('商品ごとに、どの出品先に・いつから出品しているかを並べます。\n「出品から」は、最初に出品した日からの日数です。長く売れていない商品の、値下げ・出品先の追加の判断に使います。\n要対応（取り下げ・キャンセル連絡）を先に並べます。')}</h2>
+    <div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg mr-2">出品の一覧${helpIcon('商品ごとに、どの出品先に・いつから出品しているかを並べます。\n「出品から」は、最初に出品した日からの日数です。長く売れていない商品の、値下げ・出品先の追加の判断に使います。\n要対応（取り下げ・キャンセル連絡）は先に並べ、「要対応」の列に、やることとボタンを出します。\n同じ商品を複数の出品先に出しているとき、先に売れた方が優先です。ほかの出品先は、すぐに取り下げます。間に合わず後から売れた出品先では、購入者にキャンセルの連絡をします。')}</h2>
       <input class="inp !w-64 !py-1" data-lb-q value="${esc(lb.q)}" placeholder="商品名・シールNo.・出品番号で探す" />
-      <select class="inp !w-auto !py-1" data-lb-site-filter><option value="">出品先: すべて</option>${activeSites().map((s) => `<option value="${s.key}" ${lb.site === s.key ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select></div>
+      <select class="inp !w-auto !py-1" data-lb-site-filter><option value="">出品先: すべて</option>${activeSites().map((s) => `<option value="${s.key}" ${lb.site === s.key ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select>
+      ${sel('data-lb-by', lb.by, opts.by.map((x) => [x, x]), '出品した人: すべて')}
+      ${sel('data-lb-days', lb.days || '', DAYS.slice(1), DAYS[0][1])}
+      ${sel('data-lb-category', lb.category, opts.category.map((x) => [x, x]), 'カテゴリ: すべて')}
+      ${lb.q || lb.site || lb.by || lb.days || lb.category ? '<button class="text-xs underline text-slate-500" data-lb-clear>条件を外す</button>' : ''}</div>
     <div class="flex flex-wrap gap-1">${FILTERS.map(chip).join('')}</div>
     <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b">
-      <th>商品</th><th>状態</th><th class="text-right">原価</th>${activeSites().map((s) => `<th class="min-w-[7rem]">${esc(s.label)}</th>`).join('')}<th class="text-right">出品から</th></tr></thead><tbody>
+      <th>商品</th><th>状態</th><th class="min-w-[9rem]">要対応</th><th class="text-right">原価</th>${activeSites().map((s) => `<th class="min-w-[7rem]">${esc(s.label)}</th>`).join('')}<th class="text-right">出品から</th></tr></thead><tbody>
       ${list.length ? list.map((r) => {
         return `<tr class="border-b align-top ${r.state.key === 'todo' ? 'bg-rose-50/60' : ''}">
           <td class="!whitespace-normal min-w-[12rem]"><div class="font-bold">${esc(r.unit.name)}</div><div class="text-xs text-slate-500"><span class="font-mono">${esc(r.unit.code)}</span>　${esc(r.unit.category)}</div></td>
           <td><span class="rounded px-2 py-0.5 text-xs font-bold whitespace-nowrap ${STATE_CLS[r.state.key]}">${esc(stateText(r))}</span>${r.state.key === 'none' ? `<div class="mt-1"><button class="${mini} border-teal-600 text-teal-700" data-pp-start="${esc(r.unit.code)}" title="「出品する」の画面で、準備を始める">出品する →</button></div>` : ''}</td>
+          <td class="!whitespace-normal">${todoCell(r, board)}</td>
           <td class="text-right">${yen(r.unit.price)}</td>
           ${activeSites().map((s) => `<td>${cell(r.cells[s.key], today, board)}</td>`).join('')}
           <td class="text-right">${r.days == null ? '<span class="text-slate-300">−</span>' : `<b class="${r.days >= 30 ? 'text-rose-700' : ''}">${r.days}日</b>`}</td></tr>`;
-      }).join('') : `<tr><td colspan="${4 + activeSites().length}" class="text-slate-400 p-3">該当する商品はありません。</td></tr>`}
+      }).join('') : `<tr><td colspan="${5 + activeSites().length}" class="text-slate-400 p-3">該当する商品はありません。</td></tr>`}
     </tbody></table></div>
   </section>`;
 }
 
-// rows: 自分の倉庫の buildRows／board: 出品の記録／lb: 一覧の絞り込み { filter, site, q }
+// rows: 自分の倉庫の buildRows／board: 出品の記録／lb: 一覧の絞り込み { filter, site, q, by, days, category }
 export function listingTab(rows, board, lb, now = Date.now()) {
   const all = boardRows(rows, board, now);
   const list = filterBoard(all, lb);
-  const unitsByCode = new Map(rows.map((r) => [r.unit.code, r.unit]));
   const mine = new Set(rows.map((r) => r.unit.code));
   return `
   <div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。出品の作業は「出品する」の画面で。ここでの記録は、「売上管理」とは、まだ連動しません。最終更新: ${mdTime(now)}</div>
-  ${todoPanel(todos(board).filter((l) => mine.has(l.code)), unitsByCode, board)}
   ${siteCards({ listings: board.listings.filter((l) => mine.has(l.code)) })}
-  ${boardTable(list, lb, boardCounts(all), dateOf(now), board)}`;
+  ${boardTable(list, lb, boardCounts(all), dateOf(now), board, boardOptions(all))}`;
 }
 
 export const reasonText = (reason) => REASONS[reason] ?? reason;

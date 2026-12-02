@@ -57,7 +57,7 @@ let staff = loadSession(); // ログイン中の倉庫担当（操作した人�
 let loginError = '';
 const blankPk = () => ({ id: '', toId: '', q: '', last: null, tracking: '', bName: '', bZip: '', bAddress: '', bPhone: '' }); // 送るパックの作業（開いているパック）
 const ui = { rl: { code: '', newCode: '', color: '' }, pk: blankPk(), tr: { checks: [], locs: {} }, salesScope: '', scope: staff?.warehouseId ?? 'all', scan: { raw: '' }, rc: { location: '', last: null, checks: [] }, filter: 'all', view: 'list', page: 1, pageSize: 20, q: '', period: 'day', lf: blankList(), sf: blankSell(), rt: { q: '', filter: 'all', open: '', draft: {} } };
-ui.lb = { filter: 'all', site: '', q: '' }; // 出品状況（たたき）: 一覧の絞り込み
+ui.lb = { filter: 'all', site: '', q: '', by: '', days: 0, category: '' }; // 出品状況（たたき）: 一覧の絞り込み
 ui.sh = { last: null, site: '', soldOpen: '', onlyOpen: false }; // 落札・販売状況管理（たたき）: 出品先の絞り込み、落札済みの入力を開いている記録、未落札だけ表示
 ui.whSel = staff?.warehouseId ?? ''; // 出品する・出品状況・発送で見る倉庫
 ui.pp = { mode: 'web', open: '', cart: [], sites: [], last: null }; // 出品する（たたき）: Webに出品する／業者へ出荷、開いている準備、業者へ出荷する商品
@@ -92,7 +92,7 @@ const tabBody = (full, now) => {
 const whSelBar = (sel) => `<div class="flex flex-wrap items-center gap-2"><label class="text-sm font-bold">倉庫 <select class="inp !w-auto !py-1 font-normal" data-wh-sel>${master.warehouses.map((w) => `<option value="${esc(w.id)}" ${w.id === sel ? 'selected' : ''}>${esc(w.name)}${w.id === staff.warehouseId ? '（自分の倉庫）' : ''}</option>`).join('')}</select></label>
   ${sel === staff.warehouseId ? '<span class="text-xs text-slate-500">出品・発送は、商品がある倉庫が行います。ヤフオクのストアは、どの倉庫も同じです</span>' : `<span class="text-xs font-bold rounded bg-amber-100 text-amber-900 px-2 py-1">他の倉庫（${esc(warehouseById(master, sel)?.name ?? '')}）を見ています。見るだけで、出品・発送の操作はできません</span>`}</div>`;
 // 他の倉庫を見ているときに、止める操作（出品する・出品状況・発送の、記録を変える操作）。見るための操作（絞り込み・タブの切り替え）は止めない
-const VIEW_ONLY_OK = new Set(['lbFilter', 'shSite', 'ppMode', 'ppOpen', 'ppSeal', 'ppView', 'ppViewClose', 'ppCopy', 'shSoldCancel']);
+const VIEW_ONLY_OK = new Set(['lbFilter', 'lbClear', 'shSite', 'ppMode', 'ppOpen', 'ppSeal', 'ppView', 'ppViewClose', 'ppCopy', 'shSoldCancel']);
 const viewingOther = () => ['listing', 'prep', 'ship'].includes(tab) && ui.whSel && ui.whSel !== staff.warehouseId;
 const scopeSelect = () => `<label class="text-xs">対象の倉庫 <select class="rounded px-2 py-1 text-sm text-slate-900" data-scope><option value="all" ${ui.scope === 'all' ? 'selected' : ''}>全倉庫</option>
   ${master.warehouses.map((w) => `<option value="${esc(w.id)}" ${ui.scope === w.id ? 'selected' : ''}>${esc(w.name)}${w.id === staff.warehouseId ? '（自分の倉庫）' : ''}${w.active ? '' : '（無効）'}</option>`).join('')}</select></label>`;
@@ -582,6 +582,7 @@ const ACTIONS = {
   lbSold,
   lbClose,
   lbFilter: (v) => { ui.lb = { ...ui.lb, filter: v }; },
+  lbClear: () => { ui.lb = { ...ui.lb, q: '', site: '', by: '', days: 0, category: '' }; },
   qrClose: () => { ui.scan = { raw: '' }; },
   rcLoc: (v) => { ui.rc = { ...ui.rc, location: v }; },
   rcSubmit: () => storeCode($('[data-rc-code]')?.value),
@@ -763,6 +764,9 @@ document.addEventListener('change', (e) => {
   if (e.target.matches?.('[data-wh-sel]')) { ui.whSel = e.target.value; render(); return; }
   if (e.target.matches?.('[data-sh-only-open]')) { ui.sh = { ...ui.sh, onlyOpen: e.target.checked }; render(); return; }
   if (e.target.matches?.('[data-lb-site-filter]')) { ui.lb = { ...ui.lb, site: e.target.value }; render(); return; }
+  if (e.target.matches?.('[data-lb-by]')) { ui.lb = { ...ui.lb, by: e.target.value }; render(); return; }
+  if (e.target.matches?.('[data-lb-days]')) { ui.lb = { ...ui.lb, days: Number(e.target.value) || 0 }; render(); return; }
+  if (e.target.matches?.('[data-lb-category]')) { ui.lb = { ...ui.lb, category: e.target.value }; render(); return; }
   if (e.target.matches?.('[data-pp-field], [data-pp-text], [data-pp-price], [data-pp-min]')) { render(); return; } // 入力が終わったら、そろったかの表示を直す
   if (e.target.matches?.('[data-pp-photo-file]')) { // 出品用の写真を撮影・選択して足す（複数可）
     const code = e.target.dataset.ppPhotoFile;

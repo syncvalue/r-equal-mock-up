@@ -262,12 +262,21 @@ export function boardCounts(list) {
   };
 }
 // 絞り込み。filter: all／none／listed（出品中すべて。公開待ちは含まない）／scheduled／multi／handed／sold／todo／cooling。site: その出品先に記録がある商品。q: 商品名・シールNo.・カテゴリ・出品番号
-export function filterBoard(list, { filter = 'all', site = '', q = '' } = {}) {
+// by: その人が出品作業をした商品／days: 出品からの日数がこれ以上（長く売れていない商品）／category: カテゴリ
+export function filterBoard(list, { filter = 'all', site = '', q = '', by = '', days = 0, category = '' } = {}) {
   const key = String(q).replace(/\s+/g, '').toLowerCase();
   return list.filter((r) => (filter === 'all' || (filter === 'listed' ? LISTED.includes(r.state.key) : r.state.key === filter))
     && (!site || r.cells[site])
+    && (!by || r.listings.some((l) => l.by === by))
+    && (!(days > 0) || (r.days != null && r.days >= days))
+    && (!category || r.unit.category === category)
     && (!key || [r.unit.name, r.unit.code, r.unit.category, ...r.listings.map((l) => l.listingNo)].some((t) => String(t ?? '').replace(/\s+/g, '').toLowerCase().includes(key))));
 }
+// 絞り込みの選択肢: 出品作業をした人・カテゴリ（一覧に出てくるもの）
+export const boardOptions = (list) => ({
+  by: [...new Set(list.flatMap((r) => r.listings.map((l) => l.by)).filter(Boolean))].sort(),
+  category: [...new Set(list.map((r) => r.unit.category).filter(Boolean))].sort(),
+});
 
 // 出品作業の記録: 誰が・いつ・どの出品先に・何点出品したか（同じ時刻・同じ人の出品を1回の作業にまとめる）。新しい順
 export function workLog(board) {
