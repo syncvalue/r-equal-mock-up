@@ -50,11 +50,17 @@ export function recordSold(board, id, { price, soldAt, payment = '', bidders = n
   if (!(Number(price) > 0)) return { ok: false, board, reason: 'noPrice' };
   if (!Number.isFinite(soldAt)) return { ok: false, board, reason: 'noDate' };
   if (soldAt > now) return { ok: false, board, reason: 'futureDate' };
-  if (!paymentOf(payment)) return { ok: false, board, reason: 'noPayment' }; // 業者（アプレ・スターバイヤーズ）で売れたものも、同じ内容を入れる（2026-12-02）
+  if (!paymentOf(payment)) return { ok: false, board, reason: 'noPayment' };
+  const l = board.listings.find((x) => x.id === id);
+  if (l?.minPrice && Number(price) < l.minPrice) return { ok: false, board, reason: 'belowMin' }; // 最低落札価格に届かなければ、落札にならない // 業者（アプレ・スターバイヤーズ）で売れたものも、同じ内容を入れる（2026-12-02）
   const r = markSold(board, id, { at: soldAt, by, price: Number(price), payment, bidders: Number.isInteger(bidders) && bidders >= 0 ? bidders : null, via: 'manual' });
   return r.ok ? r : { ...r, reason: 'notOpen' };
 }
-export const SOLD_REASONS = { noPrice: '落札額（売れた金額）を入れてください', noDate: '落札日時（売れた日時）を入れてください', futureDate: '落札日時が、未来になっています', noPayment: '支払い方法を選んでください', notOpen: '出品中ではありません', noTopBid: '入札があったときは、最高入札額を入れてください' };
+export const SOLD_REASONS = { noPrice: '落札額（売れた金額）を入れてください', noDate: '落札日時（売れた日時）を入れてください', futureDate: '落札日時が、未来になっています', noPayment: '支払い方法を選んでください', notOpen: '出品中ではありません', noTopBid: '入札があったときは、最高入札額を入れてください', belowMin: '落札額が、最低落札価格を下回っています（落札になりません）' };
+
+// 落札済み・落札なしにできるか: オークションが終わったもの（終了日の翌日から）。業者（アプレ・スターバイヤーズ）は終了日がないので、いつでも。
+// 終了前は、いまの入札額が分からず、最低落札価格に届いたかも判断できないため、ボタンを出さない（2026-12-02）
+export const canCloseAuction = (l, today) => l.status === 'active' && (!l.endsOn || l.endsOn < today);
 
 // 落札なしを、手で記録する（2026-12-02）。入札者数（0＝入札なし）。入札があったのに終わった＝最低落札価格に届かず不成立。そのときは最高入札額が必要。reason: noTopBid／notOpen
 export function recordUnsold(board, id, { bidders = 0, topBid = 0, at = Date.now(), by = '' } = {}) {

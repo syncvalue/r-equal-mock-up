@@ -160,3 +160,14 @@ test('入札者数: 落札済みには入札者数を残せる。落札なしは
   const ap = A.applyAuctionResults(b, [{ id: id('B', 'yahoo'), sold: false, bidders: 3, topBid: 8000 }], { at: NOW });
   assert.equal(A.unsoldLabel(ap.board.listings.find((x) => x.id === id('B', 'yahoo'))), '不成立（最低落札価格に届かず）');
 });
+
+test('落札済みにできるのは、オークションが終わったものだけ（業者は終了日がないので、いつでも）。落札額は最低落札価格以上', () => {
+  let b = board();
+  const y = yahooOf(b, 'A');
+  assert.equal(A.canCloseAuction(y, '2026-11-29'), false); // 終了日（日曜）当日は、まだ終わっていない
+  assert.equal(A.canCloseAuction(y, TODAY), true);
+  assert.equal(A.canCloseAuction({ site: 'starbuyers', status: 'active' }, TODAY), true);
+  const min = y.minPrice;
+  assert.equal(A.recordSold(b, y.id, { price: min - 1, soldAt: day(1), payment: 'bank', now: NOW }).reason, 'belowMin');
+  assert.ok(A.recordSold(b, y.id, { price: min, soldAt: day(1), payment: 'bank', now: NOW }).ok);
+});

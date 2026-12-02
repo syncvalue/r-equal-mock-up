@@ -4,7 +4,7 @@
 // 業者（アプレ・スターバイヤーズ）も、ここで記録する。業者から届く売れたリスト（郵送など）を見て、同じ内容（落札額・落札日時・支払い方法）を入れる。売れ残って戻ってきたら「売れ残り」（2026-12-02）。
 // ロジックは src/auctionResults.js・src/salesCycle.js。
 import { SITES, siteOf } from '../src/listingBoard.js';
-import { confirmRows, endedAuctions, bySite, PAYMENT_METHODS, paymentOf, unsoldLabel } from '../src/auctionResults.js';
+import { confirmRows, endedAuctions, bySite, PAYMENT_METHODS, paymentOf, unsoldLabel, canCloseAuction } from '../src/auctionResults.js';
 import { cycleFor, mondayOf, weekLabel } from '../src/salesCycle.js';
 import { dateOf } from '../src/warehouse.js';
 import { yen, esc } from '../src/format.js';
@@ -39,14 +39,14 @@ function confirmStep(list, units, ended, site, today, soldOpen, nowLocal, onlyOp
         <td class="text-xs">${l.startsOn ? `公開 ${weekLabel(l.startsOn)}` : `出品 ${esc(mdTime(l.listedAt))}`}${l.endsOn ? `<div class="${done ? 'font-bold text-amber-800' : ''}">${l.endsOn < today ? '終了' : '終了予定'} ${weekLabel(l.endsOn)}</div>` : ''}</td>
         <td class="text-right">${yen(l.price)}${l.minPrice ? `<div class="text-[11px] text-slate-500">最低 ${yen(l.minPrice)}</div>` : ''}</td>
         <td class="text-xs">${status(l)}</td>
-        <td>${open ? `<button class="b b-sec !min-h-[34px] !py-1 text-sm" data-sh-sold="${esc(l.id)}">落札済みにする</button>${siteOf(l.site).vendorShips ? ` <button class="b b-sec !min-h-[34px] !py-1 text-sm text-slate-600" data-sh-unsold="${esc(l.id)}" title="売れ残って、業者から倉庫に戻ってきた">売れ残り</button>` : ` <button class="b b-sec !min-h-[34px] !py-1 text-sm text-slate-600" data-sh-unsold-open="${esc(l.id)}" title="入札なし、または最低落札価格に届かず不成立">落札なし・不成立</button>`}` : ''}</td></tr>
-        ${soldOpen === l.id && open ? `<tr class="bg-slate-50 border-b"><td colspan="6"><div class="flex flex-wrap items-end gap-3 p-2">
-          <label class="text-sm font-bold">落札額${moneyInputHtml({ attrs: `data-sh-sold-price="${esc(l.id)}"`, value: 0, placeholder: String(l.price), cls: 'inp mt-1 font-normal !w-40' })}</label>
+        <td>${open && !canCloseAuction(l, today) ? '<span class="text-[11px] text-slate-400">終了後に記録</span>' : ''}${canCloseAuction(l, today) ? `<button class="b b-sec !min-h-[34px] !py-1 text-sm" data-sh-sold="${esc(l.id)}">落札済みにする</button>${siteOf(l.site).vendorShips ? ` <button class="b b-sec !min-h-[34px] !py-1 text-sm text-slate-600" data-sh-unsold="${esc(l.id)}" title="売れ残って、業者から倉庫に戻ってきた">売れ残り</button>` : ` <button class="b b-sec !min-h-[34px] !py-1 text-sm text-slate-600" data-sh-unsold-open="${esc(l.id)}" title="入札なし、または最低落札価格に届かず不成立">落札なし・不成立</button>`}` : ''}</td></tr>
+        ${soldOpen === l.id && canCloseAuction(l, today) ? `<tr class="bg-slate-50 border-b"><td colspan="6"><div class="flex flex-wrap items-end gap-3 p-2">
+          <label class="text-sm font-bold">落札額${moneyInputHtml({ attrs: `data-sh-sold-price="${esc(l.id)}"`, value: 0, placeholder: String(l.minPrice ?? l.price), cls: 'inp mt-1 font-normal !w-40' })}${l.minPrice ? `<span class="block text-[11px] font-normal text-slate-500">最低落札価格 ${yen(l.minPrice)} 以上</span>` : ''}</label>
           <label class="text-sm font-bold">落札日時<input type="datetime-local" class="inp mt-1 font-normal !w-56" data-sh-sold-at="${esc(l.id)}" value="${esc(nowLocal)}" /></label>
           <label class="text-sm font-bold">入札者数<input type="number" min="0" class="inp mt-1 font-normal !w-24" data-sh-sold-bids="${esc(l.id)}" placeholder="人" /></label>
           <label class="text-sm font-bold">支払い方法<select class="inp mt-1 font-normal !w-44" data-sh-sold-pay="${esc(l.id)}"><option value="">選んでください</option>${PAYMENT_METHODS.map((p) => `<option value="${p.key}">${esc(p.label)}</option>`).join('')}</select></label>
           <button class="b b-pri" data-sh-sold-ok="${esc(l.id)}">落札済みにする</button><button class="b b-sec" data-sh-sold-cancel>やめる</button></div></td></tr>` : ''}
-        ${soldOpen === `u:${l.id}` && open ? `<tr class="bg-slate-50 border-b"><td colspan="6"><div class="flex flex-wrap items-end gap-3 p-2">
+        ${soldOpen === `u:${l.id}` && canCloseAuction(l, today) ? `<tr class="bg-slate-50 border-b"><td colspan="6"><div class="flex flex-wrap items-end gap-3 p-2">
           <label class="text-sm font-bold">入札者数<input type="number" min="0" class="inp mt-1 font-normal !w-24" data-sh-unsold-bids="${esc(l.id)}" value="0" /></label>
           <label class="text-sm font-bold">最高入札額<span class="font-normal text-xs text-slate-500">（入札があったとき）</span>${moneyInputHtml({ attrs: `data-sh-unsold-top="${esc(l.id)}"`, value: 0, cls: 'inp mt-1 font-normal !w-40' })}</label>
           <span class="text-xs text-slate-500">入札者数が0なら「入札なし」、1人以上なら「不成立（最低落札価格に届かず）」</span>
