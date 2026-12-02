@@ -4,7 +4,7 @@
 // 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
 import { SITES, activeSites, siteOf, listingsOf, unlistedStock, roundsByCode, listingForecast, registeredList } from '../src/listingBoard.js';
 import { dateOf } from '../src/warehouse.js';
-import { CHECKS, MAX_PHOTOS, webSites, draftOf, draftProblems, textOf } from '../src/listingPrep.js';
+import { CHECKS, MAX_PHOTOS, webSites, draftOf, draftProblems, textOf, demoScanCodes } from '../src/listingPrep.js';
 import { moneyInputHtml } from '../src/moneyInput.js';
 import { photoOf } from '../src/image.js';
 import { yen, esc } from '../src/format.js';
@@ -106,14 +106,15 @@ function todayList(f, board, open) {
   </section>`;
 }
 
-function webMode(rows, board, ps, cyc) {
+function webMode(rows, board, ps, cyc, pending = []) {
   const units = new Map(rows.map((r) => [r.unit.code, r.unit]));
   const d = ps.open && draftOf(board, ps.open);
   const u = d && units.get(d.code);
   const f = listingForecast(rows, board, dateOf(Date.now()));
   return `<div class="grid lg:grid-cols-[26rem_1fr] gap-4 items-start">
     <div class="space-y-3">
-      <section class="rounded-xl border bg-white p-3 space-y-2">${scanBox(ps, 'シールNo.（読取機・手入力してEnter）', f.today.length)}</section>
+      <section class="rounded-xl border bg-white p-3 space-y-2">${scanBox(ps, 'シールNo.（読取機・手入力してEnter）', f.today.length)}
+        <div class="flex flex-wrap items-center gap-1 text-xs"><span class="text-slate-500">デモ：読み取りを試す${helpIcon('デモ用です。押すと、その種類の商品のシールのQRを読み取ったのと同じ動きになります（番号は、いまのデータから選びます）。')}</span>${demoScanCodes(rows, board, pending).map((x) => `<button class="rounded border px-2 py-0.5 ${x.kind === 'ok' ? 'border-teal-600 text-teal-700' : 'text-slate-600'} hover:bg-slate-50" data-pp-demo-scan="${esc(x.code)}" title="${esc(x.code)}">${esc(x.label)}</button>`).join('')}</div></section>
       ${todayList(f, board, ps.open)}
       ${scheduledList(board, units, cyc)}
     </div>
@@ -150,10 +151,10 @@ function sheetMode(rows, board, ps) {
 }
 
 // rows: 自分の倉庫の buildRows／board: 出品の記録と準備／ps: { mode: web・sheet, open: 開いている準備の商品No., cart, sites, last }
-export function prepTab(rows, board, ps, now = Date.now()) {
+export function prepTab(rows, board, ps, now = Date.now(), pending = []) {
   const cyc = cycleFor(now);
   return `<div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。出品したあとの確認は「出品状況」、売れた商品の発送は「発送」へ。ヤフオク・ラクマのAPIはモックです（仮の出品番号を作ります）。</div>
   <div class="flex flex-wrap items-center gap-x-6 gap-y-2">${modeSwitch(ps.mode)}
     <div class="rounded-xl border bg-white px-4 py-2"><div class="text-xs text-slate-500">次の公開（オークション開始）</div><div class="font-bold text-lg">${weekLabel(cyc.publish)} <span class="text-sm font-normal text-slate-500">→ 終了 ${weekLabel(cyc.end)} → 発送 ${weekLabel(cyc.ship)}</span>${helpIcon('週のサイクル: 月曜に公開（オークション開始）→ 日曜に終了 → 次の月曜に発送。\n今週登録した商品は、次の月曜にまとめて公開されます。')}</div></div></div>
-  ${ps.mode === 'sheet' ? sheetMode(rows, board, ps) : webMode(rows, board, ps, cyc)}`;
+  ${ps.mode === 'sheet' ? sheetMode(rows, board, ps) : webMode(rows, board, ps, cyc, pending)}`;
 }

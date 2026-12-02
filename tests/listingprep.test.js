@@ -157,3 +157,14 @@ test('タイトル・説明文は、出品先ごと（ヤフオク・ラクマ�
   const r = P.listDraft(b, rows(), 'A', { at: NOW, publish: '2026-12-07' });
   assert.deepEqual(L.listingsOf(r.board, 'A').map((l) => [l.site, l.title, l.description.slice(0, 4)]), [['yahoo', 'ルイ・ヴィトン 商品A Aランク', '商品名:'], ['rakuma', 'ラクマ用のタイトル', '商品名:'], ['mercari', 'ルイ・ヴィトン 商品A Aランク', 'メルカリ']]);
 });
+
+test('デモ: 読み取りを試す商品を、種類ごとに1つずつ選ぶ（出品できる・出品中・登録済み・売れた・クーリングオフ中・返品対応中など・入庫前）。入庫前は「まだ入庫していません」', () => {
+  const mkr = (units) => W.buildRows({ units, records: {}, returns: [], transfers: [] }, NOW);
+  const r = mkr([unit('A'), unit('B'), unit('C'), unit('D', { at: day(3), date: W.dateOf(day(3)) })]);
+  let b = L.listBatch(L.emptyBoard(), r, { codes: ['B'], sites: ['yahoo'], at: NOW }).board;
+  const pending = [unit('P', { status: 'pending', storedAt: null })];
+  const demo = P.demoScanCodes(r, b, pending);
+  assert.deepEqual(demo.map((d) => [d.kind, d.code]), [['ok', 'A'], ['listed', 'B'], ['cooling', 'D'], ['pending', 'P']]);
+  const s = P.startDraft(b, r, 'P', { pending });
+  assert.deepEqual([s.ok, s.reason, s.message], [false, 'pending', 'まだ出品できません。まだ入庫していません（入庫待ち）']);
+});

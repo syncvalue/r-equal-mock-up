@@ -24,11 +24,11 @@ export const descriptionTemplate = (unit) => [
 ].join('\n');
 
 // QR（読取機・手入力も）で商品を特定し、準備を始める。すでに準備中なら、それを開く（existing: true）。reason は listingBoard.js の REASONS
-export function startDraft(board, rows, raw, { at = Date.now(), by = '' } = {}) {
+export function startDraft(board, rows, raw, { at = Date.now(), by = '', pending = [] } = {}) {
   const code = norm(raw);
   if (!code) return { ok: false, board, reason: 'empty' };
   const row = rowByCode(rows, code);
-  if (!row) return { ok: false, board, code, reason: 'unknown' };
+  if (!row) return pending.some((u) => u.code.toUpperCase() === code) ? { ok: false, board, code, reason: 'pending', message: 'まだ出品できません。まだ入庫していません（入庫待ち）' } : { ok: false, board, code, reason: 'unknown' };
   if (draftOf(board, row.unit.code)) return { ok: true, board, code: row.unit.code, unit: row.unit, existing: true };
   const ls = listingsOf(board, row.unit.code);
   // 出品中（公開待ちを含む）の商品は、出品できない（2026-12-02。ほかの出品先に足すことも、ここではしない）
@@ -110,4 +110,20 @@ export function listDraft(board, rows, code, { at = Date.now(), by = '', publish
   const sched = () => ({ status: 'registered', ...(publish ? { plannedOn: publish } : {}) });
   const listings = r.board.listings.map((l) => (before.has(l.id) ? l : { ...l, title: textOf(d, l.site).title.trim(), description: textOf(d, l.site).description.trim(), photoCount: d.photos.length, ...(d.minPrice > 0 ? { minPrice: d.minPrice } : {}), ...sched(l.site) }));
   return { ok: true, board: discardDraft({ ...r.board, listings }, code), added: r.added, sites: d.sites };
+}
+
+// デモ用（2026-12-02）: 読み取りを試す商品を、種類ごとに1つずつ選ぶ。番号を覚えなくても、出品できない商品の読み取りを試せるように。
+// rows: 自分の倉庫の buildRows／pending: 入庫前（入庫待ち）の商品。kind: ok／listed／registered／sold／cooling／notStock／pending
+export function demoScanCodes(rows, board, pending = []) {
+  const kinds = [['ok', '出品できる'], ['listed', '出品中'], ['registered', '登録済み（非公開）'], ['sold', '売れた'], ['cooling', 'クーリングオフ中'], ['notStock', '返品対応中・移動中など'], ['pending', '入庫前']];
+  const kindOf = (r) => {
+    const ls = listingsOf(board, r.unit.code);
+    if (ls.some((l) => l.status === 'registered')) return 'registered';
+    if (ls.some((l) => l.status === 'active')) return 'listed';
+    return listReason(r, ls) ?? 'ok';
+  };
+  const found = {};
+  [...rows].sort((a, b) => a.unit.code.localeCompare(b.unit.code)).forEach((r) => { const k = kindOf(r); if (!found[k]) found[k] = r.unit.code; });
+  if (pending.length) found.pending = pending[0].code;
+  return kinds.filter(([k]) => found[k]).map(([kind, label]) => ({ kind, label, code: found[kind] }));
 }

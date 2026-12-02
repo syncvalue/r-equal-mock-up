@@ -80,7 +80,7 @@ const tabBody = (full, now) => {
   if (['listing', 'prep', 'ship'].includes(tab)) {
     const sel = warehouseById(master, ui.whSel) ? ui.whSel : staff.warehouseId;
     const rowsSel = buildRows(scopeState(full, sel, master), now);
-    const body = tab === 'listing' ? listingTab(rowsSel, board(), ui.lb, now) : tab === 'prep' ? prepTab(rowsSel, board(), ui.pp, now) : shipTab(rowsSel, board(), ui.sh, now);
+    const body = tab === 'listing' ? listingTab(rowsSel, board(), ui.lb, now) : tab === 'prep' ? prepTab(rowsSel, board(), ui.pp, now, full.units.filter((u) => u.status !== 'stored')) : shipTab(rowsSel, board(), ui.sh, now);
     return whSelBar(sel) + body;
   }
   if (tab === 'sales') return salesTab(full, master, ui, staff, now);
@@ -434,7 +434,7 @@ function ppScan(raw) {
     ui.pp = { ...ui.pp, cart: r.cart, last: r.ok ? { ok: true, text: `${r.unit.name}（${r.code}）を入れました` } : fail(r) };
     return;
   }
-  const r = startDraft(board(), ownRows(), raw, { by: staff.name });
+  const r = startDraft(board(), ownRows(), raw, { by: staff.name, pending: loadUnits().filter((u) => u.status !== 'stored') });
   if (!r.ok) { ui.pp = { ...ui.pp, last: fail(r) }; return; }
   saveBoard(r.board);
   ui.pp = { ...ui.pp, open: r.code, last: { ok: true, text: `${r.unit.name}（${r.code}）${r.existing ? 'の準備を開きました（準備中）' : 'の準備を始めました'}` } };
@@ -552,6 +552,7 @@ const ACTIONS = {
   ppGoLive: (v) => ppStartCodes([v]),
   ppGoLiveAll: () => ppStartCodes(registeredList(board(), new Set(ownRows().map((r) => r.unit.code))).map((x) => x.code)),
   ppOpenRow: (v) => ppScan(v),
+  ppDemoScan: (v) => ppScan(v), // デモ: その種類の商品のQRを読み取ったのと同じ
   ppCopy: (v) => { // 管理画面にコピペするため、出品先のタイトル・説明文を、クリップボードにコピーする
     const [site, key] = v.split('|');
     const d = draftOf(board(), ui.pp.open);
