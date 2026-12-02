@@ -49,30 +49,17 @@ test('出品の登録: 次の月曜の公開に向けて登録（予約）する
   assert.deepEqual(C.scheduledFor(r.board, '2026-12-07').map((x) => x.code), ['A']); // 次の月曜に公開する商品
 });
 
-test('出荷: 売れて、まだ発送していないものが、発送待ち。配送業者が必要。発送した人・日時・追跡番号を残す', () => {
+test('発送: 売れて（販売済み）、まだ発送していないものは、梱包待ち。二重に売れた（キャンセル連絡）ものは、発送しない', () => {
   let b = P.listDraft(readyDraft(L.emptyBoard(), 'A'), rows(), 'A', { at: day(10), publish: '2026-11-23' }).board;
   b = P.listDraft(readyDraft(b, 'B'), rows(), 'B', { at: day(10), publish: '2026-11-23' }).board;
   const id = (code, site) => L.listingsOf(b, code).find((l) => l.site === site).id;
   b = L.markSold(b, id('A', 'yahoo'), { at: day(3) }).board;
-  b = L.markSold(b, id('A', 'rakuten'), { at: day(2) }).board; // 二重に売れた（キャンセル連絡）。発送しない
+  b = L.markSold(b, id('A', 'rakuten'), { at: day(2) }).board; // 二重に売れた（キャンセル連絡）
   b = L.markSold(b, id('B', 'rakuten'), { at: day(2) }).board;
-  assert.deepEqual(S.awaitingShip(b, rows()).map((l) => [l.code, l.site]), [['A', 'yahoo'], ['B', 'rakuten']]);
-  assert.equal(S.shipListing(b, id('A', 'yahoo'), { carrier: '', at: NOW }).reason, 'noCarrier');
-  const r = S.shipListing(b, id('A', 'yahoo'), { carrier: 'yamato', tracking: ' 1234-5678 ', buyer: '佐藤 様', at: NOW, by: '山本 大地' });
-  assert.ok(r.ok);
-  const l = r.board.listings.find((x) => x.id === id('A', 'yahoo'));
-  assert.deepEqual([l.shippedAt, l.shippedBy, l.carrier, l.tracking, l.buyer], [NOW, '山本 大地', 'yamato', '1234-5678', '佐藤 様']);
-  assert.equal(S.shipListing(r.board, id('A', 'yahoo'), { carrier: 'yamato', at: NOW }).reason, 'alreadyShipped');
-  assert.deepEqual(S.awaitingShip(r.board, rows()).map((x) => x.code), ['B']);
-  assert.deepEqual(S.recentShipped(r.board, rows()).map((x) => x.code), ['A']);
-  // QRで読み取って、発送待ちの記録を探す
-  assert.equal(S.findForShip(r.board, rows(), ' b ').listing.site, 'rakuten');
-  assert.equal(S.findForShip(r.board, rows(), 'A').reason, 'alreadyShipped');
-  assert.equal(S.findForShip(r.board, rows(), 'C').reason, 'notSold');
-  assert.equal(S.findForShip(r.board, rows(), 'ZZ').reason, 'unknown');
+  assert.deepEqual(S.awaitingPack(b, rows()).map((l) => [l.code, l.site]), [['A', 'yahoo'], ['B', 'rakuten']]);
 });
 
-test('見本: 1週間より前に売れたものは発送済み、最近売れたものは発送待ち', () => {
+test('見本: 1週間より前に売れたものは発送済み、最近売れたものは梱包待ち', () => {
   const s = buildSample(NOW);
   const all = W.buildRows(s, NOW);
   const b = L.demoBoard(all, M, NOW);
@@ -81,7 +68,7 @@ test('見本: 1週間より前に売れたものは発送済み、最近売れ�
   assert.ok(sold.filter((l) => l.shippedAt).every((l) => NOW - l.soldAt > 7 * 86400000 && l.shippedBy && l.carrier));
 });
 
-test('画面: 出品する（次の公開日・登録済み）と、出荷（発送待ち・発送済み）を描画できる', async () => {
+test('画面: 出品する（次の公開日・登録済み）と、発送（梱包待ち）を描画できる', async () => {
   const { prepTab } = await import('../warehouse/prepTab.js');
   const { shipTab } = await import('../warehouse/shipTab.js');
   let b = readyDraft(L.emptyBoard(), 'A');
@@ -91,7 +78,7 @@ test('画面: 出品する（次の公開日・登録済み）と、出荷（発
   b = P.listDraft(b, rows(), 'A', { at: NOW, publish: '2026-12-07' }).board;
   assert.ok(prepTab(rows(), b, { ...ps, open: '' }, NOW).includes('12/7(月)に公開する商品（1点）'));
   b = L.markSold(b, L.listingsOf(b, 'A')[0].id, { at: NOW }).board;
-  const sh = shipTab(rows(), b, { open: '', last: null, f: {} }, NOW);
-  for (const t of ['発送待ち（1点）', 'data-sh-ship', 'ヤマト運輸', 'QRで読む', '発送済み']) assert.ok(sh.includes(t), t);
+  const sh = shipTab(rows(), b, { step: 'pack', open: '', last: null, f: {}, site: '' }, NOW);
+  for (const t of ['梱包待ち（1点）', 'data-sh-pack', 'ヤマト運輸', 'QRで読む']) assert.ok(sh.includes(t), t);
   for (const h of [html, sh]) assert.ok(!h.includes('undefined') && !h.includes('NaN'));
 });

@@ -21,7 +21,7 @@ import { listTab } from './listTab.js';
 import { listingTab, reasonText } from './listingTab.js';
 import { prepTab } from './prepTab.js';
 import { shipTab } from './shipTab.js';
-import { awaitingShip, shipListing, findForShip, SHIP_REASONS } from '../src/listingShip.js';
+import { awaitingShip, awaitingPack, packListing, pickup, notifyListing, findForPack, SHIP_REASONS } from '../src/listingShip.js';
 import { endedAuctions, mockYahooResults, applyAuctionResults } from '../src/auctionResults.js';
 import { cycleFor } from '../src/salesCycle.js';
 import {
@@ -58,7 +58,7 @@ let loginError = '';
 const blankPk = () => ({ id: '', toId: '', q: '', last: null, tracking: '', bName: '', bZip: '', bAddress: '', bPhone: '' }); // 送るパックの作業（開いているパック）
 const ui = { rl: { code: '', newCode: '', color: '' }, pk: blankPk(), tr: { checks: [], locs: {} }, salesScope: '', scope: staff?.warehouseId ?? 'all', scan: { raw: '' }, rc: { location: '', last: null, checks: [] }, filter: 'all', view: 'list', page: 1, pageSize: 20, q: '', period: 'day', lf: blankList(), sf: blankSell(), rt: { q: '', filter: 'all', open: '', draft: {} } };
 ui.lb = { filter: 'all', site: '', q: '' }; // 出品状況（たたき）: 一覧の絞り込み
-ui.sh = { open: '', last: null, f: {}, site: '' }; // 発送（たたき）: 読み取って開いた発送待ちの記録、入力中の配送業者・追跡番号・購入者
+ui.sh = { step: 'confirm', open: '', last: null, f: {}, site: '' }; // 発送（たたき）: 手順のタブ、読み取って開いた梱包待ちの記録、入力中の配送業者・追跡番号・購入者、出品先の絞り込み
 ui.pp = { mode: 'web', open: '', cart: [], sites: [], last: null }; // 出品する（たたき）: Webに出品する／業者へ出荷、開いている準備、業者へ出荷する商品
 let dirty = false; // 入力中に届いた更新を、入力完了後に反映するためのフラグ
 
@@ -239,8 +239,8 @@ function openCamera(mode) {
   }
   if (mode === 'ship') { // 発送: 発送待ちの商品を、順に読み取る（モック）
     closeCamera = openMockCamera({
-      screenId: 'WH-M07', title: '発送する商品を読み取る', subtitle: `${myWarehouse().name}の発送待ち`,
-      pickNext: () => { const l = awaitingShip(board(), ownRows())[0]; if (!l) { ui.sh = { ...ui.sh, last: { ok: false, text: '発送待ちの商品がありません' } }; render(); } return l?.code ?? ''; },
+      screenId: 'WH-M07', title: '梱包する商品を読み取る', subtitle: `${myWarehouse().name}の梱包待ち`,
+      pickNext: () => { const l = awaitingPack(board(), ownRows())[0]; if (!l) { ui.sh = { ...ui.sh, last: { ok: false, text: '梱包待ちの商品がありません' } }; render(); } return l?.code ?? ''; },
       onFound: (code) => { shScan(code); render(); },
     });
     return;
@@ -436,33 +436,48 @@ function ppScan(raw) {
   ui.pp = { ...ui.pp, open: r.code, last: { ok: true, text: `${r.unit.name}（${r.code}）${r.existing ? 'の準備を開きました（準備中）' : 'の準備を始めました'}` } };
 }
 const ppEdit = (f) => saveBoard(f(board()));
-// 発送: 読み取った商品の、発送待ちの行を開く
+// 発送 ② 梱包: 読み取った商品の、梱包待ちの行を開く（梱包のタブへ）
 function shScan(raw) {
-  const r = findForShip(board(), ownRows(), raw);
-  ui.sh = r.ok ? { ...ui.sh, open: r.listing.id, last: { ok: true, text: `${r.unit.name}（${r.code}）: ${siteOf(r.listing.site).label}で売れた商品です。配送業者・追跡番号を入れて「発送した」を押してください` } }
+  const r = findForPack(board(), ownRows(), raw);
+  ui.sh = r.ok ? { ...ui.sh, step: 'pack', open: r.listing.id, last: { ok: true, text: `${r.unit.name}（${r.code}）: ${siteOf(r.listing.site).label}で売れた商品です。梱包して、配送業者・追跡番号を入れて「梱包した」を押してください` } }
     : { ...ui.sh, last: { ok: false, text: `${r.code ? `${r.code}: ` : ''}${SHIP_REASONS[r.reason]}` } };
 }
-// 売れた・落札済みにする（手で）
+// 発送 ① 落札済み・販売済みにする（手で）
 function shSold(id) {
   const r = markSold(board(), id, { by: staff.name, via: 'manual' });
   if (!r.ok) return;
   saveBoard(r.board);
-  ui.sh = { ...ui.sh, last: r.double ? { ok: false, text: 'ほかの出品先で、先に売れています。購入者にキャンセルの連絡をしてください（出品状況の要対応）' } : { ok: true, text: '売れたにしました。下の発送待ちに移りました' } };
+  ui.sh = { ...ui.sh, last: r.double ? { ok: false, text: 'ほかの出品先で、先に売れています。購入者にキャンセルの連絡をしてください（出品状況の要対応）' } : { ok: true, text: '販売済みにしました。② 梱包に移りました' } };
 }
-// ヤフオクの落札状況をAPIで取得（モック）。終わったオークションだけ
+// 発送 ① ヤフオクの落札状況をAPIで取得（モック）。終わったオークションだけ
 function shFetch() {
   const ended = endedAuctions(board(), ownRows(), dateOf(Date.now()));
   const r = applyAuctionResults(board(), mockYahooResults(ended), { by: staff.name });
   saveBoard(r.board);
-  ui.sh = { ...ui.sh, last: { ok: true, text: `ヤフオクの落札状況を取得しました（${ended.length}件）: 落札 ${r.sold}点 → 発送待ちへ／落札なし ${r.unsold}点（再出品できます）` } };
+  ui.sh = { ...ui.sh, last: { ok: true, text: `ヤフオクの落札状況を取得しました（${ended.length}件）: 落札 ${r.sold}点 → ② 梱包へ／落札なし ${r.unsold}点（再出品できます）` } };
 }
-function shShip(id) {
+// 発送 ② 梱包した → 発送待ち
+function shPack(id) {
   const f = ui.sh.f[id] ?? {};
-  const r = shipListing(board(), id, { ...f, by: staff.name });
+  const r = packListing(board(), id, { ...f, by: staff.name });
   if (!r.ok) return alert(SHIP_REASONS[r.reason]);
   saveBoard(r.board);
   const { [id]: _done, ...rest } = ui.sh.f;
-  ui.sh = { open: '', f: rest, last: { ok: true, text: '発送しました（発送した人・日時を記録しました）' } };
+  ui.sh = { ...ui.sh, open: '', f: rest, last: { ok: true, text: '梱包しました。③ 集荷の発送待ちに移りました' } };
+}
+// 発送 ③ 集荷に渡した（配送業者ごとにまとめて）→ 発送済み
+function shPickup(carrier) {
+  const r = pickup(board(), ownRows(), carrier, { by: staff.name });
+  if (!r.count || !confirm(`${carrierOf(carrier)?.label ?? carrier} の集荷に、${r.count}点を渡しましたか？（発送済みになります）`)) return;
+  saveBoard(r.board);
+  ui.sh = { ...ui.sh, last: { ok: true, text: `${r.count}点を発送済みにしました。④ 発送連絡へ` } };
+}
+// 発送 ④ 落札者に発送連絡をした
+function shNotify(id) {
+  const r = notifyListing(board(), id, { by: staff.name });
+  if (!r.ok) return alert(SHIP_REASONS[r.reason]);
+  saveBoard(r.board);
+  ui.sh = { ...ui.sh, last: { ok: true, text: '発送連絡を記録しました' } };
 }
 function ppList(code) {
   const r = listDraft(board(), ownRows(), code, { by: staff.name, publish: cycleFor().publish }); // 次の月曜の公開に向けて登録
@@ -530,7 +545,10 @@ const ACTIONS = {
   camPack: () => { openCamera('pack'); return false; },
   ppCam: () => { openCamera('prep'); return false; },
   shCam: () => { openCamera('ship'); return false; },
-  shShip,
+  shPack,
+  shPickup,
+  shNotify,
+  shStep: (v) => { ui.sh = { ...ui.sh, step: v, last: null }; },
   shSold,
   shFetch,
   shSite: (v) => { ui.sh = { ...ui.sh, site: v, last: null }; },
