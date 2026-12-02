@@ -39,7 +39,7 @@ export function startDraft(board, rows, raw, { at = Date.now(), by = '', pending
     return { ok: false, board, code, reason: 'listed', message: reg.length ? `すでに出品先に登録済みです（非公開。${reg[0].plannedOn ? `${weekLabel(reg[0].plannedOn)}に公開予定。` : ''}${names(reg)}）` : `すでに出品中です（${names(active)}）` };
   }
   const reason = listReason(row, ls);
-  if (reason === 'cooling') return { ok: false, board, code, reason, message: `まだ出品できません。クーリングオフの保管中です（${weekLabel(addDays(row.coolEnd, 1))}から出品できます）` };
+  if (reason === 'cooling') return { ok: false, board, code, reason, message: `まだ出品できません。クーリングオフ期間中です（${weekLabel(addDays(row.coolEnd, 1))}から出品できます）` };
   if (reason === 'notStock') return { ok: false, board, code, reason, message: 'まだ出品できません。入庫していないか、移動中・返品対応中などです' };
   if (reason) return { ok: false, board, code, reason };
   const draft = {
@@ -113,9 +113,9 @@ export function listDraft(board, rows, code, { at = Date.now(), by = '', publish
 }
 
 // デモ用（2026-12-02）: 読み取りを試す商品を、種類ごとに1つずつ選ぶ。番号を覚えなくても、出品できない商品の読み取りを試せるように。
-// rows: 自分の倉庫の buildRows／pending: 入庫前（入庫待ち）の商品。kind: ok／listed／registered／sold／cooling／notStock／pending
+// rows: 自分の倉庫の buildRows／pending: 入庫前（入庫待ち）の商品。kind: ok／listed／registered／cooling／notStock／pending（売れたものは、出品できない理由の見本として紛らわしいので出さない。2026-12-02）
 export function demoScanCodes(rows, board, pending = []) {
-  const kinds = [['ok', '出品できる'], ['listed', '出品中'], ['registered', '登録済み（非公開）'], ['sold', '売れた'], ['cooling', 'クーリングオフ中'], ['notStock', '返品対応中・移動中など'], ['pending', '入庫前']];
+  const kinds = [['ok', '出品できる'], ['listed', '出品中'], ['registered', '登録済み（非公開）'], ['cooling', 'クーリングオフ期間中'], ['notStock', '返品対応中・移動中など'], ['pending', '入庫前']];
   const kindOf = (r) => {
     const ls = listingsOf(board, r.unit.code);
     if (ls.some((l) => l.status === 'registered')) return 'registered';

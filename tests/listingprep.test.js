@@ -137,7 +137,7 @@ test('出品できない商品を読み取ったら、理由を出して、下�
   assert.equal(start(b, 'B').message, 'すでに出品先に登録済みです（非公開。12/7(月)に公開予定。ヤフオク・ラクマ）');
   const c = start(L.emptyBoard(), 'D');
   assert.equal(c.reason, 'cooling');
-  assert.match(c.message, /^まだ出品できません。クーリングオフの保管中です（\d+\/\d+\(.\)から出品できます）$/);
+  assert.match(c.message, /^まだ出品できません。クーリングオフ期間中です（\d+\/\d+\(.\)から出品できます）$/);
   const pending = P.startDraft(L.emptyBoard(), W.buildRows({ units: [unit('E', { status: 'pending', storedAt: null })], records: {}, returns: [], transfers: [] }, NOW), 'E');
   assert.equal(pending.message, 'まだ出品できません。入庫していないか、移動中・返品対応中などです');
 });
