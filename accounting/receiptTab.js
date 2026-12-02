@@ -1,5 +1,6 @@
 // 入金管理（2026-12-03）: 落札済みの商品のうち、未入金のものを一覧にし、1件ずつ入金を確かめて「入金済み」にする
 import { filterReceipts, receiptCounts, LATE_DAYS } from '../src/salePayment.js';
+import { SITES } from '../src/listingBoard.js';
 import { helpIcon } from '../src/help.js';
 import { yen, esc } from '../src/format.js';
 import { card } from './ui.js';
@@ -11,7 +12,7 @@ const FILTERS = [['unpaid', '未入金'], ['paid', '入金済み'], ['all', 'す
 export function receiptTab(c, rows) {
   const f = c.st.receipt;
   const n = receiptCounts(rows);
-  const sites = [...new Set(rows.map((r) => r.site))];
+  const sites = [...new Set([...SITES.map((x) => x.label), ...rows.map((r) => r.site)])]; // 入金元は、出品先のマスタのすべて（落札がまだない出品先も選べる）
   const list = filterReceipts(rows, f);
   const line = (r) => `<tr class="border-b ${r.late ? '!bg-rose-50' : ''}">
     <td>${r.soldAt ? fmtDateTime(r.soldAt) : '—'}${r.paid ? '' : `<div class="text-xs ${r.late ? 'text-rose-700 font-bold' : 'text-slate-500'}">${r.days ?? 0}日経過${r.late ? '（要確認）' : ''}</div>`}</td>
