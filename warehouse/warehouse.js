@@ -5,7 +5,7 @@ import {
   MASTER_KEY, loadMaster, destinationProblem, receiveProblem, warehouseById, warehouseIdOf,
 } from '../src/warehouseMaster.js';
 import {
-  loadState, saveState, buildRows, relabelUnit, replacedCode, listItem, reprice, delist, recall, sell, answerInquiry, isOpenReturn, shipReturn, completeReturn, addReturnMessage, returnAlerts, suggestPrice, scopeState,
+  loadState, saveState, buildRows, relabelUnit, replacedCode, listItem, reprice, delist, recall, sell, answerInquiry, isOpenReturn, shipReturn, completeReturn, addReturnMessage, returnAlerts, suggestPrice, scopeState, dateOf,
 } from '../src/warehouse.js';
 import { loadUnits, saveUnits, receive, receiveCodes, shelfFor, resultMessage, setUnitPhoto, clearUnitPhoto } from '../src/stock.js';
 import { sealColorOfCode } from '../src/stock.js';
@@ -22,6 +22,7 @@ import { listingTab, reasonText } from './listingTab.js';
 import { prepTab } from './prepTab.js';
 import { shipTab } from './shipTab.js';
 import { awaitingShip, shipListing, findForShip, SHIP_REASONS } from '../src/listingShip.js';
+import { endedAuctions, mockYahooResults, applyAuctionResults } from '../src/auctionResults.js';
 import { cycleFor } from '../src/salesCycle.js';
 import {
   LISTING_KEY, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, closeListing, todos, sheetCsv, sheetFileName, siteOf,
@@ -57,7 +58,7 @@ let loginError = '';
 const blankPk = () => ({ id: '', toId: '', q: '', last: null, tracking: '', bName: '', bZip: '', bAddress: '', bPhone: '' }); // 送るパックの作業（開いているパック）
 const ui = { rl: { code: '', newCode: '', color: '' }, pk: blankPk(), tr: { checks: [], locs: {} }, salesScope: '', scope: staff?.warehouseId ?? 'all', scan: { raw: '' }, rc: { location: '', last: null, checks: [] }, filter: 'all', view: 'list', page: 1, pageSize: 20, q: '', period: 'day', lf: blankList(), sf: blankSell(), rt: { q: '', filter: 'all', open: '', draft: {} } };
 ui.lb = { filter: 'all', site: '', q: '' }; // 出品状況（たたき）: 一覧の絞り込み
-ui.sh = { open: '', last: null, f: {} }; // 発送（たたき）: 読み取って開いた発送待ちの記録、入力中の配送業者・追跡番号・購入者
+ui.sh = { open: '', last: null, f: {}, site: '' }; // 発送（たたき）: 読み取って開いた発送待ちの記録、入力中の配送業者・追跡番号・購入者
 ui.pp = { mode: 'web', open: '', cart: [], sites: [], last: null }; // 出品する（たたき）: Webに出品する／業者へ出荷、開いている準備、業者へ出荷する商品
 let dirty = false; // 入力中に届いた更新を、入力完了後に反映するためのフラグ
 
@@ -441,6 +442,20 @@ function shScan(raw) {
   ui.sh = r.ok ? { ...ui.sh, open: r.listing.id, last: { ok: true, text: `${r.unit.name}（${r.code}）: ${siteOf(r.listing.site).label}で売れた商品です。配送業者・追跡番号を入れて「発送した」を押してください` } }
     : { ...ui.sh, last: { ok: false, text: `${r.code ? `${r.code}: ` : ''}${SHIP_REASONS[r.reason]}` } };
 }
+// 売れた・落札済みにする（手で）
+function shSold(id) {
+  const r = markSold(board(), id, { by: staff.name, via: 'manual' });
+  if (!r.ok) return;
+  saveBoard(r.board);
+  ui.sh = { ...ui.sh, last: r.double ? { ok: false, text: 'ほかの出品先で、先に売れています。購入者にキャンセルの連絡をしてください（出品状況の要対応）' } : { ok: true, text: '売れたにしました。下の発送待ちに移りました' } };
+}
+// ヤフオクの落札状況をAPIで取得（モック）。終わったオークションだけ
+function shFetch() {
+  const ended = endedAuctions(board(), ownRows(), dateOf(Date.now()));
+  const r = applyAuctionResults(board(), mockYahooResults(ended), { by: staff.name });
+  saveBoard(r.board);
+  ui.sh = { ...ui.sh, last: { ok: true, text: `ヤフオクの落札状況を取得しました（${ended.length}件）: 落札 ${r.sold}点 → 発送待ちへ／落札なし ${r.unsold}点（再出品できます）` } };
+}
 function shShip(id) {
   const f = ui.sh.f[id] ?? {};
   const r = shipListing(board(), id, { ...f, by: staff.name });
@@ -516,6 +531,9 @@ const ACTIONS = {
   ppCam: () => { openCamera('prep'); return false; },
   shCam: () => { openCamera('ship'); return false; },
   shShip,
+  shSold,
+  shFetch,
+  shSite: (v) => { ui.sh = { ...ui.sh, site: v, last: null }; },
   ppMode: (v) => { ui.pp = { ...ui.pp, mode: v, last: null }; },
   ppOpen: (v) => { ui.pp = { ...ui.pp, open: v, last: null }; },
   ppStart: (v) => { tab = 'prep'; ui.pp = { ...ui.pp, mode: 'web' }; ppScan(v); }, // 出品状況の「出品する →」から

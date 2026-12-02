@@ -7,6 +7,7 @@
 import { suggestPrice } from './warehouse.js';
 import { warehouseIdOf } from './warehouseMaster.js';
 import { dateKey } from './workday.js';
+import { mondayOf, addDays } from './salesCycle.js';
 
 export const LISTING_KEY = 'rq-mock-listings';
 
@@ -34,7 +35,8 @@ export function mockApiListingNo(site, seq, at) {
 
 // 出品の記録の状態。active: 出品中（商品を渡す出品先では、渡して出品中）／sold: 売れた／withdraw: 取り下げ待ち（ほかで売れた）／withdrawn: 取り下げ済み／
 // cancel: キャンセル連絡待ち（ほかで先に売れていた）／cancelled: キャンセル済み
-export const LISTING_STATUS = { active: '出品中', sold: '売れた', withdraw: '取り下げ待ち', withdrawn: '取り下げ済み', cancel: 'キャンセル連絡待ち', cancelled: 'キャンセル済み' };
+export const LISTING_STATUS = { active: '出品中', sold: '売れた', withdraw: '取り下げ待ち', withdrawn: '取り下げ済み', cancel: 'キャンセル連絡待ち', cancelled: 'キャンセル済み', unsold: '落札なし' };
+// unsold: ヤフオクのオークションが終わり、落札されなかった（APIで取得。再出品できる。2026-12-02）
 
 // 商品ごとの状態（一覧の絞り込み）
 export const ITEM_STATES = {
@@ -164,12 +166,14 @@ export function listBatch(board, rows, { codes, sites, prices = {}, at = Date.no
 const patchListing = (board, id, p) => ({ ...board, listings: board.listings.map((l) => (l.id === id ? { ...l, ...p } : l)) });
 
 // 売れた（落札された）。先に売れた方が優先: ほかの出品中のものは「取り下げ待ち」。すでにほかで売れていたら、これは「キャンセル連絡待ち」（double: true）
-export function markSold(board, id, { at = Date.now(), by = '' } = {}) {
+// price: 落札額・売れた金額（分かれば）／buyer: 落札者（APIで分かれば）／via: api（落札状況をAPIで取得）・manual（手で記録）
+export function markSold(board, id, { at = Date.now(), by = '', price = null, buyer = '', via = 'manual' } = {}) {
   const l = board.listings.find((x) => x.id === id);
   if (!l || !['active', 'withdraw'].includes(l.status)) return { ok: false, board };
+  const p = { soldAt: at, soldBy: by, soldVia: via, ...(price > 0 ? { soldPrice: price } : {}), ...(buyer ? { buyer } : {}) };
   const others = listingsOf(board, l.code).filter((x) => x.id !== id);
-  if (others.some((x) => x.status === 'sold')) return { ok: true, double: true, board: patchListing(board, id, { status: 'cancel', soldAt: at, soldBy: by }) };
-  const listings = board.listings.map((x) => (x.id === id ? { ...x, status: 'sold', soldAt: at, soldBy: by } : x.code === l.code && x.status === 'active' ? { ...x, status: 'withdraw' } : x));
+  if (others.some((x) => x.status === 'sold')) return { ok: true, double: true, board: patchListing(board, id, { status: 'cancel', ...p }) };
+  const listings = board.listings.map((x) => (x.id === id ? { ...x, status: 'sold', ...p } : x.code === l.code && x.status === 'active' ? { ...x, status: 'withdraw' } : x));
   return { ok: true, double: false, board: { ...board, listings } };
 }
 
@@ -274,8 +278,11 @@ export function demoBoard(rows, master, now = Date.now()) {
     if (r.stage === 'listed') {
       const site = FROM_CHANNEL[rec.channel];
       if (!site) return;
-      push({ ...base, site, status: 'active' });
-      push({ ...base, site: site === 'yahoo' ? 'rakuten' : 'yahoo', status: 'active', listedAt: rec.listedAt + HOUR }); // ヤフオクと楽天の両方に出している
+      // ヤフオクと楽天の両方に出している。ヤフオクは、出品した週の月曜に公開・日曜に終了（終わったオークションの落札状況を、APIで取得して試せる）
+      const week = (s) => (s === 'yahoo' ? { startsOn: mondayOf(dateKey(new Date(rec.listedAt))), endsOn: addDays(mondayOf(dateKey(new Date(rec.listedAt))), 6) } : {});
+      push({ ...base, site, status: 'active', ...week(site) });
+      const other = site === 'yahoo' ? 'rakuten' : 'yahoo';
+      push({ ...base, site: other, status: 'active', listedAt: rec.listedAt + HOUR, ...week(other) });
     } else if (r.stage === 'consigned') {
       const site = (handIdx[wh] = (handIdx[wh] ?? 0) + 1) % 2 ? 'apre' : 'starbuyers';
       let batch = batches.find((b) => b.site === site && b.wh === wh);

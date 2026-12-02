@@ -4,6 +4,9 @@
 // 操作はすべて新しい board を返す。
 import { listingsOf, norm, rowByCode } from './listingBoard.js';
 
+// 出品先で絞り込む（空ならすべて）
+export const bySite = (list, site) => (site ? list.filter((l) => l.site === site) : list);
+
 const mine = (rows) => new Set(rows.map((r) => r.unit.code));
 export const awaitingShip = (board, rows) => { const m = mine(rows); return board.listings.filter((l) => l.status === 'sold' && !l.shippedAt && m.has(l.code)).sort((a, b) => a.soldAt - b.soldAt); };
 export const recentShipped = (board, rows, n = 20) => { const m = mine(rows); return board.listings.filter((l) => l.status === 'sold' && l.shippedAt && m.has(l.code)).sort((a, b) => b.shippedAt - a.shippedAt).slice(0, n); };
@@ -14,7 +17,7 @@ export function shipListing(board, id, { carrier = '', tracking = '', buyer = ''
   if (l?.status !== 'sold') return { ok: false, board, reason: 'notSold' };
   if (l.shippedAt) return { ok: false, board, reason: 'alreadyShipped' };
   if (!carrier) return { ok: false, board, reason: 'noCarrier' };
-  const p = { shippedAt: at, shippedBy: by, carrier, tracking: String(tracking).trim(), buyer: String(buyer).trim() };
+  const p = { shippedAt: at, shippedBy: by, carrier, tracking: String(tracking).trim(), buyer: String(buyer).trim() || l.buyer || '' }; // 入れなければ、落札者（APIで取得）を残す
   return { ok: true, board: { ...board, listings: board.listings.map((x) => (x.id === id ? { ...x, ...p } : x)) } };
 }
 
@@ -30,4 +33,4 @@ export function findForShip(board, rows, raw) {
   return wait ? { ok: true, code: row.unit.code, unit: row.unit, listing: wait } : { ok: false, code, reason: 'alreadyShipped' };
 }
 
-export const SHIP_REASONS = { empty: 'シールNo.を読み取ってください', unknown: '見つからない商品です', notSold: 'まだ売れていない商品です（「出品状況」で、売れたを記録してください）', alreadyShipped: 'すでに発送済みです', noCarrier: '配送業者を選んでください' };
+export const SHIP_REASONS = { empty: 'シールNo.を読み取ってください', unknown: '見つからない商品です', notSold: 'まだ売れていない商品です（上の「売れたかの確認」で、売れた・落札済みにしてください）', alreadyShipped: 'すでに発送済みです', noCarrier: '配送業者を選んでください' };

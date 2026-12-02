@@ -1,0 +1,98 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const mem = new Map();
+globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+
+const W = await import('../src/warehouse.js');
+const L = await import('../src/listingBoard.js');
+const P = await import('../src/listingPrep.js');
+const A = await import('../src/auctionResults.js');
+const S = await import('../src/listingShip.js');
+const { DEFAULT_MASTER: M } = await import('../src/warehouseMaster.js');
+const { buildSample } = await import('../src/warehouseSample.js');
+const [OSAKA] = M.warehouses;
+
+const NOW = new Date(2026, 11, 2, 12, 0).getTime(); // 2026-12-02（水）
+const TODAY = '2026-12-02';
+const day = (n) => new Date(2026, 11, 2 - n, 10, 0).getTime();
+const unit = (code) => ({
+  code, visitId: `V-${code}`, userId: 'u01', customerName: '山田 花子', at: day(30), date: W.dateOf(day(30)), itemId: code, name: `商品${code}`, category: 'ブランドバッグ', rank: 'A', n: 1, qty: 1, price: 10000,
+  sealColor: 'yellow', status: 'stored', storedAt: day(30), location: OSAKA.locations[0], by: 'x', warehouseId: OSAKA.id,
+});
+const rows = () => W.buildRows({ units: ['A', 'B', 'C', 'D'].map(unit), records: {}, returns: [], transfers: [] }, NOW);
+const list = (b, code, sites, publish) => {
+  let x = P.startDraft(b, rows(), code, { at: day(15), by: '小川 直樹' }).board;
+  x = P.updateDraft(x, code, { site: 'yahoo' }); // 初期値（ヤフオク・楽天）からヤフオクを外す
+  x = P.updateDraft(x, code, { site: 'rakuten' });
+  sites.forEach((s) => { x = P.updateDraft(x, code, { site: s }); });
+  x = P.addDraftPhoto(x, code, 'p');
+  return P.listDraft(x, rows(), code, { at: day(15), by: '小川 直樹', publish }).board;
+};
+// A: ヤフオク（11/23公開・11/29終了）＋楽天／B: ヤフオク（11/23公開・11/29終了）／C: メルカリ（11/23公開）／D: ヤフオク（12/7公開＝公開待ち）
+const board = () => {
+  let b = list(L.emptyBoard(), 'A', ['yahoo', 'rakuten'], '2026-11-23');
+  b = list(b, 'B', ['yahoo'], '2026-11-23');
+  b = list(b, 'C', ['mercari'], '2026-11-23');
+  return list(b, 'D', ['yahoo'], '2026-12-07');
+};
+const yahooOf = (b, code) => L.listingsOf(b, code).find((l) => l.site === 'yahoo');
+
+test('売れたかの確認: 公開中の出品（公開待ちは除く）。終わったヤフオクのオークションを先に。出品先で絞り込める', () => {
+  const b = board();
+  const c = A.toConfirm(b, rows(), TODAY);
+  assert.deepEqual(c.map((l) => [l.code, l.site]), [['A', 'yahoo'], ['B', 'yahoo'], ['A', 'rakuten'], ['C', 'mercari']]);
+  assert.deepEqual(A.endedAuctions(b, rows(), TODAY).map((l) => l.code), ['A', 'B']);
+  assert.deepEqual(A.endedAuctions(b, rows(), '2026-11-29').length, 0); // 日曜（終了日）は、まだ終わっていない
+  assert.deepEqual(S.bySite(c, 'mercari').map((l) => l.code), ['C']);
+  assert.equal(S.bySite(c, '').length, 4);
+});
+
+test('ヤフオクの落札状況をAPIで取得（モック）: 落札されたものは売れた（落札額・落札者つき）→ 発送待ちへ。落札なしは「落札なし」で、再出品できる', () => {
+  const b = board();
+  const res = A.mockYahooResults(A.endedAuctions(b, rows(), TODAY));
+  assert.equal(res.length, 2);
+  const forced = [{ id: yahooOf(b, 'A').id, sold: true, price: 26000, winner: 'yahoo_user_1' }, { id: yahooOf(b, 'B').id, sold: false }];
+  const r = A.applyAuctionResults(b, forced, { at: NOW, by: '山本 大地' });
+  assert.deepEqual([r.sold, r.unsold], [1, 1]);
+  const a = yahooOf(r.board, 'A');
+  assert.deepEqual([a.status, a.soldPrice, a.buyer, a.soldVia, a.soldBy, a.soldAt], ['sold', 26000, 'yahoo_user_1', 'api', '山本 大地', NOW]);
+  assert.equal(L.listingsOf(r.board, 'A').find((l) => l.site === 'rakuten').status, 'withdraw'); // 先に売れた方が優先。楽天は取り下げ待ち
+  assert.equal(yahooOf(r.board, 'B').status, 'unsold');
+  assert.equal(L.itemState(L.listingsOf(r.board, 'B'), null, TODAY).key, 'none'); // 再出品できる
+  assert.deepEqual(S.awaitingShip(r.board, rows()).map((l) => [l.code, l.buyer]), [['A', 'yahoo_user_1']]);
+  assert.equal(A.applyAuctionResults(r.board, forced, { at: NOW }).sold, 0); // 取得済みは、もう一度は変えない
+});
+
+test('手動で売れた（落札済み）にする: 発送画面から。売れたら発送待ちへ', () => {
+  const b = board();
+  const id = L.listingsOf(b, 'C')[0].id;
+  const r = L.markSold(b, id, { at: NOW, by: '山本 大地', via: 'manual' });
+  assert.equal(r.board.listings.find((l) => l.id === id).soldVia, 'manual');
+  assert.deepEqual(S.awaitingShip(r.board, rows()).map((l) => l.code), ['C']);
+});
+
+test('発送: 購入者を入れなければ、落札者（API）を残す', () => {
+  let b = A.applyAuctionResults(board(), [{ id: yahooOf(board(), 'A').id, sold: true, price: 26000, winner: 'yahoo_user_1' }], { at: NOW }).board;
+  b = S.shipListing(b, yahooOf(b, 'A').id, { carrier: 'yamato', buyer: '', at: NOW }).board;
+  assert.equal(yahooOf(b, 'A').buyer, 'yahoo_user_1');
+});
+
+test('画面: 発送に、出品先の絞り込み・売れたかの確認（APIで取得・手動）・発送待ち・発送済み。出品状況からは「売れた」の操作を外す', async () => {
+  const { shipTab } = await import('../warehouse/shipTab.js');
+  const { listingTab } = await import('../warehouse/listingTab.js');
+  const b = board();
+  const sh = { open: '', last: null, f: {}, site: '' };
+  const html = shipTab(rows(), b, sh, NOW);
+  for (const t of ['data-sh-site="yahoo"', '売れたかの確認', 'ヤフオクの落札状況を取得（API）', '終了 11/29(日)', 'data-sh-sold', '発送待ち', '発送済み']) assert.ok(html.includes(t), t);
+  const merc = shipTab(rows(), b, { ...sh, site: 'mercari' }, NOW);
+  assert.ok(!merc.includes('ヤフオクの落札状況を取得') && merc.includes('商品C') && !merc.includes('商品A'));
+  const st = listingTab(rows(), b, { filter: 'all', site: '', q: '' }, NOW);
+  assert.ok(!st.includes('data-lb-sold="') || st.includes('間に合わず')); // 売れたの操作は、要対応の「間に合わず」だけ
+  assert.ok(!/data-lb-sold="[^"]+">売れた</.test(st));
+  const s = buildSample(NOW);
+  const own = W.buildRows(W.scopeState(s, OSAKA.id, M), NOW);
+  const demo = L.demoBoard(W.buildRows(s, NOW), M, NOW);
+  assert.ok(A.endedAuctions(demo, own, TODAY).length > 0); // 見本でも、取得を試せる
+  for (const h of [html, merc, st]) assert.ok(!h.includes('undefined') && !h.includes('NaN'));
+});

@@ -1,0 +1,43 @@
+// 売れたかの確認（発送の画面。2026-12-02）。ヤフオクは、終わったオークションの落札状況をAPIで取得する（ボタンで取得）。それ以外の出品先は、手で「売れた」にする。
+// 落札されたものは「売れた」（発送待ちへ）。落札されなかったものは「落札なし」（再出品できる）。
+// 方針の変更: 2026-12-02 の初めは「出品状況はAPIで管理しない」だったが、同じ日に「ヤフオクの落札状況はAPIで取り込む」に変えた（設計者）。
+import { markSold, isScheduled } from './listingBoard.js';
+
+const mine = (rows) => new Set(rows.map((r) => r.unit.code));
+const ended = (l, today) => l.site === 'yahoo' && Boolean(l.endsOn) && l.endsOn < today; // 日曜の夜に終わるので、終了日の翌日から
+
+// 売れたかを確かめる出品: 公開中（公開待ちは除く）。終わったヤフオクのオークションを先に、公開の早い順
+export function toConfirm(board, rows, today) {
+  const m = mine(rows);
+  return board.listings.filter((l) => l.status === 'active' && m.has(l.code) && !isScheduled(l, today))
+    .sort((a, b) => Number(ended(b, today)) - Number(ended(a, today)) || (a.startsOn ?? '').localeCompare(b.startsOn ?? '') || a.listedAt - b.listedAt || a.id.localeCompare(b.id, 'en', { numeric: true }));
+}
+// 落札状況を取得する対象: 終わったヤフオクのオークション
+export const endedAuctions = (board, rows, today) => toConfirm(board, rows, today).filter((l) => ended(l, today));
+
+// ヤフオクの落札状況のAPIの代わり（モック）。出品番号から決まる結果（3件に2件は落札）。実際は、オークションIDごとに落札額・落札者が返る
+export function mockYahooResults(listings) {
+  return listings.map((l) => {
+    const h = [...String(l.listingNo ?? l.id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1000003, 7);
+    return h % 3 === 0 ? { id: l.id, sold: false } : { id: l.id, sold: true, price: Math.round((l.price * (90 + (h % 40))) / 100 / 100) * 100, winner: `yahoo_${(h % 99991).toString(36)}` };
+  });
+}
+
+// 取得した結果を、出品の記録に反映する。出品中のものだけ変える（取得済みは変えない）
+export function applyAuctionResults(board, results, { at = Date.now(), by = '' } = {}) {
+  let b = board;
+  let sold = 0;
+  let unsold = 0;
+  results.forEach((r) => {
+    const l = b.listings.find((x) => x.id === r.id);
+    if (l?.status !== 'active') return;
+    if (r.sold) {
+      const m = markSold(b, r.id, { at, by, price: r.price, buyer: r.winner, via: 'api' });
+      if (m.ok) { b = m.board; sold += 1; }
+    } else {
+      b = { ...b, listings: b.listings.map((x) => (x.id === r.id ? { ...x, status: 'unsold', closedAt: at, closedBy: by } : x)) };
+      unsold += 1;
+    }
+  });
+  return { board: b, sold, unsold };
+}
