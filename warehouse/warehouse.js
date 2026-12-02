@@ -28,7 +28,7 @@ import {
   LISTING_KEY, reloadSites, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, markStarted, registeredList, closeListing, todos, sheetCsv, sheetFileName, siteOf,
 } from '../src/listingBoard.js';
 import {
-  startDraft, updateDraft, addDraftPhoto, removeDraftPhoto, discardDraft, listDraft, draftOf, titleTemplate, descriptionTemplate, textOf,
+  startDraft, updateDraft, addDraftPhoto, removeDraftPhoto, discardDraft, listDraft, draftOf, titleTemplate, descriptionTemplate, textOf, registeredContent,
 } from '../src/listingPrep.js';
 import { salesTab } from './salesTab.js';
 import { returnTab } from './returnTab.js';
@@ -92,7 +92,7 @@ const tabBody = (full, now) => {
 const whSelBar = (sel) => `<div class="flex flex-wrap items-center gap-2"><label class="text-sm font-bold">倉庫 <select class="inp !w-auto !py-1 font-normal" data-wh-sel>${master.warehouses.map((w) => `<option value="${esc(w.id)}" ${w.id === sel ? 'selected' : ''}>${esc(w.name)}${w.id === staff.warehouseId ? '（自分の倉庫）' : ''}</option>`).join('')}</select></label>
   ${sel === staff.warehouseId ? '<span class="text-xs text-slate-500">出品・発送は、商品がある倉庫が行います。ヤフオクのストアは、どの倉庫も同じです</span>' : `<span class="text-xs font-bold rounded bg-amber-100 text-amber-900 px-2 py-1">他の倉庫（${esc(warehouseById(master, sel)?.name ?? '')}）を見ています。見るだけで、出品・発送の操作はできません</span>`}</div>`;
 // 他の倉庫を見ているときに、止める操作（出品する・出品状況・発送の、記録を変える操作）。見るための操作（絞り込み・タブの切り替え）は止めない
-const VIEW_ONLY_OK = new Set(['lbFilter', 'shSite', 'ppMode', 'ppOpen', 'ppSeal', 'shSoldCancel']);
+const VIEW_ONLY_OK = new Set(['lbFilter', 'shSite', 'ppMode', 'ppOpen', 'ppSeal', 'ppView', 'ppViewClose', 'ppCopy', 'shSoldCancel']);
 const viewingOther = () => ['listing', 'prep', 'ship'].includes(tab) && ui.whSel && ui.whSel !== staff.warehouseId;
 const scopeSelect = () => `<label class="text-xs">対象の倉庫 <select class="rounded px-2 py-1 text-sm text-slate-900" data-scope><option value="all" ${ui.scope === 'all' ? 'selected' : ''}>全倉庫</option>
   ${master.warehouses.map((w) => `<option value="${esc(w.id)}" ${ui.scope === w.id ? 'selected' : ''}>${esc(w.name)}${w.id === staff.warehouseId ? '（自分の倉庫）' : ''}${w.active ? '' : '（無効）'}</option>`).join('')}</select></label>`;
@@ -437,7 +437,7 @@ function ppScan(raw) {
   const r = startDraft(board(), ownRows(), raw, { by: staff.name, pending: loadUnits().filter((u) => u.status !== 'stored') });
   if (!r.ok) { ui.pp = { ...ui.pp, last: fail(r) }; return; }
   saveBoard(r.board);
-  ui.pp = { ...ui.pp, open: r.code, last: { ok: true, text: `${r.unit.name}（${r.code}）${r.existing ? 'の準備を開きました（準備中）' : 'の準備を始めました'}` } };
+  ui.pp = { ...ui.pp, open: r.code, view: '', last: { ok: true, text: `${r.unit.name}（${r.code}）${r.existing ? 'の準備を開きました（準備中）' : 'の準備を始めました'}` } };
 }
 const ppEdit = (f) => saveBoard(f(board()));
 // 出品済みにする: 登録済み（非公開）の出品を、出品先の管理画面でオークションを開始したあとに、出品中にする
@@ -474,7 +474,8 @@ function ppList(code) {
   if (!r.ok) return alert(r.reason === 'notReady' ? 'まだ、そろっていないものがあります。' : reasonText(r.reason));
   saveBoard(r.board);
   const names = r.sites.map((k) => siteOf(k).label).join('・');
-  ui.pp = { ...ui.pp, open: '', last: { ok: true, text: `${code} を、${names}に非公開で登録しました（${cycleFor().publish.slice(5).replace('-', '/')}(月)公開予定）。オークションを開始したら「出品済みにする」を押してください` } };
+  const manual = r.sites.filter((k) => !siteOf(k)?.api).map((k) => siteOf(k)?.label).join('・');
+  ui.pp = { ...ui.pp, open: '', view: manual ? code : '', last: { ok: true, text: `${code} を、${names}に非公開で登録しました（${cycleFor().publish.slice(5).replace('-', '/')}(月)公開予定）。${manual ? `${manual}は、右の登録した内容を、管理画面にコピペして非公開で登録してください。` : ''}オークションを開始したら「出品済みにする」を押してください` } };
 }
 function ppSheetList() {
   const { cart, sites } = ui.pp;
@@ -552,11 +553,13 @@ const ACTIONS = {
   ppGoLive: (v) => ppStartCodes([v]),
   ppGoLiveAll: () => ppStartCodes(registeredList(board(), new Set(ownRows().map((r) => r.unit.code))).map((x) => x.code)),
   ppOpenRow: (v) => ppScan(v),
+  ppView: (v) => { ui.pp = { ...ui.pp, view: v, open: '' }; }, // 登録した内容を見る（コピペ用）
+  ppViewClose: () => { ui.pp = { ...ui.pp, view: '' }; },
   ppSeal: (v) => { ui.pp = { ...ui.pp, seal: v }; }, // 今日出品できる商品を、シールの色で絞り込む
   ppDemoScan: (v) => ppScan(v), // デモ: その種類の商品のQRを読み取ったのと同じ
   ppCopy: (v) => { // 管理画面にコピペするため、出品先のタイトル・説明文を、クリップボードにコピーする
     const [site, key] = v.split('|');
-    const d = draftOf(board(), ui.pp.open);
+    const d = (ui.pp.view && registeredContent(board(), ui.pp.view)) || draftOf(board(), ui.pp.open);
     if (!d) return false;
     navigator.clipboard?.writeText(textOf(d, site)[key]).then(() => { ui.pp = { ...ui.pp, last: { ok: true, text: `${siteOf(site).label}の${key === 'title' ? 'タイトル' : '説明文'}をコピーしました` } }; render(); }).catch(() => alert('コピーできませんでした'));
     return false;

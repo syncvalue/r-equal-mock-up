@@ -12,9 +12,11 @@ export const webSites = () => SITES.filter((s) => s.how === 'web' && s.active !=
 // そろえるもの（足りないものを、この順で出す）
 export const CHECKS = { title: 'タイトル', description: '説明文', photos: '出品用の写真', price: '開始価格', sites: '出品先' };
 
-export const draftsOf = (board) => board.drafts ?? [];
+// 下書き（registeredAt のないもの）。登録したあとも、内容は残す（registeredContent。ラクマなどの管理画面に手でコピペするため。2026-12-02）
+export const draftsOf = (board) => (board.drafts ?? []).filter((d) => !d.registeredAt);
 export const draftOf = (board, code) => draftsOf(board).find((d) => d.code === code);
-const patchDraft = (board, code, p, at) => ({ ...board, drafts: draftsOf(board).map((d) => (d.code === code ? { ...d, ...p, ...(at ? { updatedAt: at } : {}) } : d)) });
+export const registeredContent = (board, code) => [...(board.drafts ?? [])].reverse().find((d) => d.code === code && d.registeredAt) ?? null;
+const patchDraft = (board, code, p, at) => ({ ...board, drafts: (board.drafts ?? []).map((d) => (d.code === code && !d.registeredAt ? { ...d, ...p, ...(at ? { updatedAt: at } : {}) } : d)) });
 
 // タイトル・説明文のひな形（商品の情報から）。倉庫担当が直す前提
 export const titleTemplate = (unit) => `${unit.name}${unit.rank ? ` ${unit.rank}ランク` : ''}`;
@@ -46,7 +48,7 @@ export function startDraft(board, rows, raw, { at = Date.now(), by = '', pending
     code: row.unit.code, title: titleTemplate(row.unit), description: descriptionTemplate(row.unit), photos: [], price: priceOf(row.unit, ls), minPrice: priceOf(row.unit, ls), // price: 開始価格／minPrice: 最低落札価格（ヤフオク・ラクマ・メルカリ。2026-12-02）
     sites: ['yahoo', 'rakuma'], createdAt: at, by, updatedAt: at,
   };
-  return { ok: true, board: { ...board, drafts: [draft, ...draftsOf(board)] }, code: row.unit.code, unit: row.unit, existing: false };
+  return { ok: true, board: { ...board, drafts: [draft, ...(board.drafts ?? [])] }, code: row.unit.code, unit: row.unit, existing: false };
 }
 
 // タイトル・説明文は、出品先ごと（2026-12-02。APIのないサイトには、手でコピペする）。texts: { 出品先: { title, description } }。ない出品先は、共通（title・description。ひな形）から
@@ -82,7 +84,7 @@ export function removeDraftPhoto(board, code, index, at = null) {
   const d = draftOf(board, code);
   return d ? patchDraft(board, code, { photos: d.photos.filter((_, i) => i !== index) }, at) : board;
 }
-export const discardDraft = (board, code) => ({ ...board, drafts: draftsOf(board).filter((d) => d.code !== code) });
+export const discardDraft = (board, code) => ({ ...board, drafts: (board.drafts ?? []).filter((d) => d.code !== code || d.registeredAt) });
 
 // そろっていないもの（CHECKS のキー）
 export function draftProblems(d) {
@@ -109,7 +111,8 @@ export function listDraft(board, rows, code, { at = Date.now(), by = '', publish
   // 出品先には、非公開で登録する（status: registered。2026-12-02）。オークションの開始は、出品先の管理画面で行い、そのあと「出品済みにする」（markStarted）で出品中になる。publish は公開の予定日（次の月曜）
   const sched = () => ({ status: 'registered', ...(publish ? { plannedOn: publish } : {}) });
   const listings = r.board.listings.map((l) => (before.has(l.id) ? l : { ...l, title: textOf(d, l.site).title.trim(), description: textOf(d, l.site).description.trim(), photoCount: d.photos.length, ...(d.minPrice > 0 ? { minPrice: d.minPrice } : {}), ...sched(l.site) }));
-  return { ok: true, board: discardDraft({ ...r.board, listings }, code), added: r.added, sites: d.sites };
+  const keep = (r.board.drafts ?? []).filter((x) => !(x.code === code && x.registeredAt)).map((x) => (x.code === code && !x.registeredAt ? { ...x, registeredAt: at, registeredBy: by } : x)); // 登録した内容として残す（前回の登録内容は、置き換える）
+  return { ok: true, board: { ...r.board, listings, drafts: keep }, added: r.added, sites: d.sites };
 }
 
 // デモ用（2026-12-02）: 読み取りを試す商品を、種類ごとに1つずつ選ぶ。番号を覚えなくても、出品できない商品の読み取りを試せるように。

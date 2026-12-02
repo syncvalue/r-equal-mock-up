@@ -5,7 +5,7 @@
 import { SITES, activeSites, siteOf, listingsOf, unlistedStock, roundsByCode, listingForecast, registeredList } from '../src/listingBoard.js';
 import { dateOf } from '../src/warehouse.js';
 import { SEAL_COLORS, sealColorOf } from '../src/stock.js';
-import { CHECKS, MAX_PHOTOS, webSites, draftOf, draftProblems, textOf, demoScanCodes } from '../src/listingPrep.js';
+import { CHECKS, MAX_PHOTOS, webSites, draftOf, draftProblems, textOf, demoScanCodes, registeredContent } from '../src/listingPrep.js';
 import { moneyInputHtml } from '../src/moneyInput.js';
 import { photoOf } from '../src/image.js';
 import { yen, esc } from '../src/format.js';
@@ -72,7 +72,7 @@ function editor(d, u, board, cyc) {
       <div class="flex flex-wrap gap-2 text-sm">${Object.entries(CHECKS).map(([k, l]) => `<span class="${miss.includes(k) ? 'text-amber-700' : 'text-teal-700'} font-bold">${miss.includes(k) ? '□' : '✓'} ${l}</span>`).join('')}</div>
       <button class="b b-pri w-full text-lg" data-pp-list="${esc(d.code)}" ${miss.length ? 'disabled' : ''}>${miss.length ? `あと${miss.length}つ（${esc(miss.map((k) => CHECKS[k]).join('・'))}）` : `${weekLabel(cyc.publish)}の公開に向けて登録する（非公開）（${esc(d.sites.map((k) => siteOf(k).label).join('・'))}）`}</button>
       ${api ? `<div class="text-xs text-slate-500">${esc(api)}: APIで、非公開のまま登録します（出品番号が返ります）。</div>` : ''}
-      ${manual ? `<div class="text-xs text-slate-500">${esc(manual)}: 管理画面で、非公開のまま登録してから押してください。</div>` : ''}
+      ${manual ? `<div class="text-xs text-slate-500">${esc(manual)}: 押したあと、登録した内容（コピペ用）が開きます。管理画面にコピペして、非公開で登録してください（あとからも、左の「登録済み・非公開」の「内容を見る」で見られます）。</div>` : ''}
       <div class="text-xs text-slate-500">${weekLabel(cyc.publish)}に、各出品先の管理画面でオークションを開始したら、左の「登録済み・非公開」で「出品済みにする」を押します。登録した人（あなた）・日時が記録されます。</div>
     </div>
   </section>`;
@@ -86,7 +86,7 @@ function scheduledList(board, units, cyc) {
     <div class="flex flex-wrap items-center gap-2"><h2 class="font-bold flex-1">登録済み・非公開（${list.length}点）${helpIcon('出品先に、非公開で登録した商品です（まだオークションは始まっていません）。\n公開日（月曜）に、各出品先の管理画面でオークションを開始したら、「出品済みにする」を押します。出品中になり、その週の日曜に終わります。')}</h2>
       ${list.length ? `<button class="b b-pri !min-h-[34px] !py-1 text-sm" data-pp-go-live-all>すべて出品済みにする（${list.length}点）</button>` : ''}</div>
     ${list.length ? `<div class="divide-y text-sm">${list.map((x) => `<div class="py-1.5 flex items-center justify-between gap-2"><span class="min-w-0"><span class="block truncate">${esc(units.get(x.code).name)}</span><span class="block text-xs text-slate-500">${x.plannedOn ? `${weekLabel(x.plannedOn)}公開予定／` : ''}${esc(x.listings.map((l) => siteOf(l.site).label).join('・'))}／${esc(x.listings[0].by)}</span></span>
-      <button class="b b-sec !min-h-[32px] !py-0.5 !px-2 text-xs shrink-0" data-pp-go-live="${esc(x.code)}">出品済みにする</button></div>`).join('')}</div>` : '<div class="text-sm text-slate-400">まだありません。</div>'}
+      <span class="flex gap-1 shrink-0"><button class="b b-sec !min-h-[32px] !py-0.5 !px-2 text-xs" data-pp-view="${esc(x.code)}">内容を見る</button><button class="b b-sec !min-h-[32px] !py-0.5 !px-2 text-xs" data-pp-go-live="${esc(x.code)}">出品済みにする</button></span></div>`).join('')}</div>` : '<div class="text-sm text-slate-400">まだありません。</div>'}
   </section>`;
 }
 
@@ -117,6 +117,29 @@ function todayList(f, board, open, seal = '') {
   </section>`;
 }
 
+// 登録した内容（2026-12-02）。ラクマ・メルカリなど、APIのない出品先の管理画面に、手でコピペするために見る。写真は1枚ずつ保存できる
+function contentView(c, u, board) {
+  const ls = listingsOf(board, c.code).filter((l) => ['registered', 'active'].includes(l.status));
+  const sites = ls.map((l) => l.site).filter((k, i, a) => a.indexOf(k) === i);
+  return `<section class="rounded-xl border bg-white p-5 space-y-4">
+    <div class="flex items-start gap-3"><div class="flex-1 min-w-0"><div class="text-xs text-slate-500">登録した内容（コピペ用）</div><div class="font-bold text-lg">${esc(u?.name ?? c.code)}</div>
+      <div class="text-sm text-slate-500"><span class="font-mono">${esc(c.code)}</span>　開始価格 ${yen(c.price)}　最低落札価格 ${c.minPrice ? yen(c.minPrice) : '−'}　登録 ${esc(mdTime(c.registeredAt))} ${esc(c.registeredBy ?? '')}</div></div>
+      <button class="text-xs underline text-slate-500" data-pp-view-close>閉じる</button></div>
+    <div class="grid gap-3" style="grid-template-columns: repeat(${Math.max(1, sites.length)}, minmax(0, 1fr))">${sites.map((k) => {
+      const t = textOf(c, k);
+      const st = siteOf(k);
+      const l = ls.find((x) => x.site === k);
+      return `<div class="rounded-lg border p-2 space-y-2 min-w-0"><div class="flex items-center justify-between gap-1"><span class="font-bold">${esc(st?.label ?? k)}</span><span class="text-[10px] rounded px-1 ${st?.api ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-800'}">${st?.api ? 'APIで登録済み' : '管理画面にコピペ'}</span></div>
+        ${l?.listingNo ? `<div class="text-xs font-mono">${esc(st.noLabel)} ${esc(l.listingNo)}</div>` : ''}
+        <div class="text-xs font-bold">タイトル</div><input class="inp !py-1 text-sm" readonly value="${esc(t.title)}" onclick="this.select()" />
+        <div class="text-xs font-bold">説明文</div><textarea class="inp text-sm" rows="8" readonly onclick="this.select()">${esc(t.description)}</textarea>
+        <div class="flex gap-1"><button class="b b-sec !min-h-[30px] !py-0.5 !px-2 text-xs" data-pp-copy="${k}|title">タイトルをコピー</button><button class="b b-sec !min-h-[30px] !py-0.5 !px-2 text-xs" data-pp-copy="${k}|description">説明文をコピー</button></div></div>`;
+    }).join('')}</div>
+    <div class="space-y-1"><div class="text-sm font-bold">出品用の写真（${c.photos.length}枚。押すと保存）</div>
+      <div class="flex flex-wrap gap-2">${c.photos.map((src, i) => `<a href="${src}" download="${esc(c.code)}_${i + 1}" class="block"><img src="${src}" alt="写真${i + 1}" class="w-24 h-24 rounded object-cover border" /><span class="block text-[10px] text-center text-slate-500">${i === 0 ? 'メイン・' : ''}${i + 1}枚目</span></a>`).join('')}</div></div>
+  </section>`;
+}
+
 function webMode(rows, board, ps, cyc, pending = []) {
   const units = new Map(rows.map((r) => [r.unit.code, r.unit]));
   const d = ps.open && draftOf(board, ps.open);
@@ -129,7 +152,7 @@ function webMode(rows, board, ps, cyc, pending = []) {
       ${todayList(f, board, ps.open, ps.seal ?? '')}
       ${scheduledList(board, units, cyc)}
     </div>
-    ${d && u ? editor(d, u, board, cyc) : `<section class="rounded-xl border-2 border-dashed bg-white p-10 text-center text-slate-500 space-y-3">
+    ${ps.view && registeredContent(board, ps.view) ? contentView(registeredContent(board, ps.view), units.get(ps.view), board) : d && u ? editor(d, u, board, cyc) : `<section class="rounded-xl border-2 border-dashed bg-white p-10 text-center text-slate-500 space-y-3">
       <div class="text-4xl">📷</div><div class="font-bold text-lg text-slate-700">出品する商品の、シールのQRを読み取るか、左の一覧から選んでください</div>
       <div class="text-sm">ここで、タイトル・説明文・出品用の写真・価格・出品先をそろえます（入力は自動で下書き保存）。<br />そろったら、次の月曜（${weekLabel(cyc.publish)}）の公開に向けて、ヤフオクにAPIで（ラクマ・メルカリは管理画面で）登録します。</div>
       <button class="b b-pri" data-pp-cam>QRで読む</button></section>`}

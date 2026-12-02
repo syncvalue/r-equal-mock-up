@@ -75,7 +75,9 @@ test('出品する: そろったらAPIで出品。出品番号・タイトル・
   const ls = L.listingsOf(r.board, 'A');
   assert.deepEqual(ls.map((l) => [l.site, l.via, l.by, l.title, l.photoCount]), [['yahoo', 'api', '中島 里奈', 'ルイ・ヴィトン 商品A', 1], ['rakuma', 'manual', '中島 里奈', 'ルイ・ヴィトン 商品A', 1]]);
   assert.ok(ls[0].listingNo && !ls[1].listingNo); // 出品番号はヤフオク（API）だけ
-  assert.equal(P.draftOf(r.board, 'A'), undefined);
+  assert.equal(P.draftOf(r.board, 'A'), undefined); // 下書きとしては、もう開かない
+  const c = P.registeredContent(r.board, 'A'); // 登録した内容は残る（管理画面に手でコピペするため）
+  assert.deepEqual([c.photos.length, c.price, P.textOf(c, 'rakuma').title, Boolean(c.registeredAt)], [1, 13000, 'ルイ・ヴィトン 商品A', true]);
   assert.equal(P.listDraft(r.board, rows(), 'A', { at: NOW }).reason, 'noDraft');
 });
 
