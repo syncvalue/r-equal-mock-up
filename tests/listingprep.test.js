@@ -104,3 +104,16 @@ test('画面: 出品する（準備の一覧・編集・業者に渡す）と、
   assert.ok(!st.includes('まとめて出品') && !st.includes('data-lb-pick'));
   for (const h of [html, sheet, st]) assert.ok(!h.includes('undefined') && !h.includes('NaN'));
 });
+
+test('出品を待つ在庫（まだどこにも出していない、出品できる在庫）の数を出す。0点なら、理由と、見本の在庫を入れるボタンを出す', async () => {
+  const { prepTab } = await import('../warehouse/prepTab.js');
+  const b = L.emptyBoard();
+  assert.deepEqual(L.unlistedStock(rows(), b).map((r) => r.unit.code), ['A', 'B']);
+  const listed = start(b, 'A').board; // 準備中は、まだ出品を待つ在庫に数える
+  assert.equal(L.unlistedStock(rows(), listed).length, 2);
+  const ps = { mode: 'web', open: '', cart: [], sites: [], last: null };
+  assert.ok(prepTab(rows(), b, ps).includes('出品を待つ在庫: 2点'));
+  const empty = prepTab([], b, ps);
+  assert.ok(empty.includes('いま出品できる在庫がありません') && empty.includes('data-sample'));
+  assert.ok(!prepTab(rows(), b, ps).includes('いま出品できる在庫がありません'));
+});

@@ -118,8 +118,10 @@ export function addToCart(cart, rows, board, raw) {
   if (reason) return { ok: false, cart, code, reason };
   return { ok: true, cart: [...cart, { code: row.unit.code, price: priceOf(row.unit, ls) }], code: row.unit.code, unit: row.unit };
 }
-// モックのカメラが次に読み取る商品: まだ、どこにも出品していない在庫（かごに入っていないもの）
-export const nextScannable = (cart, rows, board) => rows.find((r) => !cart.some((c) => c.code === r.unit.code) && !listReason(r, listingsOf(board, r.unit.code)) && !open(listingsOf(board, r.unit.code)).length)?.unit.code ?? '';
+// 出品を待つ在庫: 出品できて、まだどこにも出していない商品
+export const unlistedStock = (rows, board) => rows.filter((r) => !listReason(r, listingsOf(board, r.unit.code)) && !open(listingsOf(board, r.unit.code)).length);
+// モックのカメラが次に読み取る商品: 出品を待つ在庫のうち、かごに入っていないもの
+export const nextScannable = (cart, rows, board) => unlistedStock(rows, board).find((r) => !cart.some((c) => c.code === r.unit.code))?.unit.code ?? '';
 
 // まとめて出品する。codes の各商品を、sites の各出品先に出す（その出品先で出品中なら、重ねない）。prices は { 商品No.: 価格 }（なければ目安）。
 // 出せない商品は rejected に理由つきで返す。商品を渡す出品先なら、渡した記録（batch）を作る（出品リストのCSVのもと）

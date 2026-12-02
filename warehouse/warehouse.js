@@ -235,7 +235,11 @@ function openCamera(mode) {
     const sheet = ui.pp.mode === 'sheet';
     closeCamera = openMockCamera({
       screenId: 'WH-M06', title: sheet ? '読み取って、業者に渡す商品に入れる' : '出品する商品を読み取る', subtitle: `${myWarehouse().name}の在庫`, continuous: sheet,
-      pickNext: () => nextScannable(sheet ? ui.pp.cart : [], ownRows(), board()), // モック: まだ出品していない在庫を、順に読み取る
+      pickNext: () => { // モック: まだ出品していない在庫を、順に読み取る。なければ、画面にも理由を出す
+        const code = nextScannable(sheet ? ui.pp.cart : [], ownRows(), board());
+        if (!code) { ui.pp = { ...ui.pp, last: { ok: false, text: '読み取れる在庫がありません（出品を待つ在庫が0点です）' } }; render(); }
+        return code;
+      },
       onFound: (code) => { ppScan(code); render(); },
       getMessage: () => ui.pp.last,
     });

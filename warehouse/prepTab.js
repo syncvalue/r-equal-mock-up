@@ -2,7 +2,7 @@
 // Webに出品する: QRで商品を特定 → タイトル・説明文・出品用の写真・価格・出品先をそろえる → そろったら、ヤフオク・楽天へAPIで出品（メルカリは記録）。
 // 業者に渡す: QRで続けて読み取り、アプレ・スターバイヤーズの出品リスト（CSV）を出力して、渡した記録をつける。
 // 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
-import { SITES, siteOf, listingsOf } from '../src/listingBoard.js';
+import { SITES, siteOf, listingsOf, unlistedStock } from '../src/listingBoard.js';
 import { CHECKS, MAX_PHOTOS, WEB_SITES, draftsOf, draftOf, draftProblems } from '../src/listingPrep.js';
 import { moneyInputHtml } from '../src/moneyInput.js';
 import { photoOf } from '../src/image.js';
@@ -12,8 +12,13 @@ import { icon } from '../src/icons.js';
 import { mdTime } from './ui.js';
 
 const lastMsg = (last) => (last ? `<div class="text-sm rounded px-2 py-1 font-bold ${last.ok ? 'bg-teal-50 text-teal-800' : 'bg-rose-50 text-rose-700'}">${last.ok ? '✓' : '⚠'} ${esc(last.text)}</div>` : '');
-const scanBox = (ps, placeholder) => `<div class="flex gap-2"><button class="b b-pri flex items-center gap-1 shrink-0" data-pp-cam>${icon('search', 18)} QRで読む</button>
-  <input class="inp flex-1" data-pp-scan-input placeholder="${esc(placeholder)}" /></div>${lastMsg(ps.last)}`;
+// 読み取り欄。出品を待つ在庫の数も出す。0点のときは、読み取っても何も出ないため、理由と、見本の在庫を入れるボタンを出す
+const scanBox = (ps, placeholder, waiting) => `<div class="flex gap-2"><button class="b b-pri flex items-center gap-1 shrink-0" data-pp-cam>${icon('search', 18)} QRで読む</button>
+  <input class="inp flex-1" data-pp-scan-input placeholder="${esc(placeholder)}" /></div>${lastMsg(ps.last)}
+  ${waiting ? `<div class="text-xs text-slate-500">出品を待つ在庫: ${waiting}点</div>` : `<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm space-y-2">
+    <div class="font-bold text-amber-900">いま出品できる在庫がありません</div>
+    <div class="text-xs text-amber-900">対象は、自分の倉庫に入庫済みで、買取から10日（クーリングオフの保管期間）が過ぎ、まだどこにも出品していない商品です。データを初期化したあとは、在庫が空になります。</div>
+    <button class="b b-sec !min-h-[36px] !py-1 text-sm" data-sample>見本の在庫を入れる</button></div>`}`;
 
 const modeSwitch = (mode) => `<div class="inline-flex rounded-xl border bg-white p-1 gap-1">
   ${[['web', 'Webに出品する', 'ヤフオク・楽天（API）・メルカリ'], ['sheet', '業者に渡す', 'アプレ・スターバイヤーズ']].map(([k, l, s]) => `<button class="rounded-lg px-4 py-2 text-left ${mode === k ? 'bg-teal-700 text-white' : 'hover:bg-slate-100'}" data-pp-mode="${k}"><span class="block font-bold">${l}</span><span class="text-xs ${mode === k ? 'text-teal-100' : 'text-slate-500'}">${s}</span></button>`).join('')}
@@ -82,7 +87,7 @@ function webMode(rows, board, ps) {
   const u = d && units.get(d.code);
   return `<div class="grid lg:grid-cols-[22rem_1fr] gap-4 items-start">
     <div class="space-y-4">
-      <section class="rounded-xl border bg-white p-4 space-y-2"><h2 class="font-bold">商品を読み取る</h2>${scanBox(ps, 'シールNo.（読取機・手入力してEnter）')}</section>
+      <section class="rounded-xl border bg-white p-4 space-y-2"><h2 class="font-bold">商品を読み取る</h2>${scanBox(ps, 'シールNo.（読取機・手入力してEnter）', unlistedStock(rows, board).length)}</section>
       ${draftList(drafts, units, ps.open)}
     </div>
     ${d && u ? editor(d, u, board) : `<section class="rounded-xl border-2 border-dashed bg-white p-10 text-center text-slate-500 space-y-3">
@@ -99,7 +104,7 @@ function sheetMode(rows, board, ps) {
   const site = ps.sites[0] ? siteOf(ps.sites[0]) : null;
   return `<section class="rounded-xl border bg-white p-4 space-y-4 max-w-3xl">
     <h2 class="font-bold text-lg">業者に渡す${helpIcon('アプレ・スターバイヤーズは、指定の形式の出品リストと、商品を一緒に渡すと出品になります。\n商品が倉庫を出るので、Webとは同時に出せません（Webで出品中の商品は、取り下げてから渡します）。')}</h2>
-    <div class="space-y-2"><div class="text-sm font-bold">① 渡す商品を、続けて読み取る</div>${scanBox(ps, 'シールNo.（読取機・手入力してEnter）')}
+    <div class="space-y-2"><div class="text-sm font-bold">① 渡す商品を、続けて読み取る</div>${scanBox(ps, 'シールNo.（読取機・手入力してEnter）', unlistedStock(rows, board).length)}
       <div class="rounded-lg border divide-y max-h-80 overflow-y-auto">
         ${n ? ps.cart.map((c) => {
           const r = byCode.get(c.code);
