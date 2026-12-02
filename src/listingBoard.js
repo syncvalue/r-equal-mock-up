@@ -1,5 +1,5 @@
 // 出品管理（たたき）。1つの商品を、複数の出品先に同時に出品できる形（ヤフオクと楽天の両方に出す、など）を試す。
-// 出品先は2種類: Web（ヤフオク・楽天・メルカリ。倉庫担当が各サイトの管理画面で自分で出品する。同時にいくつでも）／
+// 出品先は2種類: Web（ヤフオク・楽天・メルカリ。同時にいくつでも。ヤフオク・楽天は、APIで出品する。メルカリは、倉庫担当が管理画面で出品して、ここに記録する）／
 // 商品を渡す（アプレ・スターバイヤーズ。指定の形式の出品リストと商品を一緒に渡す。商品が倉庫を出るので、1か所だけ）。
 // 先に売れた出品先が優先。ほかの出品先は「取り下げ待ち」になり、取り下げが間に合わず後から売れたら、その購入者にキャンセルの連絡をする。
 // たたき（検討用）なので、既存の出品・売上の記録（warehouse.js の records）とは連動しない。保存も別（LISTING_KEY）。
@@ -10,14 +10,26 @@ import { warehouseIdOf } from './warehouseMaster.js';
 export const LISTING_KEY = 'rq-mock-listings';
 
 export const SITES = [
-  { key: 'yahoo', label: 'ヤフオク', how: 'web' },
-  { key: 'rakuten', label: '楽天', how: 'web' },
+  // api: 出品だけをAPIで行う（2026-12-02。出品の手間を減らすため。売れた・取り下げなどの出品状況は、APIで取り込まない）。noLabel: APIが返す出品番号の呼び方
+  { key: 'yahoo', label: 'ヤフオク', how: 'web', api: true, noLabel: 'オークションID' },
+  { key: 'rakuten', label: '楽天', how: 'web', api: true, noLabel: '商品番号' },
   { key: 'mercari', label: 'メルカリ', how: 'web' },
   { key: 'apre', label: 'アプレ', how: 'sheet' },
   { key: 'starbuyers', label: 'スターバイヤーズ', how: 'sheet' },
 ];
 export const siteOf = (key) => SITES.find((s) => s.key === key);
 const isSheet = (key) => siteOf(key)?.how === 'sheet';
+// 出品のやり方。api: APIで出品した／manual: 管理画面で出品して記録した／sheet: 出品リストと商品を渡した
+export const viaOf = (key) => (siteOf(key)?.api ? 'api' : isSheet(key) ? 'sheet' : 'manual');
+export const VIA_LABEL = { api: 'API', manual: '手で記録', sheet: '渡した' };
+
+// 出品APIの代わり（モック）。出品番号を返す。ヤフオクはオークションID（英字1文字＋10桁）、楽天は商品番号（8桁）。形式は仮
+export function mockApiListingNo(site, seq, at) {
+  const h = (seq * 2654435761 + Math.floor(at / 1000)) % 8999999999;
+  if (site === 'yahoo') return `${'xwbtk'[seq % 5]}${String(1000000000 + h).slice(0, 10)}`;
+  if (site === 'rakuten') return String(10000000 + ((seq * 7919 + Math.floor(at / 1000)) % 89999999));
+  return undefined;
+}
 
 // 出品の記録の状態。active: 出品中（商品を渡す出品先では、渡して出品中）／sold: 売れた／withdraw: 取り下げ待ち（ほかで売れた）／withdrawn: 取り下げ済み／
 // cancel: キャンセル連絡待ち（ほかで先に売れていた）／cancelled: キャンセル済み
@@ -130,7 +142,8 @@ export function listBatch(board, rows, { codes, sites, prices = {}, at = Date.no
     const price = prices[row.unit.code] > 0 ? prices[row.unit.code] : priceOf(row.unit, ls);
     sites.filter((s) => !open(ls).some((l) => l.site === s)).forEach((site) => {
       seq += 1;
-      added.push({ id: `LS${seq}`, code: row.unit.code, site, price, listedAt: at, by, status: 'active', ...(batchId ? { batchId } : {}) });
+      const listingNo = mockApiListingNo(site, seq, at);
+      added.push({ id: `LS${seq}`, code: row.unit.code, site, price, listedAt: at, by, status: 'active', via: viaOf(site), ...(listingNo ? { listingNo } : {}), ...(batchId ? { batchId } : {}) });
     });
     accepted.push(row.unit.code);
   });
@@ -185,12 +198,26 @@ export function boardCounts(list) {
     sold: n((r) => r.state.key === 'sold'), todo: n((r) => r.state.key === 'todo'), cooling: n((r) => r.state.key === 'cooling'),
   };
 }
-// 絞り込み。filter: all／none／listed（出品中すべて）／multi／handed／sold／todo／cooling。site: その出品先に記録がある商品。q: 商品名・シールNo.・カテゴリ
+// 絞り込み。filter: all／none／listed（出品中すべて）／multi／handed／sold／todo／cooling。site: その出品先に記録がある商品。q: 商品名・シールNo.・カテゴリ・出品番号
 export function filterBoard(list, { filter = 'all', site = '', q = '' } = {}) {
   const key = String(q).replace(/\s+/g, '').toLowerCase();
   return list.filter((r) => (filter === 'all' || (filter === 'listed' ? LISTED.includes(r.state.key) : r.state.key === filter))
     && (!site || r.cells[site])
-    && (!key || [r.unit.name, r.unit.code, r.unit.category].some((t) => String(t ?? '').replace(/\s+/g, '').toLowerCase().includes(key))));
+    && (!key || [r.unit.name, r.unit.code, r.unit.category, ...r.listings.map((l) => l.listingNo)].some((t) => String(t ?? '').replace(/\s+/g, '').toLowerCase().includes(key))));
+}
+
+// 出品作業の記録: 誰が・いつ・どの出品先に・何点出品したか（同じ時刻・同じ人の出品を1回の作業にまとめる）。新しい順
+export function workLog(board) {
+  const map = new Map();
+  board.listings.forEach((l) => {
+    const k = `${l.listedAt}|${l.by}`;
+    const w = map.get(k) ?? { at: l.listedAt, by: l.by, sites: [], codes: new Set() };
+    if (!w.sites.includes(l.site)) w.sites.push(l.site);
+    w.codes.add(l.code);
+    map.set(k, w);
+  });
+  return [...map.values()].map(({ codes, ...w }) => ({ ...w, sites: SITES.map((s) => s.key).filter((k) => w.sites.includes(k)), count: codes.size, codes: [...codes] }))
+    .sort((a, b) => b.at - a.at);
 }
 
 // ---- 出品リスト（アプレ・スターバイヤーズ）---------------------------------------------------
@@ -219,7 +246,14 @@ export function demoBoard(rows, master, now = Date.now()) {
   const listings = [];
   const batches = [];
   let seq = 0;
-  const push = (l) => { seq += 1; listings.push({ id: `LS${seq}`, by: '小川 直樹', ...l }); return l; };
+  const push = (l) => {
+    seq += 1;
+    const staff = master.staff?.filter((s) => s.warehouseId === warehouseIdOf(rows.find((r) => r.unit.code === l.code).unit, master)) ?? [];
+    const by = staff.length ? staff[seq % staff.length].name : '小川 直樹'; // 出品した倉庫担当（その倉庫の人から）
+    const listingNo = mockApiListingNo(l.site, seq, l.listedAt);
+    listings.push({ id: `LS${seq}`, by, via: viaOf(l.site), ...(listingNo ? { listingNo } : {}), ...l });
+    return l;
+  };
   const soldIdx = {};
   const handIdx = {};
   [...rows].sort((a, b) => a.unit.code.localeCompare(b.unit.code)).forEach((r) => {

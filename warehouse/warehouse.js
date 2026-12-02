@@ -410,7 +410,7 @@ function lbList() {
   saveBoard(r.board);
   if (r.batch) downloadText(sheetFileName(r.batch), sheetCsv(r.batch, loadUnits(), r.board)); // アプレ・スターバイヤーズに渡す出品リスト
   const names = sites.map((k) => siteOf(k).label).join('・');
-  ui.lb = { ...ui.lb, cart: [], last: { ok: true, text: `${cart.length - r.rejected.length}点を、${names}に${r.batch ? '渡した記録をつけました（出品リストを出力）' : '出品済みにしました'}` } };
+  ui.lb = { ...ui.lb, cart: [], last: { ok: true, text: `${cart.length - r.rejected.length}点を、${names}に${r.batch ? '渡した記録をつけました（出品リストを出力）' : sites.some((k) => siteOf(k).api) ? '出品しました（ヤフオク・楽天はAPIで。出品番号は一覧に出ます）' : '出品済みにしました'}` } };
   if (ng) alert(`次の商品は、出品できませんでした。\n${ng}`);
 }
 function lbSold(id) {

@@ -161,8 +161,37 @@ test('出品管理（たたき）の画面: 要対応・まとめて出品・出
   const b = L.demoBoard(W.buildRows(s, NOW), M, NOW);
   const lb = { cart: [{ code: own.find((r) => r.canList).unit.code, price: 13000 }], sites: ['yahoo', 'rakuten'], filter: 'all', site: '', q: '', last: { ok: true, text: '入れました' } };
   const html = listingTab(own, b, lb, NOW);
-  for (const t of ['要対応', 'まとめて出品', 'QRで読む', 'ヤフオク', 'スターバイヤーズ', '出品の一覧', 'ヤフオク・楽天に、出品済みにする（1点 × 2か所）', 'data-lb-sold', 'data-lb-close', 'たたき']) assert.ok(html.includes(t), t);
+  for (const t of ['要対応', 'まとめて出品', 'QRで読む', 'ヤフオク', 'スターバイヤーズ', '出品の一覧', 'ヤフオク・楽天に出品する（1点 × 2か所）', 'APIで出品します', 'data-lb-sold', 'data-lb-close', 'たたき', '出品作業の記録', 'オークションID', '商品番号']) assert.ok(html.includes(t), t);
+  assert.ok(listingTab(own, b, { ...lb, sites: ['mercari'] }, NOW).includes('メルカリに、出品済みにする（1点 × 1か所）'));
   assert.ok(!html.includes('undefined') && !html.includes('NaN'));
   const sheet = listingTab(own, b, { ...lb, sites: ['apre'] }, NOW);
   assert.ok(sheet.includes('出品リスト（CSV）を出力して、アプレに渡した記録をつける'));
+});
+
+test('API連携: ヤフオク・楽天は、APIで出品し、出品番号（ヤフオクのオークションID・楽天の商品番号）を記録する。メルカリは手で記録（出品番号なし）', () => {
+  assert.deepEqual(L.SITES.filter((s) => s.api).map((s) => s.key), ['yahoo', 'rakuten']);
+  const r = list(L.emptyBoard(), ['A', 'B'], ['yahoo', 'rakuten', 'mercari']);
+  const a = L.listingsOf(r.board, 'A');
+  const y = a.find((l) => l.site === 'yahoo');
+  const k = a.find((l) => l.site === 'rakuten');
+  const m = a.find((l) => l.site === 'mercari');
+  assert.equal(y.via, 'api');
+  assert.match(y.listingNo, /^[a-z]\d{10}$/);
+  assert.equal(k.via, 'api');
+  assert.match(k.listingNo, /^\d{8}$/);
+  assert.equal(m.via, 'manual');
+  assert.equal(m.listingNo, undefined);
+  const nos = r.board.listings.filter((l) => l.listingNo).map((l) => l.listingNo);
+  assert.equal(new Set(nos).size, 4); // 出品番号は重ならない
+  assert.equal(L.listingsOf(list(L.emptyBoard(), ['A'], ['apre']).board, 'A')[0].via, 'sheet');
+  assert.equal(L.siteOf('yahoo').noLabel, 'オークションID');
+});
+
+test('出品番号で探せる。出品作業の記録（誰が・いつ・どこへ・何点）を、新しい順に出す', () => {
+  let b = list(L.emptyBoard(), ['A'], ['yahoo', 'rakuten'], { at: day(1), by: '中島 里奈' }).board;
+  b = list(b, ['B', 'C'], ['mercari'], { at: NOW, by: '小川 直樹' }).board;
+  const no = L.listingsOf(b, 'A').find((l) => l.site === 'yahoo').listingNo;
+  assert.deepEqual(L.filterBoard(L.boardRows(rows(), b, NOW), { q: no }).map((r) => r.unit.code), ['A']);
+  const log = L.workLog(b);
+  assert.deepEqual(log.map((w) => [w.at, w.by, w.sites, w.count]), [[NOW, '小川 直樹', ['mercari'], 2], [day(1), '中島 里奈', ['yahoo', 'rakuten'], 1]]);
 });
