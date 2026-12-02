@@ -18,6 +18,8 @@ import { appraisalQueue, lookupForAppraisal, confirmAppraisal, appraisalMessage,
 import { openMockCamera } from '../warehouse/camera.js';
 import { tabLabel, menuView } from './menu.js';
 import { appraisalTab } from './appraisalTab.js';
+import { authTab } from './authTab.js';
+import { replyAuth, decideAuth, hqTurnCount, demoAuth, AUTH_REASONS } from '../src/authCheck.js';
 import { previewModalHtml } from './visitPreview.js';
 import { salesRefModalHtml } from './salesRefModal.js';
 import { similarSales, realPastSales, DEMO_PAST_SALES } from '../src/salesReference.js';
@@ -35,7 +37,10 @@ let appraiserId = pref('rq-mock-hq-appraiser', appraisers()[0]?.id ?? ''); // �
 let hideDone = pref('rq-mock-hq-hidedone', '0') === '1'; // 訪問完了した予定を一覧から隠す
 const appraiser = () => appraisers().find((a) => a.id === appraiserId) ?? appraisers()[0] ?? { id: '', name: '', groups: [] };
 const scopeUsers = () => USERS.filter((u) => appraiser().groups.includes(u.group));
-let tab = 'support'; // support（鑑定士サポート）／appraisal（査定）
+let tab = 'support'; // support（鑑定士サポート）／appraisal（査定）／auth（真贋の相談）
+let auFilter = 'open'; // 真贋の相談の一覧: open（相談中）／done（判断済み）
+let auCode = null; // 開いている相談（シールNo.）
+let auDraft = { msg: '', note: '' }; // 倉庫へのメッセージ・判断の理由
 let menuOpen = false;
 let apQuery = ''; // 査定の一覧の検索
 let apFilter = 'pending'; // 査定の一覧: pending（査定待ち）／confirmed（確定済み）
@@ -352,8 +357,9 @@ function render() {
   const v = visits.find((x) => x.visitId === visitId);
   const totalPending = aps.filter((a) => a.status === '依頼中').length;
   const apPending = appraisalQueue(loadUnits(), loadMaster(), 'pending').length;
-  const badges = { support: totalPending, appraisal: apPending };
-  document.title = `${totalPending + apPending ? `(${totalPending + apPending}) ` : ''}査定部`; // タブを見るだけで、対応待ちに気づけるように
+  const auPending = hqTurnCount(loadUnits()); // 真贋の相談（査定部の番）
+  const badges = { support: totalPending, appraisal: apPending, auth: auPending };
+  document.title = `${totalPending + apPending + auPending ? `(${totalPending + apPending + auPending}) ` : ''}査定部`; // タブを見るだけで、対応待ちに気づけるように
   const supportBar = tab === 'support'
     ? `進行中 ${visits.filter((x) => !x.endedAt).length}件 ／ 未回答の依頼 <b class="text-lg">${totalPending}</b>件 <span class="ml-3 inline-block w-2 h-2 rounded-full bg-teal-400 animate-pulse"></span> LIVE <button class="ml-4 rounded bg-white/20 px-3 py-1 font-bold" data-compose-open>お知らせ送信</button> ` : '';
   $('#root').innerHTML = `<div class="flex flex-col h-screen">
@@ -362,8 +368,10 @@ function render() {
       <span class="font-bold text-xl">査定部</span><span class="text-slate-500">›</span><span class="font-bold">${tabLabel(tab)}</span></div>
     <div class="text-sm">${supportBar}<label class="ml-3 text-xs text-white/80">査定員 <select class="rounded bg-white/20 text-white px-1 py-0.5 font-bold" data-appraiser>${appraisers().map((a) => `<option class="text-slate-900" value="${esc(a.id)}" ${a.id === appraiser().id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label> <button class="demo-only ml-2" data-reset>データ初期化</button> ${themeToggleHtml()}</div>
   </header>
-  ${tab === 'appraisal' ? `<div class="flex-1 min-h-0">${appraisalTab({ units: loadUnits(), master: loadMaster(), filter: apFilter, q: apQuery, ap })}</div>` : supportBody(v, visits, aps, cs, approvals)}${menuOpen ? menuView({ tab, badges }) : ''}${composeModal()}${preview ? previewModalHtml(eventById(preview)) : ''}${salesRef ? salesRefModalHtml({ ...salesRef, rows: refRows(salesRef) }) : ''}</div>`;
-  setScreenBadge(hqScreenId(tab === 'appraisal' ? (ap.code ? { code: ap.code } : null) : sel, tab)); // 画面の隅の、画面ID
+  ${tab === 'auth' ? `<div class="flex-1 min-h-0">${authTab({ units: loadUnits(), aps, filter: auFilter, code: auCode, draft: auDraft })}</div>` : tab === 'appraisal' ? `<div class="flex-1 min-h-0">${appraisalTab({ units: loadUnits(), master: loadMaster(), filter: apFilter, q: apQuery, ap })}</div>` : supportBody(v, visits, aps, cs, approvals)}${menuOpen ? menuView({ tab, badges }) : ''}${composeModal()}${preview ? previewModalHtml(eventById(preview)) : ''}${salesRef ? salesRefModalHtml({ ...salesRef, rows: refRows(salesRef) }) : ''}</div>`;
+  setScreenBadge(hqScreenId(tab === 'auth' ? (auCode ? { code: auCode } : null) : tab === 'appraisal' ? (ap.code ? { code: ap.code } : null) : sel, tab)); // 画面の隅の、画面ID
+  const auChat = $('#au-chat');
+  if (auChat) auChat.scrollTop = auChat.scrollHeight; // 最新のやり取りが見えるように
   dirty = false;
 }
 
@@ -472,6 +480,31 @@ function handleAppraisalClick(t) {
   return false;
 }
 
+// 真贋の相談（倉庫 ⇄ 査定部。2026-12-03）
+const saveOr = (r) => { if (!r.ok) { alert(AUTH_REASONS[r.reason]); return false; } if (!saveUnits(r.units)) { alert('保存できませんでした（容量超過）'); return false; } return true; };
+function auSend() {
+  if (!auDraft.msg.trim() || !auCode) return;
+  if (saveOr(replyAuth(loadUnits(), auCode, { from: 'hq', by: appraiser().name, text: auDraft.msg }))) auDraft = { ...auDraft, msg: '' };
+}
+function handleAuthClick(t) {
+  if (t.dataset.auFilter) { auFilter = t.dataset.auFilter; auCode = null; return true; }
+  if (t.dataset.auPick) { auCode = t.dataset.auPick; auDraft = { msg: '', note: '' }; return true; }
+  if ('auSend' in t.dataset) { auSend(); return true; }
+  if (t.dataset.auDecide) {
+    const result = t.dataset.auDecide;
+    if (!confirm(result === 'fake' ? '偽物と判断します。この商品は、出品できなくなります。よろしいですか？' : '本物と判断します。倉庫で出品できるようになります。よろしいですか？')) return true;
+    if (saveOr(decideAuth(loadUnits(), auCode, { result, note: auDraft.note, by: appraiser().name }))) auDraft = { msg: '', note: '' };
+    return true;
+  }
+  if ('auDemo' in t.dataset) {
+    const d = demoAuth(loadUnits());
+    if (!saveUnits(d.units)) alert('保存できませんでした（容量超過）');
+    d.appraisals.forEach(upsertAppraisal);
+    return true;
+  }
+  return false;
+}
+
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-preview-close]')) { preview = null; render(); return; }
   const pv = e.target.closest('[data-preview]');
@@ -488,6 +521,7 @@ document.addEventListener('click', (e) => {
   if ('menuClose' in t.dataset) { menuOpen = false; render(); return; }
   if (t.dataset.tab) { tab = t.dataset.tab; menuOpen = false; render(); return; }
   if (handleAppraisalClick(t)) { render(); return; }
+  if (handleAuthClick(t)) { render(); return; }
   if ('composeOpen' in t.dataset) { compose = { title: '', body: '', important: false, target: 'all' }; render(); return; }
   if ('composeClose' in t.dataset) { compose = null; render(); return; }
   if ('composeSend' in t.dataset) {
@@ -518,6 +552,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && salesRef) { salesRef = null; render(); return; }
   if (e.key === 'Escape' && preview) { preview = null; render(); return; }
+  if (e.key === 'Enter' && !e.isComposing && 'auMsg' in (e.target.dataset ?? {})) { auSend(); render(); document.querySelector('[data-au-msg]')?.focus(); return; }
   if (e.key === 'Enter' && !e.isComposing && e.target.dataset?.ap === 'raw') { openAppraisal(e.target.value); render(); return; } // 日本語入力の確定のEnterでは進まない
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.dataset?.f === 'text') {
     e.preventDefault();
@@ -532,6 +567,8 @@ document.addEventListener('change', (e) => {
   if (compose && e.target.dataset.m === 'target') compose = { ...compose, target: e.target.value };
 });
 document.addEventListener('input', (e) => {
+  if ('auMsg' in e.target.dataset) { auDraft = { ...auDraft, msg: e.target.value }; return; }
+  if ('auNote' in e.target.dataset) { auDraft = { ...auDraft, note: e.target.value }; return; }
   if (e.target.dataset.ap === 'expectedPrice') { ap = { ...ap, expectedPrice: formatMoneyInput(e.target) }; return; }
   if ('apQ' in e.target.dataset) { // 検索は入力のたびに絞り込む（入力位置は保つ）
     apQuery = e.target.value;
@@ -555,7 +592,7 @@ window.addEventListener('storage', (e) => {
   if (isEditing()) dirty = true;
   else render();
 });
-const isEditing = () => Boolean(document.activeElement?.dataset?.f || document.activeElement?.dataset?.m || document.activeElement?.dataset?.ap || document.activeElement?.dataset?.apQ !== undefined);
+const isEditing = () => Boolean(document.activeElement?.dataset?.auMsg !== undefined || document.activeElement?.dataset?.auNote !== undefined || document.activeElement?.dataset?.f || document.activeElement?.dataset?.m || document.activeElement?.dataset?.ap || document.activeElement?.dataset?.apQ !== undefined);
 document.addEventListener('focusout', () => { if (dirty) setTimeout(() => !isEditing() && render(), 0); });
 
 setInterval(() => {

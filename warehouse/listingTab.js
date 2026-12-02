@@ -7,6 +7,8 @@ import { helpIcon } from '../src/help.js';
 import { dateOf } from '../src/warehouse.js';
 import { weekLabel } from '../src/salesCycle.js';
 import { badge, md, mdTime } from './ui.js';
+import { authBadge } from '../src/authCheckView.js';
+import { authStatus } from '../src/authCheck.js';
 
 const DAYS = [[0, '出品から: すべて'], [14, '出品から14日以上'], [30, '出品から30日以上'], [60, '出品から60日以上']];
 const STATE_CLS = {
@@ -78,7 +80,7 @@ function boardTable(list, lb, counts, today, board, opts) {
       ${list.length ? list.map((r) => {
         return `<tr class="border-b align-top ${lb.scanned && r.unit.code === lb.scanned ? 'bg-amber-50 outline outline-2 outline-amber-400' : r.state.key === 'todo' ? 'bg-rose-50/60' : ''}">
           <td class="!whitespace-normal min-w-[12rem]"><div class="font-bold">${esc(r.unit.name)}</div><div class="text-xs text-slate-500"><span class="font-mono">${esc(r.unit.code)}</span>　${esc(r.unit.category)}</div></td>
-          <td><span class="rounded px-2 py-0.5 text-xs font-bold whitespace-nowrap ${STATE_CLS[r.state.key]}">${esc(stateText(r))}</span>${r.state.key === 'none' ? `<div class="mt-1"><button class="${mini} border-teal-600 text-teal-700" data-pp-start="${esc(r.unit.code)}" title="「出品する」の画面で、準備を始める">出品する →</button></div>` : ''}</td>
+          <td><span class="rounded px-2 py-0.5 text-xs font-bold whitespace-nowrap ${STATE_CLS[r.state.key]}">${esc(stateText(r))}</span>${authStatus(r.unit) !== 'none' ? `<div class="mt-1">${authBadge(r.unit, `data-au-open="${esc(r.unit.code)}" title="査定部とのやり取りを見る"`)}</div>` : ''}${r.state.key === 'none' && !['open', 'fake'].includes(authStatus(r.unit)) ? `<div class="mt-1"><button class="${mini} border-teal-600 text-teal-700" data-pp-start="${esc(r.unit.code)}" title="「出品する」の画面で、準備を始める">出品する →</button></div>` : ''}${r.state.key !== 'sold' && authStatus(r.unit) === 'none' ? `<div class="mt-1"><button class="${mini} border-slate-400 text-slate-600" data-au-open="${esc(r.unit.code)}" title="偽物かもしれないと思ったら、査定部に相談する">真贋を相談</button></div>` : ''}</td>
           <td class="!whitespace-normal">${todoCell(r, board)}</td>
           <td class="text-right">${yen(r.unit.price)}</td>
           ${activeSites().map((s) => `<td>${cell(r.cells[s.key], today, board)}</td>`).join('')}

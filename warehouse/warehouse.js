@@ -45,6 +45,8 @@ import { openPrintWindow, downloadText } from './output.js';
 import { loginView } from './loginView.js';
 import { openMockCamera } from './camera.js';
 import { openPackOf } from './packUi.js';
+import { authModalHtml } from './authModal.js';
+import { requestAuth, replyAuth, whTurnCount, AUTH_REASONS } from '../src/authCheck.js';
 
 const $ = (s) => document.querySelector(s);
 const blankList = () => ({ code: '', channel: 'mercari', price: 0, vendor: '' });
@@ -56,7 +58,7 @@ let menuOpen = false; // 左側のメニューの開閉
 let staff = loadSession(); // ログイン中の倉庫担当（操作した人として記録する。所属する倉庫が、入庫先・表示の初期値になる）
 let loginError = '';
 const blankPk = () => ({ id: '', toId: '', q: '', last: null, tracking: '', bName: '', bZip: '', bAddress: '', bPhone: '' }); // 送るパックの作業（開いているパック）
-const ui = { rl: { code: '', newCode: '', color: '' }, pk: blankPk(), tr: { checks: [], locs: {} }, salesScope: '', scope: staff?.warehouseId ?? 'all', scan: { raw: '' }, rc: { location: '', last: null, checks: [] }, filter: 'all', view: 'list', page: 1, pageSize: 20, q: '', period: 'day', lf: blankList(), sf: blankSell(), rt: { q: '', filter: 'all', open: '', draft: {} } };
+const ui = { rl: { code: '', newCode: '', color: '' }, pk: blankPk(), tr: { checks: [], locs: {} }, salesScope: '', scope: staff?.warehouseId ?? 'all', scan: { raw: '' }, rc: { location: '', last: null, checks: [] }, filter: 'all', view: 'list', page: 1, pageSize: 20, q: '', period: 'day', lf: blankList(), sf: blankSell(), rt: { q: '', filter: 'all', open: '', draft: {} }, au: { open: '', text: '' } }; // au: 真贋の相談（開いている商品・入力中の文）
 ui.lb = { filter: 'all', site: '', q: '', by: '', days: 0, category: '' }; // 出品状況: 一覧の絞り込み
 ui.sh = { last: null, site: '', soldOpen: '', onlyOpen: false }; // 落札・販売状況管理: 出品先の絞り込み、落札済みの入力を開いている記録、未落札だけ表示
 ui.whSel = staff?.warehouseId ?? ''; // 出品する・出品状況・発送で見る倉庫
@@ -110,7 +112,7 @@ function render() {
   const state = scopeState(full, ui.scope, master);
   const rows = buildRows(state, now);
   // メニューの項目に出す件数（入庫待ち・受け取り待ち・返品対応中）
-  const badges = { receive: full.units.filter((u) => u.status !== 'stored').length, transfer: incoming(full, staff.warehouseId).length, return: scopeState(full, staff.warehouseId, master).returns.filter((r) => returnAlerts(r).length).length, listing: ownTodos(full), ship: endedOpen(board(), buildRows(scopeState(full, staff.warehouseId, master)), dateOf(Date.now())).length }; // 出品の要対応も、自分の倉庫の分 // 返品は、自分の倉庫の未対応の件数
+  const badges = { receive: full.units.filter((u) => u.status !== 'stored').length, transfer: incoming(full, staff.warehouseId).length, return: scopeState(full, staff.warehouseId, master).returns.filter((r) => returnAlerts(r).length).length, listing: ownTodos(full) + whTurnCount(full.units, new Set(scopeState(full, staff.warehouseId, master).units.map((u) => u.code))), ship: endedOpen(board(), buildRows(scopeState(full, staff.warehouseId, master)), dateOf(Date.now())).length }; // 出品の要対応も、自分の倉庫の分 // 返品は、自分の倉庫の未対応の件数
   const menuBadge = badges.receive + badges.transfer > 0;
   // タブレットの幅でも崩れないよう、見出しは折り返し、本文が残りの高さを使う
   $('#root').innerHTML = `<div class="flex flex-col h-screen">
@@ -119,9 +121,11 @@ function render() {
       <span class="font-bold text-xl">倉庫・物流</span><span class="text-slate-300">›</span><span class="font-bold">${esc(tabLabel(tab))}</span></div>
     <div class="text-sm flex flex-wrap items-center gap-x-3 gap-y-1">${tab === 'stock' ? scopeSelect() : ''}<span>入庫待ち <b class="text-lg">${full.units.filter((u) => u.status !== 'stored').length}</b>点 ／ 出品中 <b class="text-lg">${rows.filter((r) => r.stage === 'listed').length}</b>点 ／ 返品対応中 <b class="text-lg">${state.returns.filter(isOpenReturn).length}</b>件 ／ 受け取り待ち <b class="text-lg">${incoming(full, staff.warehouseId).length}</b>件</span><span>${esc(staff.name)}（${esc(wh.name)}）</span> <button class="text-xs underline text-white/70" data-sample>サンプルデータを入れ直す</button> ${themeToggleHtml()}</div>
   </header>
-  <main class="p-4 space-y-4 overflow-y-auto flex-1 min-h-0">${tabBody(full, now)}</main>${menuOpen ? menuView({ tab, badges, staff, warehouseName: wh.name }) : ''}</div>`;
+  <main class="p-4 space-y-4 overflow-y-auto flex-1 min-h-0">${tabBody(full, now)}</main>${menuOpen ? menuView({ tab, badges, staff, warehouseName: wh.name }) : ''}${ui.au.open && unitOf(ui.au.open) ? authModalHtml(unitOf(ui.au.open), ui.au.text) : ''}</div>`;
   const packOpen = tab === 'transfer' ? Boolean(openPackOf(full, ui.pk, 'transfer')) : tab === 'list' && (Boolean(openPackOf(full, ui.pk, 'consign')) || Boolean(openPackOf(full, ui.pk, 'sale')));
   setScreenBadge(whScreenId({ staff, tab, packOpen, scan: Boolean(ui.scan.raw), lot: ui.view === 'lot', prepSheet: ui.pp.mode === 'sheet' })); // 画面の隅の、画面ID
+  const auChat = $('#au-chat');
+  if (auChat) auChat.scrollTop = auChat.scrollHeight;
   const chat = $('#ret-chat');
   if (chat) chat.scrollTop = chat.scrollHeight; // 最新のやり取りが見えるように
 }
@@ -179,6 +183,14 @@ function savePhotos(list) {
 }
 const registerPhoto = (code, photo) => savePhotos(setUnitPhoto(loadUnits(), code, photo, { by: staff.name }));
 // 依頼のやり取り: 倉庫からメッセージを送る
+function auSend(code) {
+  const text = ($('[data-au-msg]')?.value ?? ui.au.text).trim();
+  if (!text) return false;
+  const r = replyAuth(loadUnits(), code, { from: 'wh', by: staff.name, text });
+  if (!r.ok) return alert(AUTH_REASONS[r.reason]);
+  if (!saveUnits(r.units)) return alert('保存できませんでした（容量超過）');
+  ui.au = { ...ui.au, text: '' };
+}
 function sendMessage(id) {
   if (!ownsReturn(id)) return false;
   const text = (inputBy('data-ret-msg', id)?.value ?? ui.rt.draft[id] ?? '').trim();
@@ -619,6 +631,16 @@ const ACTIONS = {
   photoSample: (v) => { const u = unitOf(v); if (u) registerPhoto(v, productPhoto(u.name, u.category)); return false; },
   photoClear: (v) => { if (confirm('登録した写真を削除します（表示は、仮の絵に戻ります）。よろしいですか？')) savePhotos(clearUnitPhoto(loadUnits(), v)); return false; },
   retOpen: (v) => { ui.rt = { ...ui.rt, open: v }; },
+  // 真贋の相談（査定部とのやり取り。2026-12-03）
+  auOpen: (v) => { ui.au = { open: v, text: '' }; },
+  auClose: () => { ui.au = { open: '', text: '' }; },
+  auRequest: (v) => {
+    const r = requestAuth(loadUnits(), v, { text: $('[data-au-text]')?.value ?? ui.au.text, by: staff.name });
+    if (!r.ok) return alert(AUTH_REASONS[r.reason]);
+    if (!saveUnits(r.units)) return alert('保存できませんでした（容量超過）');
+    ui.au = { ...ui.au, text: '' };
+  },
+  auSend: (v) => auSend(v),
   retClose: () => { ui.rt = { ...ui.rt, open: '' }; },
   retFilter: (v) => { ui.rt = { ...ui.rt, filter: v }; },
   retSend: sendMessage,
@@ -679,6 +701,8 @@ document.addEventListener('keydown', (e) => {
     $('[data-pp-scan-input]')?.focus(); // 続けて読み取れるように
     return;
   }
+  if (e.key === 'Escape' && ui.au.open) { ui.au = { open: '', text: '' }; render(); return; }
+  if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('[data-au-msg]')) { if (auSend(e.target.dataset.auMsg) !== false) render(); $('[data-au-msg]')?.focus(); return; }
   if (e.key === 'Escape' && ui.rt.open) { ui.rt = { ...ui.rt, open: '' }; render(); return; }
   if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('[data-ret-msg]')) { // 日本語入力の確定のEnterでは送らない
     if (sendMessage(e.target.dataset.retMsg) !== false) render();
@@ -739,6 +763,7 @@ document.addEventListener('input', (e) => {
     el.setSelectionRange(el.value.length, el.value.length);
     return;
   }
+  if (e.target.matches?.('[data-au-text], [data-au-msg]')) { ui.au = { ...ui.au, text: e.target.value }; return; } // 真贋の相談の、送信前の文
   if (e.target.matches?.('[data-ret-msg]')) { ui.rt = { ...ui.rt, draft: { ...ui.rt.draft, [e.target.dataset.retMsg]: e.target.value } }; return; } // 送信前のメッセージは、再描画しても残す
   if (e.target.matches?.('[data-ret-q]')) {
     ui.rt = { ...ui.rt, q: e.target.value };

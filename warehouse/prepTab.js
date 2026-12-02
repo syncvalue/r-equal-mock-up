@@ -38,7 +38,8 @@ function editor(d, u, board, cyc) {
         <div class="text-sm text-slate-500"><span class="font-mono">${esc(u.code)}</span>　${esc(u.category)}　${esc(u.rank ?? '')}ランク　原価 ${yen(u.price)}</div>
         ${listed.length ? `<div class="text-xs text-teal-700">すでに出品中: ${esc(listed.join('・'))}（ほかの出品先に足せます）</div>` : ''}
         <div class="text-xs text-slate-400">下書き（自動保存）: 始めた ${esc(mdTime(d.createdAt))} ${esc(d.by)}${d.updatedAt && d.updatedAt !== d.createdAt ? `／最終保存 ${esc(mdTime(d.updatedAt))}` : ''}</div></div>
-      <button class="text-xs underline text-slate-500" data-pp-discard="${esc(d.code)}">準備をやめる</button>
+      <div class="flex flex-col items-end gap-1"><button class="rounded border border-amber-500 text-amber-800 text-xs font-bold px-2 py-1" data-au-open="${esc(d.code)}" title="偽物かもしれないと思ったら、出品せずに査定部に相談する">偽物かも？ 査定部に相談</button>
+      <button class="text-xs underline text-slate-500" data-pp-discard="${esc(d.code)}">準備をやめる</button></div>
     </div>
     ${step(1, '出品先', !miss.includes('sites'), `
       <div class="flex flex-wrap gap-1">${webSites().map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${d.sites.includes(s.key) ? 'on' : ''}" data-pp-site="${s.key}">${d.sites.includes(s.key) ? '✓ ' : ''}${esc(s.label)}<span class="text-[10px] font-normal ml-1">${s.api ? 'API' : '手でコピペ'}・${(rounds[s.key] ?? 0) + 1}回目</span></button>`).join('')}</div>`)}

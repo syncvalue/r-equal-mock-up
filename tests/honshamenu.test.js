@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 
 const { TABS, tabLabel, menuView } = await import('../honsha/menu.js');
 
-test('査定部のメニュー: 鑑定士サポート／査定の2つ。選んだものが強調され、件数の印が出る', () => {
-  assert.deepEqual(TABS.map((t) => t.label), ['鑑定士サポート', '査定']);
+test('査定部のメニュー: 鑑定士サポート／査定／真贋の相談の3つ。選んだものが強調され、件数の印が出る', () => {
+  assert.deepEqual(TABS.map((t) => t.label), ['鑑定士サポート', '査定', '真贋の相談']);
   assert.equal(tabLabel('support'), '鑑定士サポート');
   assert.equal(tabLabel('appraisal'), '査定');
   assert.equal(tabLabel('nope'), '');
   const html = menuView({ tab: 'appraisal', badges: { support: 2, appraisal: 5 } });
-  assert.equal((html.match(/data-tab="/g) || []).length, 2);
+  assert.equal((html.match(/data-tab="/g) || []).length, 3);
   assert.match(html, /bg-teal-700[^"]*"[^>]*data-tab="appraisal"/);
   assert.ok(html.includes('data-menu-close') && html.includes('メインメニュー') && html.includes('HQ-M02'));
   const t = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');

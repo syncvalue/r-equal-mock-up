@@ -45,6 +45,7 @@ test('マスタ・経理・査定部・GMOサイン・店舗・倉庫: 状態か
   assert.equal(mktScreenId({ staff: null, tab: 'response' }), 'MKT-04'); // ログインしていなければ、どのタブでも、ログイン画面
   for (const sel of [null, { type: 'item' }, { type: 'req' }]) seen(hqScreenId(sel));
   for (const sel of [null, { code: 'RQ-P1' }]) seen(hqScreenId(sel, 'appraisal')); // 査定（読み取り前・読み取り後）
+  for (const sel of [null, { code: 'RQ-P1' }]) seen(hqScreenId(sel, 'auth')); // 真贋の相談（一覧・選んだ相談）
   assert.equal(hqScreenId(null, 'support'), 'HQ-01');
   assert.equal(hqScreenId({ code: 'RQ-P1' }, 'appraisal'), 'HQ-04-1');
   for (const r of ['login', 'list', 'detail']) seen(gmoScreenId(r));

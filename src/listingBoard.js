@@ -44,6 +44,7 @@ export const REASONS = {
   empty: 'シールNo.を読み取ってください', unknown: '見つからない商品です', inCart: 'すでに、かごに入っています', cooling: 'クーリングオフの保管中です（買取から10日間は出品できません）',
   notStock: '在庫ではありません（入庫前・移動中・返品対応中など）', registered: 'すでに出品先に登録済み（非公開）です', sold: 'すでに売れた商品です', handed: '業者（アプレ・スターバイヤーズ）へ出荷した商品です',
   listedOnWeb: 'Webで出品中です。業者へ出荷する前に、Webの出品を取り下げてください', noSite: '出品先を選んでください', mixSheet: 'アプレ・スターバイヤーズは商品を出荷するため、1か所だけ選べます（ほかと一緒には選べません）', noItems: '商品を、かごに入れてください',
+  authOpen: '真贋を査定部に相談中です（査定部の判断が出るまで、出品できません）', fake: '査定部が偽物と判断した商品です（出品できません）',
 };
 
 export const emptyBoard = () => ({ listings: [], batches: [], drafts: [], seq: 0 });
@@ -113,6 +114,8 @@ export function itemState(ls, row = null, today = dateKey(new Date())) {
 export function listReason(row, ls) {
   if (ls.some((l) => PRE_STATUSES.includes(l.status))) return 'registered';
   if (!row) return 'unknown';
+  if (row.unit?.auth?.status === 'open') return 'authOpen'; // 真贋を査定部に相談中（2026-12-03。src/authCheck.js）
+  if (row.unit?.auth?.status === 'fake') return 'fake';
   if (ls.some((l) => ['sold', 'cancel', 'cancelled'].includes(l.status))) return 'sold';
   if (open(ls).some((l) => isSheet(l.site))) return 'handed';
   if (row.stage === 'stock' && row.cooling) return 'cooling';

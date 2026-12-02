@@ -133,6 +133,7 @@ export const SCREENS = [
     ['M05', 'カメラ（読み取って、パックに入れる）', 'overlay'],
     ['M06', 'カメラ（出品する商品を読み取る）', 'overlay'],
     ['M07', 'カメラ（出品状況を見る商品を読み取る）', 'overlay'],
+    ['M08', '真贋の相談（査定部とのやり取り）', 'modal'],
     ['P01', '送付明細・委託明細・納品書（印刷）', 'print'],
     ['P02', '発送伝票（印刷）', 'print'],
   ]),
@@ -143,6 +144,8 @@ export const SCREENS = [
     ['03', '査定部・鑑定士サポート（右：明細に入っていない査定依頼）', 'mode'],
     ['04', '査定部・査定（左：査定待ちの一覧／右：シールの読み取り）', 'page'],
     ['04-1', '査定部・査定（右：登録内容の確認・確定）', 'mode'],
+    ['05', '査定部・真贋の相談（左：相談の一覧）', 'page'],
+    ['05-1', '査定部・真贋の相談（右：買取時のやり取り・倉庫とのやり取り・判断）', 'mode'],
     ['M01', '鑑定士へのお知らせを送る', 'modal'],
     ['M02', 'メニュー', 'overlay'],
     ['M03', '訪問予定の事前確認（お客様の情報）', 'modal'],
@@ -260,6 +263,7 @@ export function whScreenId({ staff, tab, packOpen = false, scan = false, lot = f
 // 査定部。tab: support（鑑定士サポート）／appraisal（査定。sel は読み取って開いている商品）
 export const hqScreenId = (sel, tab = 'support') => {
   if (tab === 'appraisal') return sel ? 'HQ-04-1' : 'HQ-04';
+  if (tab === 'auth') return sel ? 'HQ-05-1' : 'HQ-05';
   return !sel ? 'HQ-01' : sel.type === 'req' ? 'HQ-03' : 'HQ-02';
 };
 
