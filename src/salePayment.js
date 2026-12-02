@@ -38,9 +38,17 @@ export function receiptRows(board, units, payments, now = Date.now()) {
   }).sort((a, b) => (b.soldAt ?? 0) - (a.soldAt ?? 0));
 }
 
-// 絞り込み。filter: unpaid（未入金）／paid（入金済み）／all。site: 出品先の表示名（空ならすべて）
-export const filterReceipts = (rows, { filter = 'unpaid', site = '' } = {}) =>
-  rows.filter((r) => (filter === 'all' || (filter === 'paid') === Boolean(r.paid)) && (!site || r.site === site));
+// 入金日（'YYYY-MM-DD'。入金を確かめた日）
+export const paidOn = (r) => {
+  if (!r.paid) return '';
+  const d = new Date(r.paid.at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+// 絞り込み。filter: unpaid（未入金）／paid（入金済み）／all。site: 入金元（出品先）の表示名（空ならすべて）。
+// from・to: 入金日の範囲（'YYYY-MM-DD'。片方だけでもよい）。入金日で絞り込むと、未入金のものは出ない（2026-12-03）
+export const filterReceipts = (rows, { filter = 'unpaid', site = '', from = '', to = '' } = {}) =>
+  rows.filter((r) => (filter === 'all' || (filter === 'paid') === Boolean(r.paid)) && (!site || r.site === site)
+    && (!from && !to || (r.paid && (!from || paidOn(r) >= from) && (!to || paidOn(r) <= to))));
 
 export const receiptCounts = (rows) => {
   const unpaid = rows.filter((r) => !r.paid);

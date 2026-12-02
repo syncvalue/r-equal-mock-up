@@ -46,7 +46,7 @@ const st = {
   office: AREAS.some((a) => a.id === pref('rq-mock-acc-office', '')) ? pref('rq-mock-acc-office', '') : '', // 絞り込み中の営業所（空は全営業所）
   ledger: loadLedger(), selDay: null, selUser: null,
   led: blank.led(), pay: blank.pay(), fix: blank.fix(), returning: null, chatModal: null,
-  claimFilter: 'pending', claimUser: null, receipt: { filter: 'unpaid', site: '' }, chat: { text: '' }, calOpen: false, zoom: null, openPurchase: [], calMonth: shiftDate(today(), -1).slice(0, 7), checkDate: shiftDate(today(), -1), month: today().slice(0, 7), week: weekStart(today()),
+  claimFilter: 'pending', claimUser: null, receipt: { filter: 'unpaid', site: '', from: '', to: '' }, chat: { text: '' }, calOpen: false, zoom: null, openPurchase: [], calMonth: shiftDate(today(), -1).slice(0, 7), checkDate: shiftDate(today(), -1), month: today().slice(0, 7), week: weekStart(today()),
 };
 let dirty = false; // 入力中に届いた更新を、入力完了後に反映するためのフラグ
 
@@ -155,6 +155,7 @@ const ACTIONS = {
   payAdd: addPay,
   payDone: (d) => markPaid(d.payDone),
   receiptFilter: (d) => { st.receipt = { ...st.receipt, filter: d.receiptFilter }; },
+  receiptClear: () => { st.receipt = { ...st.receipt, site: '', from: '', to: '' }; },
   receiptDone: (d) => {
     const r = receipts().find((x) => x.id === d.receiptDone);
     if (!r || !confirm(`${r.code}（${r.name}）の入金 ${r.price.toLocaleString('ja-JP')}円を確かめました。入金済みにします。よろしいですか？`)) return false;
@@ -255,6 +256,11 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('input', (e) => { onField(e, true); });
 document.addEventListener('change', (e) => {
   if (e.target.matches('[data-receipt-site]')) { st.receipt = { ...st.receipt, site: e.target.value }; render(); return; }
+  if (e.target.matches('[data-receipt-from], [data-receipt-to]')) {
+    const key = e.target.matches('[data-receipt-from]') ? 'from' : 'to';
+    st.receipt = { ...st.receipt, [key]: e.target.value, ...(st.receipt.filter === 'unpaid' && e.target.value ? { filter: 'paid' } : {}) }; // 入金日で絞るなら、入金済みを出す
+    render(); return;
+  }
   if (e.target.matches('[data-office]')) {
     st.office = e.target.value;
     try { localStorage.setItem('rq-mock-acc-office', st.office); } catch { /* 保存できなくても動作は継続（モック） */ }

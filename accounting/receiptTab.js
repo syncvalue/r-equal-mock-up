@@ -35,10 +35,15 @@ export function receiptTab(c, rows) {
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="font-bold text-lg mr-2">落札済みの商品の入金${helpIcon('出品先で売れた（落札された）商品です。購入者からの入金を、出品先の管理画面・口座で確かめて、1件ずつ「入金済みにする」を押します。間違えたときは「取り消す」で未入金に戻せます。')}</h2>
       ${FILTERS.map(([k, l]) => `<button class="b b-sec !min-h-0 !py-1 text-sm ${f.filter === k ? 'on' : ''}" data-receipt-filter="${k}">${l}（${n[k]}）</button>`).join('')}
-      <label class="text-sm ml-auto">出品先 <select class="rounded border border-slate-400 px-2 py-1" data-receipt-site><option value="">すべて</option>${sites.map((s) => `<option ${f.site === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
+    </div>
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      <label>入金元 <select class="rounded border border-slate-400 px-2 py-1" data-receipt-site><option value="">すべて</option>${sites.map((s) => `<option ${f.site === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label>
+      <span>入金日 <input type="date" class="rounded border border-slate-400 px-2 py-1" data-receipt-from value="${esc(f.from)}" max="${esc(f.to || '')}" /> 〜 <input type="date" class="rounded border border-slate-400 px-2 py-1" data-receipt-to value="${esc(f.to)}" min="${esc(f.from || '')}" />${helpIcon('入金を確かめた日（入金済みにした日）で絞り込みます。入金日で絞り込むと、未入金の商品は出ません。')}</span>
+      ${f.site || f.from || f.to ? `<button class="text-xs underline text-slate-500" data-receipt-clear>絞り込みを外す</button>` : ''}
+      ${f.from || f.to ? `<span class="ml-auto">表示中の入金の合計 <b>${yen(list.filter((r) => r.paid).reduce((n, r) => n + r.paid.amount, 0))}</b>（${list.filter((r) => r.paid).length}件）</span>` : ''}
     </div>
     <div class="overflow-x-auto"><table class="w-full text-sm border border-slate-200 rounded">
-      <thead><tr class="${TH}"><th>落札日時</th><th>商品（シールNo.）</th><th>出品先</th><th>落札者</th><th>支払い方法</th><th class="text-right">落札額</th><th>入金</th></tr></thead>
+      <thead><tr class="${TH}"><th>落札日時</th><th>商品（シールNo.）</th><th>入金元（出品先）</th><th>落札者</th><th>支払い方法</th><th class="text-right">落札額</th><th>入金</th></tr></thead>
       <tbody class="[&>tr:nth-child(even)]:bg-slate-50">${list.map(line).join('') || `<tr><td colspan="7" class="text-slate-400">${f.filter === 'unpaid' ? '未入金の商品はありません' : '該当する商品はありません'}</td></tr>`}</tbody>
     </table></div>
   </section>`;
