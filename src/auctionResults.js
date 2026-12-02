@@ -4,16 +4,16 @@
 import { markSold, markUnsold, isScheduled, siteOf } from './listingBoard.js';
 
 const mine = (rows) => new Set(rows.map((r) => r.unit.code));
-const ended = (l, today) => l.site === 'yahoo' && Boolean(l.endsOn) && l.endsOn < today; // 日曜の夜に終わるので、終了日の翌日から
+const ended = (l, today) => Boolean(l.endsOn) && l.endsOn < today; // 日曜の夜に終わるので、終了日の翌日から。ヤフオク・ラクマ・メルカリとも、オークション（2026-12-02）
 
-// 売れたかを確かめる出品: 公開中（公開待ちは除く）。業者が販売管理・発送まで行う出品先（アプレ・スターバイヤーズ）は除く（出品状況で記録する）。終わったヤフオクのオークションを先に、公開の早い順
+// 落札状況を確かめる出品: 公開中（公開待ちは除く）。終わったオークションを先に。業者が販売管理・発送まで行う出品先（アプレ・スターバイヤーズ）は除く（出品状況で記録する）。終わったヤフオクのオークションを先に、公開の早い順
 export function toConfirm(board, rows, today) {
   const m = mine(rows);
   return board.listings.filter((l) => l.status === 'active' && m.has(l.code) && !isScheduled(l, today) && !siteOf(l.site)?.vendorShips)
     .sort((a, b) => Number(ended(b, today)) - Number(ended(a, today)) || (a.startsOn ?? '').localeCompare(b.startsOn ?? '') || a.listedAt - b.listedAt || a.id.localeCompare(b.id, 'en', { numeric: true }));
 }
-// 落札状況を取得する対象: 終わったヤフオクのオークション
-export const endedAuctions = (board, rows, today) => toConfirm(board, rows, today).filter((l) => ended(l, today));
+// 落札状況をAPIで取得する対象: 終わったヤフオクのオークション（APIで取り込むのはヤフオクだけ）
+export const endedAuctions = (board, rows, today) => toConfirm(board, rows, today).filter((l) => l.site === 'yahoo' && ended(l, today));
 
 // ヤフオクの落札状況のAPIの代わり（モック）。出品番号から決まる結果（3件に2件は落札）。実際は、オークションIDごとに落札額・落札者が返る
 export function mockYahooResults(listings) {

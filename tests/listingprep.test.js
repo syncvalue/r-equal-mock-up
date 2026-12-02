@@ -25,14 +25,14 @@ const ready = (b, code) => {
   return x;
 };
 
-test('出品の準備: QRで商品を特定すると、準備（下書き）ができる。タイトル・説明文はひな形、価格は目安、出品先はヤフオク・楽天', () => {
+test('出品の準備: QRで商品を特定すると、準備（下書き）ができる。タイトル・説明文はひな形、価格は目安、出品先はヤフオク・ラクマ', () => {
   const r = start(L.emptyBoard(), ' a ');
   assert.ok(r.ok && !r.existing);
   assert.equal(r.code, 'A');
   const d = P.draftOf(r.board, 'A');
   assert.ok(d.title.includes('ルイ・ヴィトン 商品A'));
   assert.ok(d.description.includes('ブランドバッグ') && d.description.includes('A'));
-  assert.deepEqual([d.price, d.sites, d.photos, d.by, d.createdAt], [13000, ['yahoo', 'rakuten'], [], '小川 直樹', NOW]);
+  assert.deepEqual([d.price, d.sites, d.photos, d.by, d.createdAt], [13000, ['yahoo', 'rakuma'], [], '小川 直樹', NOW]);
   assert.ok(start(r.board, 'A').existing); // 同じ商品をもう一度読んでも、準備は1つ
   assert.equal(P.draftsOf(start(r.board, 'A').board).length, 1);
   assert.equal(start(L.emptyBoard(), 'D').reason, 'cooling');
@@ -40,13 +40,13 @@ test('出品の準備: QRで商品を特定すると、準備（下書き）が�
   assert.equal(start(L.emptyBoard(), '').reason, 'empty');
 });
 
-test('出品の準備: そろっていないもの（タイトル・説明文・写真・価格・出品先）を出す。出品先は、Web（ヤフオク・楽天・メルカリ）だけ', () => {
+test('出品の準備: そろっていないもの（タイトル・説明文・写真・価格・出品先）を出す。出品先は、Web（ヤフオク・ラクマ・メルカリ）だけ', () => {
   let b = start(L.emptyBoard(), 'A').board;
   assert.deepEqual(P.draftProblems(P.draftOf(b, 'A')), ['photos']); // ひな形でタイトル・説明文は入っている
   b = P.updateDraft(b, 'A', { title: '  ', description: '', price: 0 });
   assert.deepEqual(P.draftProblems(P.draftOf(b, 'A')), ['title', 'description', 'photos', 'price']);
   b = P.updateDraft(b, 'A', { site: 'yahoo' });
-  b = P.updateDraft(b, 'A', { site: 'rakuten' });
+  b = P.updateDraft(b, 'A', { site: 'rakuma' });
   assert.deepEqual(P.draftOf(b, 'A').sites, []);
   assert.ok(P.draftProblems(P.draftOf(b, 'A')).includes('sites'));
   b = P.updateDraft(b, 'A', { site: 'apre' }); // 業者に渡す出品先は、ここでは選べない
@@ -73,7 +73,7 @@ test('出品する: そろったらAPIで出品。出品番号・タイトル・
   const r = P.listDraft(b, rows(), 'A', { at: NOW, by: '中島 里奈' });
   assert.ok(r.ok);
   const ls = L.listingsOf(r.board, 'A');
-  assert.deepEqual(ls.map((l) => [l.site, l.via, l.by, l.title, l.photoCount]), [['yahoo', 'api', '中島 里奈', 'ルイ・ヴィトン 商品A', 1], ['rakuten', 'api', '中島 里奈', 'ルイ・ヴィトン 商品A', 1]]);
+  assert.deepEqual(ls.map((l) => [l.site, l.via, l.by, l.title, l.photoCount]), [['yahoo', 'api', '中島 里奈', 'ルイ・ヴィトン 商品A', 1], ['rakuma', 'api', '中島 里奈', 'ルイ・ヴィトン 商品A', 1]]);
   assert.ok(ls.every((l) => l.listingNo));
   assert.equal(P.draftOf(r.board, 'A'), undefined);
   assert.equal(P.listDraft(r.board, rows(), 'A', { at: NOW }).reason, 'noDraft');
@@ -95,7 +95,7 @@ test('画面: 出品する（準備の一覧・編集・業者に渡す）と、
   b = P.startDraft(b, own, code, { at: NOW, by: '小川 直樹' }).board;
   const ps = { mode: 'web', open: code, cart: [], sites: [], last: null };
   const html = prepTab(own, b, ps, NOW);
-  for (const t of ['QRで読む', '出品の準備中', 'タイトル', '説明文', '出品用の写真', 'ヤフオク', '楽天', 'メルカリ', 'あと1つ', 'data-pp-list', 'data-pp-photo-file']) assert.ok(html.includes(t), t);
+  for (const t of ['QRで読む', '出品の準備中', 'タイトル', '説明文', '出品用の写真', 'ヤフオク', 'ラクマ', 'メルカリ', 'あと1つ', 'data-pp-list', 'data-pp-photo-file']) assert.ok(html.includes(t), t);
   assert.ok(!html.includes('data-pp-sheet-site')); // Webに出品するときは、業者に渡す出品先を選ばせない
   const sheet = prepTab(own, b, { ...ps, mode: 'sheet', sites: ['apre'] }, NOW);
   assert.ok(sheet.includes('data-pp-sheet-site="starbuyers"') && sheet.includes('出品リスト（CSV）'));

@@ -18,7 +18,7 @@ const d = (ms) => md(dateOf(ms));
 // 一覧の状態の表示。2か所以上は、か所の数も出す
 const stateText = (r) => (r.state.key === 'cooling' ? `保管中（${md(r.row.coolEnd)}まで）` : r.state.key === 'multi' ? `${r.listings.filter((l) => l.status === 'active').length}か所に出品中` : r.state.label);
 
-// 出品番号（ヤフオクのオークションID・楽天の商品番号）と、出品作業をした人・日時。どの状態でも出す
+// 出品番号（ヤフオクのオークションID・ラクマの商品番号）と、出品作業をした人・日時。どの状態でも出す
 const who = (l) => `<div class="text-[11px] text-slate-500" title="出品作業: ${esc(mdTime(l.listedAt))} ${esc(l.by)}（${esc(VIA_LABEL[l.via] ?? '')}）">${esc(mdTime(l.listedAt))} ${esc(l.by)}${l.via === 'api' ? ' <span class="rounded bg-indigo-100 text-indigo-800 px-1 font-bold">API</span>' : ''}</div>`;
 const no = (l) => (l.listingNo ? `<div class="text-[11px] font-mono text-slate-700 select-all" title="${esc(siteOf(l.site).noLabel)}">${esc(siteOf(l.site).noLabel)} ${esc(l.listingNo)}</div>` : '');
 

@@ -24,7 +24,7 @@ const board = () => {
   let b = L.emptyBoard();
   for (const code of ['A', 'B', 'C', 'D']) {
     let x = P.startDraft(b, rows(), code, { at: day(14) }).board;
-    x = P.updateDraft(x, code, { site: 'rakuten' }); // ヤフオクだけ
+    x = P.updateDraft(x, code, { site: 'rakuma' }); // ヤフオクだけ
     x = P.addDraftPhoto(x, code, 'p');
     b = P.listDraft(x, rows(), code, { at: day(14), publish: '2026-11-30' }).board;
   }

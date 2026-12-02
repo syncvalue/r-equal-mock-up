@@ -23,15 +23,15 @@ const unit = (code) => ({
 const rows = () => W.buildRows({ units: ['A', 'B', 'C', 'D'].map(unit), records: {}, returns: [], transfers: [] }, NOW);
 const list = (b, code, sites, publish) => {
   let x = P.startDraft(b, rows(), code, { at: day(15), by: '小川 直樹' }).board;
-  x = P.updateDraft(x, code, { site: 'yahoo' }); // 初期値（ヤフオク・楽天）からヤフオクを外す
-  x = P.updateDraft(x, code, { site: 'rakuten' });
+  x = P.updateDraft(x, code, { site: 'yahoo' }); // 初期値（ヤフオク・ラクマ）からヤフオクを外す
+  x = P.updateDraft(x, code, { site: 'rakuma' });
   sites.forEach((s) => { x = P.updateDraft(x, code, { site: s }); });
   x = P.addDraftPhoto(x, code, 'p');
   return P.listDraft(x, rows(), code, { at: day(15), by: '小川 直樹', publish }).board;
 };
-// A: ヤフオク（11/23公開・11/29終了）＋楽天／B: ヤフオク（11/23公開・11/29終了）／C: メルカリ（11/23公開）／D: ヤフオク（12/7公開＝公開待ち）
+// A: ヤフオク（11/23公開・11/29終了）＋ラクマ／B: ヤフオク（11/23公開・11/29終了）／C: メルカリ（11/23公開）／D: ヤフオク（12/7公開＝公開待ち）
 const board = () => {
-  let b = list(L.emptyBoard(), 'A', ['yahoo', 'rakuten'], '2026-11-23');
+  let b = list(L.emptyBoard(), 'A', ['yahoo', 'rakuma'], '2026-11-23');
   b = list(b, 'B', ['yahoo'], '2026-11-23');
   b = list(b, 'C', ['mercari'], '2026-11-23');
   return list(b, 'D', ['yahoo'], '2026-12-07');
@@ -41,7 +41,7 @@ const yahooOf = (b, code) => L.listingsOf(b, code).find((l) => l.site === 'yahoo
 test('落札状況確認: 公開中の出品（公開待ちは除く）。終わったヤフオクのオークションを先に。出品先で絞り込める', () => {
   const b = board();
   const c = A.toConfirm(b, rows(), TODAY);
-  assert.deepEqual(c.map((l) => [l.code, l.site]), [['A', 'yahoo'], ['B', 'yahoo'], ['A', 'rakuten'], ['C', 'mercari']]);
+  assert.deepEqual(c.map((l) => [l.code, l.site]), [['A', 'yahoo'], ['A', 'rakuma'], ['B', 'yahoo'], ['C', 'mercari']]);
   assert.deepEqual(A.endedAuctions(b, rows(), TODAY).map((l) => l.code), ['A', 'B']);
   assert.deepEqual(A.endedAuctions(b, rows(), '2026-11-29').length, 0); // 日曜（終了日）は、まだ終わっていない
   assert.deepEqual(S.bySite(c, 'mercari').map((l) => l.code), ['C']);
@@ -57,7 +57,7 @@ test('ヤフオクの落札状況をAPIで取得（モック）: 落札された
   assert.deepEqual([r.sold, r.unsold], [1, 1]);
   const a = yahooOf(r.board, 'A');
   assert.deepEqual([a.status, a.soldPrice, a.buyer, a.soldVia, a.soldBy, a.soldAt], ['sold', 26000, 'yahoo_user_1', 'api', '山本 大地', NOW]);
-  assert.equal(L.listingsOf(r.board, 'A').find((l) => l.site === 'rakuten').status, 'withdraw'); // 先に売れた方が優先。楽天は取り下げ待ち
+  assert.equal(L.listingsOf(r.board, 'A').find((l) => l.site === 'rakuma').status, 'withdraw'); // 先に売れた方が優先。ラクマは取り下げ待ち
   assert.equal(yahooOf(r.board, 'B').status, 'unsold');
   assert.equal(L.itemState(L.listingsOf(r.board, 'B'), null, TODAY).key, 'none'); // 再出品できる
   assert.deepEqual(S.awaitingShip(r.board, rows()).map((l) => [l.code, l.buyer]), [['A', 'yahoo_user_1']]);

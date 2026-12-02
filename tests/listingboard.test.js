@@ -20,31 +20,31 @@ const unit = (code, over = {}) => ({
 const rows = () => W.buildRows({ units: [unit('A'), unit('B'), unit('C'), unit('D', { at: day(3), date: W.dateOf(day(3)) })], records: {}, returns: [], transfers: [] }, NOW);
 const list = (board, codes, sites, over = {}) => L.listBatch(board, rows(), { codes, sites, prices: {}, at: NOW, by: '小川 直樹', ...over });
 
-test('出品先: ヤフオク・楽天・メルカリは、倉庫担当が自分で出品する。アプレ・スターバイヤーズは、出品リストと商品を渡す', () => {
-  assert.deepEqual(L.SITES.map((s) => s.label), ['ヤフオク', '楽天', 'メルカリ', 'アプレ', 'スターバイヤーズ']);
+test('出品先: ヤフオク・ラクマ・メルカリは、倉庫担当が自分で出品する。アプレ・スターバイヤーズは、出品リストと商品を渡す', () => {
+  assert.deepEqual(L.SITES.map((s) => s.label), ['ヤフオク', 'ラクマ', 'メルカリ', 'アプレ', 'スターバイヤーズ']);
   assert.deepEqual(L.SITES.filter((s) => s.how === 'sheet').map((s) => s.key), ['apre', 'starbuyers']);
 });
 
 test('出品先の選び方: Webの出品先は、いくつでも同時に選べる。商品を渡す出品先は、1か所だけで、ほかと一緒に選べない', () => {
   assert.equal(L.sitesProblem([]), 'noSite');
-  assert.equal(L.sitesProblem(['yahoo', 'rakuten', 'mercari']), null);
+  assert.equal(L.sitesProblem(['yahoo', 'rakuma', 'mercari']), null);
   assert.equal(L.sitesProblem(['apre']), null);
   assert.equal(L.sitesProblem(['apre', 'yahoo']), 'mixSheet');
   assert.equal(L.sitesProblem(['apre', 'starbuyers']), 'mixSheet');
   assert.equal(L.sitesProblem(['nope']), 'noSite');
-  assert.deepEqual(L.toggleSite(['yahoo'], 'rakuten'), ['yahoo', 'rakuten']);
-  assert.deepEqual(L.toggleSite(['yahoo', 'rakuten'], 'yahoo'), ['rakuten']);
-  assert.deepEqual(L.toggleSite(['yahoo', 'rakuten'], 'apre'), ['apre']); // 商品を渡す出品先を選ぶと、ほかは外れる
+  assert.deepEqual(L.toggleSite(['yahoo'], 'rakuma'), ['yahoo', 'rakuma']);
+  assert.deepEqual(L.toggleSite(['yahoo', 'rakuma'], 'yahoo'), ['rakuma']);
+  assert.deepEqual(L.toggleSite(['yahoo', 'rakuma'], 'apre'), ['apre']); // 商品を渡す出品先を選ぶと、ほかは外れる
   assert.deepEqual(L.toggleSite(['apre'], 'mercari'), ['mercari']);
 });
 
 test('まとめて出品: 複数の商品を、複数の出品先に一度に出品できる。価格は、指定がなければ目安（原価の1.3倍）', () => {
-  const r = list(L.emptyBoard(), ['A', 'B'], ['yahoo', 'rakuten'], { prices: { A: 30000 } });
+  const r = list(L.emptyBoard(), ['A', 'B'], ['yahoo', 'rakuma'], { prices: { A: 30000 } });
   assert.ok(r.ok);
   assert.equal(r.added, 4);
   assert.deepEqual(r.rejected, []);
   const a = L.listingsOf(r.board, 'A');
-  assert.deepEqual(a.map((l) => [l.site, l.price, l.status, l.listedAt, l.by]), [['yahoo', 30000, 'active', NOW, '小川 直樹'], ['rakuten', 30000, 'active', NOW, '小川 直樹']]);
+  assert.deepEqual(a.map((l) => [l.site, l.price, l.status, l.listedAt, l.by]), [['yahoo', 30000, 'active', NOW, '小川 直樹'], ['rakuma', 30000, 'active', NOW, '小川 直樹']]);
   assert.equal(L.listingsOf(r.board, 'B')[0].price, 13000);
   assert.equal(L.itemState(L.listingsOf(r.board, 'A')).key, 'multi');
 });
@@ -56,7 +56,7 @@ test('まとめて出品: 出せない商品は、理由つきで外す（保管
   assert.deepEqual(r.rejected, [{ code: 'D', reason: 'cooling' }, { code: 'ZZ', reason: 'unknown' }]);
   b = r.board;
   const sold = L.markSold(b, L.listingsOf(b, 'A').find((l) => l.site === 'yahoo').id, { at: NOW });
-  assert.deepEqual(list(sold.board, ['A'], ['rakuten']).rejected, [{ code: 'A', reason: 'sold' }]);
+  assert.deepEqual(list(sold.board, ['A'], ['rakuma']).rejected, [{ code: 'A', reason: 'sold' }]);
   const handed = list(L.emptyBoard(), ['B'], ['apre']).board;
   assert.deepEqual(list(handed, ['B'], ['yahoo']).rejected, [{ code: 'B', reason: 'handed' }]);
   assert.deepEqual(list(b, ['A'], ['apre']).rejected, [{ code: 'A', reason: 'listedOnWeb' }]); // Webで出品中の商品は、取り下げてから渡す
@@ -80,12 +80,12 @@ test('商品を渡す出品先: 渡した記録（出品リスト）をまとめ
 });
 
 test('売れた: 先に売れた方が優先。ほかの出品先は「取り下げ待ち」。取り下げ待ちのものが後から売れたら、購入者にキャンセルの連絡が必要', () => {
-  let b = list(L.emptyBoard(), ['A'], ['yahoo', 'rakuten', 'mercari']).board;
+  let b = list(L.emptyBoard(), ['A'], ['yahoo', 'rakuma', 'mercari']).board;
   const id = (site) => L.listingsOf(b, 'A').find((l) => l.site === site).id;
-  const s = L.markSold(b, id('rakuten'), { at: NOW });
+  const s = L.markSold(b, id('rakuma'), { at: NOW });
   assert.ok(s.ok && !s.double);
   b = s.board;
-  assert.deepEqual(L.listingsOf(b, 'A').map((l) => [l.site, l.status]), [['yahoo', 'withdraw'], ['rakuten', 'sold'], ['mercari', 'withdraw']]);
+  assert.deepEqual(L.listingsOf(b, 'A').map((l) => [l.site, l.status]), [['yahoo', 'withdraw'], ['rakuma', 'sold'], ['mercari', 'withdraw']]);
   assert.equal(L.itemState(L.listingsOf(b, 'A')).key, 'todo');
   assert.equal(L.todos(b).length, 2);
   b = L.closeListing(b, id('mercari'), { at: NOW }); // メルカリは取り下げた
@@ -98,7 +98,7 @@ test('売れた: 先に売れた方が優先。ほかの出品先は「取り下
   assert.deepEqual(L.listingsOf(b, 'A').map((l) => l.status), ['cancelled', 'sold', 'withdrawn']);
   assert.equal(L.itemState(L.listingsOf(b, 'A')).key, 'sold');
   assert.equal(L.todos(b).length, 0);
-  assert.equal(L.markSold(b, id('rakuten'), { at: NOW }).ok, false); // 売れたものは、もう一度は売れない
+  assert.equal(L.markSold(b, id('rakuma'), { at: NOW }).ok, false); // 売れたものは、もう一度は売れない
 });
 
 test('取り下げ: 出品中のものは取り下げられる（未出品に戻る）。売れたものは取り下げられない', () => {
@@ -113,7 +113,7 @@ test('取り下げ: 出品中のものは取り下げられる（未出品に戻
 });
 
 test('一覧: 出品できる在庫と、出品の記録がある商品を、出品先ごとに並べる。要対応を先に。絞り込み・数', () => {
-  let b = list(L.emptyBoard(), ['A'], ['yahoo', 'rakuten']).board;
+  let b = list(L.emptyBoard(), ['A'], ['yahoo', 'rakuma']).board;
   b = list(b, ['B'], ['mercari'], { at: day(5) }).board;
   b = L.markSold(b, L.listingsOf(b, 'B')[0].id, { at: NOW }).board;
   const board = L.boardRows(rows(), b, NOW);
@@ -128,7 +128,7 @@ test('一覧: 出品できる在庫と、出品の記録がある商品を、出
   assert.deepEqual(L.filterBoard(board, { filter: 'listed' }).map((r) => r.unit.code), ['A']);
   assert.deepEqual(L.filterBoard(board, { filter: 'all', site: 'mercari' }).map((r) => r.unit.code), ['B']);
   assert.deepEqual(L.filterBoard(board, { filter: 'all', q: 'c' }).map((r) => r.unit.code), ['C']);
-  assert.deepEqual(L.openBySite(b), { yahoo: 1, rakuten: 1, mercari: 0, apre: 0, starbuyers: 0 });
+  assert.deepEqual(L.openBySite(b), { yahoo: 1, rakuma: 1, mercari: 0, apre: 0, starbuyers: 0 });
 });
 
 test('QRで読み取って、かごに入れる: 出せる商品だけ。同じ商品は2回入らない', () => {
@@ -154,12 +154,12 @@ test('見本の出品: 既存の記録から作る。複数出品・取り下げ
 });
 
 
-test('API連携: ヤフオク・楽天は、APIで出品し、出品番号（ヤフオクのオークションID・楽天の商品番号）を記録する。メルカリは手で記録（出品番号なし）', () => {
-  assert.deepEqual(L.SITES.filter((s) => s.api).map((s) => s.key), ['yahoo', 'rakuten']);
-  const r = list(L.emptyBoard(), ['A', 'B'], ['yahoo', 'rakuten', 'mercari']);
+test('API連携: ヤフオク・ラクマは、APIで出品し、出品番号（ヤフオクのオークションID・ラクマの商品ID）を記録する。メルカリは手で記録（出品番号なし）', () => {
+  assert.deepEqual(L.SITES.filter((s) => s.api).map((s) => s.key), ['yahoo', 'rakuma']);
+  const r = list(L.emptyBoard(), ['A', 'B'], ['yahoo', 'rakuma', 'mercari']);
   const a = L.listingsOf(r.board, 'A');
   const y = a.find((l) => l.site === 'yahoo');
-  const k = a.find((l) => l.site === 'rakuten');
+  const k = a.find((l) => l.site === 'rakuma');
   const m = a.find((l) => l.site === 'mercari');
   assert.equal(y.via, 'api');
   assert.match(y.listingNo, /^[a-z]\d{10}$/);
@@ -174,10 +174,10 @@ test('API連携: ヤフオク・楽天は、APIで出品し、出品番号（ヤ
 });
 
 test('出品番号で探せる。出品作業の記録（誰が・いつ・どこへ・何点）を、新しい順に出す', () => {
-  let b = list(L.emptyBoard(), ['A'], ['yahoo', 'rakuten'], { at: day(1), by: '中島 里奈' }).board;
+  let b = list(L.emptyBoard(), ['A'], ['yahoo', 'rakuma'], { at: day(1), by: '中島 里奈' }).board;
   b = list(b, ['B', 'C'], ['mercari'], { at: NOW, by: '小川 直樹' }).board;
   const no = L.listingsOf(b, 'A').find((l) => l.site === 'yahoo').listingNo;
   assert.deepEqual(L.filterBoard(L.boardRows(rows(), b, NOW), { q: no }).map((r) => r.unit.code), ['A']);
   const log = L.workLog(b);
-  assert.deepEqual(log.map((w) => [w.at, w.by, w.sites, w.count]), [[NOW, '小川 直樹', ['mercari'], 2], [day(1), '中島 里奈', ['yahoo', 'rakuten'], 1]]);
+  assert.deepEqual(log.map((w) => [w.at, w.by, w.sites, w.count]), [[NOW, '小川 直樹', ['mercari'], 2], [day(1), '中島 里奈', ['yahoo', 'rakuma'], 1]]);
 });

@@ -1,7 +1,7 @@
 // 発送（たたき）: 売れた商品を、購入者へ発送する画面。出品する人とは別の人が使う（2026-12-02 設計者から）。
 // 週のサイクル: 日曜にオークションが終わり、月曜に発送する。出品先で絞り込める。
 // 設計者の想定する流れ（2026-12-02）に合わせ、手順のタブで1つずつ出す:
-//   ① 落札状況確認（ヤフオクは落札状況をAPIで取得、ほかは管理画面を見て販売済みにする）→ ② 梱包（1つずつ。箱に入れる前にQRで照合。配送業者・追跡番号）→ 発送待ち
+//   ① 落札状況確認（ヤフオクは落札状況をAPIで取得、ラクマ・メルカリは管理画面を見て販売済みにする）→ ② 梱包（1つずつ。箱に入れる前にQRで照合。配送業者・追跡番号）→ 発送待ち
 //   → ③ 集荷（ヤマトなどが来たら、配送業者ごとにまとめて渡す）→ 発送済み → ④ 発送連絡（出品先の管理画面で、落札者に連絡）→ 完了
 // 業者（アプレ・スターバイヤーズ）は、販売管理・発送まで業者が行うので、この画面には出さない（売れた・売れ残りは「出品状況」で記録）。
 // ロジックは src/listingShip.js・src/auctionResults.js・src/salesCycle.js。業者（アプレ・スターバイヤーズ）へ商品を渡すのは「出荷」（業務としては出品作業）で、「出品する」の画面で行う。
@@ -28,7 +28,7 @@ const table = (head, body, cols, empty) => `<div class="overflow-x-auto"><table 
   ${body || `<tr><td colspan="${cols}" class="text-slate-400 p-3">${empty}</td></tr>`}</tbody></table></div>`;
 
 const STEPS = [
-  ['confirm', '① 落札状況確認', 'ヤフオクはAPI・ほかは管理画面'],
+  ['confirm', '① 落札状況確認', 'ヤフオクはAPI・ラクマ・メルカリは管理画面'],
   ['pack', '② 梱包', '1つずつ → 発送待ち'],
   ['pickup', '③ 集荷', 'ヤマトなどに渡す → 発送済み'],
   ['notify', '④ 発送連絡', '管理画面で落札者に'],
@@ -38,18 +38,18 @@ const STEPS = [
 // ① 落札状況確認（公開中の出品）。ヤフオクは、終わったオークションの落札状況をAPIで取得する
 function confirmStep(list, units, ended, site, today, soldOpen, nowLocal) {
   const showApi = site === 'yahoo'; // 出品先でヤフオクを選んだときだけ（2026-12-02）
-  return `<div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg mr-2">落札状況確認（公開中 ${list.length}点）${helpIcon('公開中の出品です（公開待ちは除く）。\\nヤフオク: 日曜にオークションが終わったら「落札状況を取得」。落札されたものは ② 梱包へ（落札額・落札者つき）。落札されなかったものは「落札なし」になり、出品する画面から再出品できます。\\n楽天など: 管理画面で売れたものを見て、「販売済みにする」を押します。\\n同じ商品をほかの出品先にも出していたら、そちらは「取り下げ待ち」になります（出品状況の要対応）。')}</h2>
+  return `<div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg mr-2">落札状況確認（公開中 ${list.length}点）${helpIcon('公開中の出品です（公開待ちは除く）。\\nヤフオク: 日曜にオークションが終わったら「落札状況を取得」。落札されたものは ② 梱包へ（落札額・落札者つき）。落札されなかったものは「落札なし」になり、出品する画面から再出品できます。\\nラクマなど: 管理画面で売れたものを見て、「販売済みにする」を押します。\\n同じ商品をほかの出品先にも出していたら、そちらは「取り下げ待ち」になります（出品状況の要対応）。')}</h2>
       ${showApi ? `<button class="b b-pri" data-sh-fetch ${ended ? '' : 'disabled'}>ヤフオクの落札状況を取得（API）${ended ? `<span class="ml-1 text-xs font-normal">終わったオークション ${ended}点</span>` : ''}</button>` : ''}</div>
     ${table(['商品', '出品先', '公開・終了', '<span class="block text-right">価格</span>', ''], list.map((l) => {
       const done = l.endsOn && l.endsOn < today;
       return `<tr class="border-b ${done ? 'bg-amber-50/60' : ''}"><td class="!whitespace-normal min-w-[12rem]">${item(l, units)}</td><td>${siteCell(l)}</td>
         <td class="text-xs">${l.startsOn ? `公開 ${weekLabel(l.startsOn)}` : `出品 ${esc(mdTime(l.listedAt))}`}${l.endsOn ? `<div class="${done ? 'font-bold text-amber-800' : ''}">${done ? '終了' : '終了予定'} ${weekLabel(l.endsOn)}</div>` : ''}</td>
         <td class="text-right">${yen(l.price)}</td>
-        <td><button class="b b-sec !min-h-[34px] !py-1 text-sm" data-sh-sold="${esc(l.id)}">${l.site === 'yahoo' ? '落札済みにする' : '販売済みにする'}</button></td></tr>
+        <td><button class="b b-sec !min-h-[34px] !py-1 text-sm" data-sh-sold="${esc(l.id)}">落札済みにする</button></td></tr>
         ${soldOpen === l.id ? `<tr class="bg-slate-50 border-b"><td colspan="5"><div class="flex flex-wrap items-end gap-3 p-2">
-          <label class="text-sm font-bold">${l.site === 'yahoo' ? '落札額' : '売れた金額'}${moneyInputHtml({ attrs: `data-sh-sold-price="${esc(l.id)}"`, value: 0, placeholder: String(l.price), cls: 'inp mt-1 font-normal !w-40' })}</label>
-          <label class="text-sm font-bold">${l.site === 'yahoo' ? '落札日時' : '売れた日時'}<input type="datetime-local" class="inp mt-1 font-normal !w-56" data-sh-sold-at="${esc(l.id)}" value="${esc(nowLocal)}" /></label>
-          <button class="b b-pri" data-sh-sold-ok="${esc(l.id)}">${l.site === 'yahoo' ? '落札済みにする' : '販売済みにする'}</button><button class="b b-sec" data-sh-sold-cancel>やめる</button></div></td></tr>` : ''}`;
+          <label class="text-sm font-bold">落札額${moneyInputHtml({ attrs: `data-sh-sold-price="${esc(l.id)}"`, value: 0, placeholder: String(l.price), cls: 'inp mt-1 font-normal !w-40' })}</label>
+          <label class="text-sm font-bold">落札日時<input type="datetime-local" class="inp mt-1 font-normal !w-56" data-sh-sold-at="${esc(l.id)}" value="${esc(nowLocal)}" /></label>
+          <button class="b b-pri" data-sh-sold-ok="${esc(l.id)}">落札済みにする</button><button class="b b-sec" data-sh-sold-cancel>やめる</button></div></td></tr>` : ''}`;
     }).join(''), 5, '公開中の出品はありません。')}`;
 }
 
@@ -81,7 +81,7 @@ function pickupStep(list, units) {
 
 // ④ 発送連絡: 出品先の管理画面で、落札者に発送の連絡（追跡番号）をしたら「連絡した」
 function notifyStep(list, units) {
-  return `<h2 class="font-bold text-lg">発送連絡待ち（${list.length}点）${helpIcon('発送した商品です。ヤフオク・楽天などの管理画面で、落札者に発送の連絡（追跡番号）をしたら「連絡した」を押します。\\n出品番号・追跡番号は、押すと全体を選べます（コピー用）。')}</h2>
+  return `<h2 class="font-bold text-lg">発送連絡待ち（${list.length}点）${helpIcon('発送した商品です。ヤフオク・ラクマなどの管理画面で、落札者に発送の連絡（追跡番号）をしたら「連絡した」を押します。\\n出品番号・追跡番号は、押すと全体を選べます（コピー用）。')}</h2>
     ${table(['商品', '出品先・出品番号', '落札者・購入者', '配送業者・追跡番号', '発送', ''], list.map((l) => `<tr class="border-b"><td class="!whitespace-normal min-w-[12rem]">${item(l, units)}</td><td>${siteCell(l)}</td>
       <td class="font-bold">${esc(l.buyer || '−')}</td><td>${esc(carrierOf(l.carrier)?.label ?? '')}<div class="font-mono select-all">${esc(l.tracking || '（なし）')}</div></td>
       <td class="text-xs">${esc(mdTime(l.shippedAt))} ${esc(l.shippedBy ?? '')}</td>

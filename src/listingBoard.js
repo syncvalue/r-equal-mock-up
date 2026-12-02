@@ -1,5 +1,5 @@
-// 出品の記録（たたき。画面は「出品する」prepTab.js・「出品状況」listingTab.js）。1つの商品を、複数の出品先に同時に出品できる形（ヤフオクと楽天の両方に出す、など）を試す。
-// 出品先は2種類: Web（ヤフオク・楽天・メルカリ。同時にいくつでも。ヤフオク・楽天は、APIで出品する。メルカリは、倉庫担当が管理画面で出品して、ここに記録する）／
+// 出品の記録（たたき。画面は「出品する」prepTab.js・「出品状況」listingTab.js）。1つの商品を、複数の出品先に同時に出品できる形（ヤフオクとラクマの両方に出す、など）を試す。
+// 出品先は2種類: Web（ヤフオク・ラクマ・メルカリ。同時にいくつでも。ヤフオク・ラクマは、APIで出品する。メルカリは、倉庫担当が管理画面で出品して、ここに記録する）／
 // 商品を渡す（アプレ・スターバイヤーズ。指定の形式の出品リストと商品を一緒に渡す。商品が倉庫を出るので、1か所だけ）。
 // 先に売れた出品先が優先。ほかの出品先は「取り下げ待ち」になり、取り下げが間に合わず後から売れたら、その購入者にキャンセルの連絡をする。
 // たたき（検討用）なので、既存の出品・売上の記録（warehouse.js の records）とは連動しない。保存も別（LISTING_KEY）。
@@ -14,7 +14,7 @@ export const LISTING_KEY = 'rq-mock-listings';
 export const SITES = [
   // api: 出品だけをAPIで行う（2026-12-02。出品の手間を減らすため。売れた・取り下げなどの出品状況は、APIで取り込まない）。noLabel: APIが返す出品番号の呼び方
   { key: 'yahoo', label: 'ヤフオク', how: 'web', api: true, noLabel: 'オークションID' },
-  { key: 'rakuten', label: '楽天', how: 'web', api: true, noLabel: '商品番号' },
+  { key: 'rakuma', label: 'ラクマ', how: 'web', api: true, noLabel: '商品ID' }, // 楽天＝ラクマ（2026-12-02）。ヤフオク・ラクマ・メルカリとも、オークション形式だけで出す
   { key: 'mercari', label: 'メルカリ', how: 'web' },
   // vendorShips: 商品登録から販売管理・発送まで、業者が行う（売れても、自分たちで発送しない。2026-12-02）
   { key: 'apre', label: 'アプレ', how: 'sheet', vendorShips: true },
@@ -26,11 +26,11 @@ const isSheet = (key) => siteOf(key)?.how === 'sheet';
 export const viaOf = (key) => (siteOf(key)?.api ? 'api' : isSheet(key) ? 'sheet' : 'manual');
 export const VIA_LABEL = { api: 'API', manual: '手で記録', sheet: '出荷した' };
 
-// 出品APIの代わり（モック）。出品番号を返す。ヤフオクはオークションID（英字1文字＋10桁）、楽天は商品番号（8桁）。形式は仮
+// 出品APIの代わり（モック）。出品番号を返す。ヤフオクはオークションID（英字1文字＋10桁）、ラクマは商品番号（8桁）。形式は仮
 export function mockApiListingNo(site, seq, at) {
   const h = (seq * 2654435761 + Math.floor(at / 1000)) % 8999999999;
   if (site === 'yahoo') return `${'xwbtk'[seq % 5]}${String(1000000000 + h).slice(0, 10)}`;
-  if (site === 'rakuten') return String(10000000 + ((seq * 7919 + Math.floor(at / 1000)) % 89999999));
+  if (site === 'rakuma') return String(10000000 + ((seq * 7919 + Math.floor(at / 1000)) % 89999999));
   return undefined;
 }
 
@@ -55,7 +55,9 @@ export const emptyBoard = () => ({ listings: [], batches: [], drafts: [], seq: 0
 export const loadBoard = () => {
   try {
     const v = JSON.parse(localStorage.getItem(LISTING_KEY));
-    return v && Array.isArray(v.listings) ? { ...v, drafts: Array.isArray(v.drafts) ? v.drafts : [] } : null;
+    if (!v || !Array.isArray(v.listings)) return null;
+    const listings = v.listings.map((l) => (l.site === 'rakuten' ? { ...l, site: 'rakuma' } : l)); // 楽天は、ラクマに変えた（2026-12-02）。以前の保存を読み替える
+    return { ...v, listings, drafts: Array.isArray(v.drafts) ? v.drafts : [] };
   } catch {
     return null;
   }
@@ -261,7 +263,7 @@ export const sheetFileName = (batch) => `出品リスト_${siteOf(batch.site)?.l
 
 // ---- 見本 ---------------------------------------------------------------------------
 // 既存の記録（出品中・委託中・売却済み）から、たたき用の出品の記録を作る。どの倉庫にも、複数出品・取り下げ待ち・キャンセル連絡待ちの例が出るようにする
-const FROM_CHANNEL = { mercari: 'mercari', yahoo: 'yahoo', rakuma: 'rakuten' };
+const FROM_CHANNEL = { mercari: 'mercari', yahoo: 'yahoo', rakuma: 'rakuma' };
 const HOUR = 3600000;
 export function demoBoard(rows, master, now = Date.now()) {
   const listings = [];
@@ -285,10 +287,10 @@ export function demoBoard(rows, master, now = Date.now()) {
     if (r.stage === 'listed') {
       const site = FROM_CHANNEL[rec.channel];
       if (!site) return;
-      // ヤフオクと楽天の両方に出している。ヤフオクは、出品した週の月曜に公開・日曜に終了（終わったオークションの落札状況を、APIで取得して試せる）
-      const week = (s) => (s === 'yahoo' ? { startsOn: mondayOf(dateKey(new Date(rec.listedAt))), endsOn: addDays(mondayOf(dateKey(new Date(rec.listedAt))), 6) } : {});
+      // ヤフオクとラクマの両方に出している。ヤフオクは、出品した週の月曜に公開・日曜に終了（終わったオークションの落札状況を、APIで取得して試せる）
+      const week = () => ({ startsOn: mondayOf(dateKey(new Date(rec.listedAt))), endsOn: addDays(mondayOf(dateKey(new Date(rec.listedAt))), 6) }); // どの出品先もオークション
       push({ ...base, site, status: 'active', ...week(site) });
-      const other = site === 'yahoo' ? 'rakuten' : 'yahoo';
+      const other = site === 'yahoo' ? 'rakuma' : 'yahoo';
       push({ ...base, site: other, status: 'active', listedAt: rec.listedAt + HOUR, ...week(other) });
     } else if (r.stage === 'consigned') {
       const site = (handIdx[wh] = (handIdx[wh] ?? 0) + 1) % 2 ? 'apre' : 'starbuyers';
@@ -302,7 +304,7 @@ export function demoBoard(rows, master, now = Date.now()) {
       const i = (soldIdx[wh] = (soldIdx[wh] ?? -1) + 1);
       const shipped = now - rec.soldAt > 7 * 86400000 ? { shippedAt: Math.min(now, rec.soldAt + 86400000), shippedBy: '山本 大地', carrier: 'yamato', tracking: `4321-${String(rec.soldAt).slice(-8, -4)}-${String(rec.soldAt).slice(-4)}` } : {}; // 1週間より前に売れたものは、発送済み
       push({ ...base, site, status: 'sold', soldAt: rec.soldAt, ...shipped });
-      const other = { ...base, site: site === 'yahoo' ? 'rakuten' : 'yahoo' };
+      const other = { ...base, site: site === 'yahoo' ? 'rakuma' : 'yahoo' };
       if (i === 0) push({ ...other, status: 'withdraw' }); // ほかで売れたので、取り下げ待ち
       if (i === 1) push({ ...other, status: 'cancel', soldAt: Math.min(now, rec.soldAt + 2 * HOUR) }); // 取り下げが間に合わず、後から落札された
       if (i === 2) push({ ...other, status: 'withdrawn', closedAt: Math.min(now, rec.soldAt + HOUR) });

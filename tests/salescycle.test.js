@@ -34,11 +34,11 @@ test('週のサイクル: 月曜に公開（オークション開始）→ 日�
   assert.equal(C.mondayOf('2026-12-02'), '2026-11-30'); // その週の月曜（出荷日の目安）
 });
 
-test('出品の登録: 次の月曜の公開に向けて登録（予約）する。ヤフオクは日曜に終了。公開までは「公開待ち」', () => {
+test('出品の登録: 次の月曜の公開に向けて登録（予約）する。ヤフオク・ラクマ・メルカリとも、日曜に終了（オークション）。公開までは「公開待ち」', () => {
   const r = P.listDraft(readyDraft(L.emptyBoard(), 'A'), rows(), 'A', { at: NOW, by: '中島 里奈', publish: '2026-12-07' });
   assert.ok(r.ok);
   const ls = L.listingsOf(r.board, 'A');
-  assert.deepEqual(ls.map((l) => [l.site, l.startsOn, l.endsOn ?? null]), [['yahoo', '2026-12-07', '2026-12-13'], ['rakuten', '2026-12-07', null]]);
+  assert.deepEqual(ls.map((l) => [l.site, l.startsOn, l.endsOn ?? null]), [['yahoo', '2026-12-07', '2026-12-13'], ['rakuma', '2026-12-07', '2026-12-13']]);
   assert.ok(ls.every((l) => l.listingNo)); // 予約の時点で、出品番号が返る（モック）
   const before = L.boardRows(rows(), r.board, NOW).find((x) => x.unit.code === 'A');
   assert.equal(before.state.key, 'scheduled');
@@ -54,9 +54,9 @@ test('発送: 売れて（販売済み）、まだ発送していないものは
   b = P.listDraft(readyDraft(b, 'B'), rows(), 'B', { at: day(10), publish: '2026-11-23' }).board;
   const id = (code, site) => L.listingsOf(b, code).find((l) => l.site === site).id;
   b = L.markSold(b, id('A', 'yahoo'), { at: day(3) }).board;
-  b = L.markSold(b, id('A', 'rakuten'), { at: day(2) }).board; // 二重に売れた（キャンセル連絡）
-  b = L.markSold(b, id('B', 'rakuten'), { at: day(2) }).board;
-  assert.deepEqual(S.awaitingPack(b, rows()).map((l) => [l.code, l.site]), [['A', 'yahoo'], ['B', 'rakuten']]);
+  b = L.markSold(b, id('A', 'rakuma'), { at: day(2) }).board; // 二重に売れた（キャンセル連絡）
+  b = L.markSold(b, id('B', 'rakuma'), { at: day(2) }).board;
+  assert.deepEqual(S.awaitingPack(b, rows()).map((l) => [l.code, l.site]), [['A', 'yahoo'], ['B', 'rakuma']]);
 });
 
 test('見本: 1週間より前に売れたものは発送済み、最近売れたものは梱包待ち', () => {

@@ -1,5 +1,5 @@
 // 出品する（たたき）: 出品の作業だけの画面。
-// Webに出品する: QRで商品を特定 → タイトル・説明文・出品用の写真・価格・出品先をそろえる → そろったら、ヤフオク・楽天へAPIで出品（メルカリは記録）。
+// Webに出品する: QRで商品を特定 → タイトル・説明文・出品用の写真・価格・出品先をそろえる → そろったら、ヤフオク・ラクマへAPIで出品（メルカリは記録）。
 // 業者へ出荷: QRで続けて読み取り、アプレ・スターバイヤーズの出品リスト（CSV）を出力して、出荷した記録をつける（業者への出荷は、ヤフオクでいう出品作業にあたる。2026-12-02）。
 // 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
 import { SITES, siteOf, listingsOf, unlistedStock } from '../src/listingBoard.js';
@@ -22,7 +22,7 @@ const scanBox = (ps, placeholder, waiting) => `<div class="flex gap-2"><button c
     <button class="b b-sec !min-h-[36px] !py-1 text-sm" data-sample>見本の在庫を入れる</button></div>`}`;
 
 const modeSwitch = (mode) => `<div class="inline-flex rounded-xl border bg-white p-1 gap-1">
-  ${[['web', 'Webに出品する', 'ヤフオク・楽天（API）・メルカリ'], ['sheet', '業者へ出荷', 'アプレ・スターバイヤーズ']].map(([k, l, s]) => `<button class="rounded-lg px-4 py-2 text-left ${mode === k ? 'bg-teal-700 text-white' : 'hover:bg-slate-100'}" data-pp-mode="${k}"><span class="block font-bold">${l}</span><span class="text-xs ${mode === k ? 'text-teal-100' : 'text-slate-500'}">${s}</span></button>`).join('')}
+  ${[['web', 'Webに出品する', 'ヤフオク・ラクマ（API）・メルカリ'], ['sheet', '業者へ出荷', 'アプレ・スターバイヤーズ']].map(([k, l, s]) => `<button class="rounded-lg px-4 py-2 text-left ${mode === k ? 'bg-teal-700 text-white' : 'hover:bg-slate-100'}" data-pp-mode="${k}"><span class="block font-bold">${l}</span><span class="text-xs ${mode === k ? 'text-teal-100' : 'text-slate-500'}">${s}</span></button>`).join('')}
 </div>`;
 
 // ---- Webに出品する ------------------------------------------------------------------
@@ -75,7 +75,7 @@ function editor(d, u, board, cyc) {
     <div class="rounded-lg bg-slate-50 p-3 space-y-2">
       <div class="flex flex-wrap gap-2 text-sm">${Object.entries(CHECKS).map(([k, l]) => `<span class="${miss.includes(k) ? 'text-amber-700' : 'text-teal-700'} font-bold">${miss.includes(k) ? '□' : '✓'} ${l}</span>`).join('')}</div>
       <button class="b b-pri w-full text-lg" data-pp-list="${esc(d.code)}" ${miss.length ? 'disabled' : ''}>${miss.length ? `あと${miss.length}つ（${esc(miss.map((k) => CHECKS[k]).join('・'))}）` : `${weekLabel(cyc.publish)}の公開に登録する（${esc(d.sites.map((k) => siteOf(k).label).join('・'))}）`}</button>
-      ${api ? `<div class="text-xs text-slate-500">${esc(api)}: APIで、${weekLabel(cyc.publish)}に公開する出品として登録します（予約。ヤフオクのオークションは ${weekLabel(cyc.end)} に終了）。出品番号と、登録した人（あなた）・日時が記録されます。</div>` : ''}
+      ${api ? `<div class="text-xs text-slate-500">${esc(api)}: APIで、${weekLabel(cyc.publish)}に公開する出品として登録します（予約。オークションは ${weekLabel(cyc.end)} に終了）。出品番号と、登録した人（あなた）・日時が記録されます。</div>` : ''}
       ${manual ? `<div class="text-xs text-slate-500">${esc(manual)}: 管理画面で出品してから押してください（出品した記録だけ残します）。</div>` : ''}
     </div>
   </section>`;
@@ -103,7 +103,7 @@ function webMode(rows, board, ps, cyc) {
     </div>
     ${d && u ? editor(d, u, board, cyc) : `<section class="rounded-xl border-2 border-dashed bg-white p-10 text-center text-slate-500 space-y-3">
       <div class="text-4xl">📷</div><div class="font-bold text-lg text-slate-700">出品する商品の、シールのQRを読み取ってください</div>
-      <div class="text-sm">読み取ると、ここで、タイトル・説明文・出品用の写真・価格・出品先をそろえます。<br />そろったら、次の月曜（${weekLabel(cyc.publish)}）の公開に向けて、ヤフオク・楽天にAPIで登録します。</div>
+      <div class="text-sm">読み取ると、ここで、タイトル・説明文・出品用の写真・価格・出品先をそろえます。<br />そろったら、次の月曜（${weekLabel(cyc.publish)}）の公開に向けて、ヤフオク・ラクマにAPIで登録します。</div>
       <button class="b b-pri" data-pp-cam>QRで読む</button></section>`}
   </div>`;
 }
@@ -136,7 +136,7 @@ function sheetMode(rows, board, ps) {
 // rows: 自分の倉庫の buildRows／board: 出品の記録と準備／ps: { mode: web・sheet, open: 開いている準備の商品No., cart, sites, last }
 export function prepTab(rows, board, ps, now = Date.now()) {
   const cyc = cycleFor(now);
-  return `<div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。出品したあとの確認は「出品状況」、売れた商品の発送は「発送」へ。ヤフオク・楽天のAPIはモックです（仮の出品番号を作ります）。</div>
+  return `<div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。出品したあとの確認は「出品状況」、売れた商品の発送は「発送」へ。ヤフオク・ラクマのAPIはモックです（仮の出品番号を作ります）。</div>
   <div class="flex flex-wrap items-center gap-x-6 gap-y-2">${modeSwitch(ps.mode)}
     <div class="rounded-xl border bg-white px-4 py-2"><div class="text-xs text-slate-500">次の公開（オークション開始）</div><div class="font-bold text-lg">${weekLabel(cyc.publish)} <span class="text-sm font-normal text-slate-500">→ 終了 ${weekLabel(cyc.end)} → 発送 ${weekLabel(cyc.ship)}</span>${helpIcon('週のサイクル: 月曜に公開（オークション開始）→ 日曜に終了 → 次の月曜に発送。\n今週登録した商品は、次の月曜にまとめて公開されます。')}</div></div></div>
   ${ps.mode === 'sheet' ? sheetMode(rows, board, ps) : webMode(rows, board, ps, cyc)}`;
