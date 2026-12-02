@@ -2,7 +2,7 @@
 // Webに出品する: QRで商品を特定 → タイトル・説明文・出品用の写真・価格・出品先をそろえる → そろったら、ヤフオクへAPIで出品（メルカリは記録）。
 // 業者へ出荷: QRで続けて読み取り、アプレ・スターバイヤーズの出品リスト（CSV）を出力して、出荷した記録をつける（業者への出荷は、ヤフオクでいう出品作業にあたる。2026-12-02）。
 // 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
-import { SITES, siteOf, listingsOf, unlistedStock } from '../src/listingBoard.js';
+import { SITES, siteOf, listingsOf, unlistedStock, roundsByCode } from '../src/listingBoard.js';
 import { CHECKS, MAX_PHOTOS, WEB_SITES, draftsOf, draftOf, draftProblems } from '../src/listingPrep.js';
 import { moneyInputHtml } from '../src/moneyInput.js';
 import { photoOf } from '../src/image.js';
@@ -42,6 +42,7 @@ function draftList(drafts, units, open) {
 }
 
 function editor(d, u, board, cyc) {
+  const rounds = roundsByCode(board, d.code); // 出品先ごとの、これまでの出品回数
   const miss = draftProblems(d);
   const listed = listingsOf(board, d.code).filter((l) => l.status === 'active').map((l) => siteOf(l.site).label);
   const api = d.sites.filter((k) => siteOf(k).api).map((k) => siteOf(k).label).join('・');
@@ -72,7 +73,7 @@ function editor(d, u, board, cyc) {
     ${step(3, '開始価格・最低落札価格・出品先', !miss.includes('price') && !miss.includes('sites'), `
       <div class="flex flex-wrap gap-3"><label class="block text-sm font-bold w-48">開始価格${moneyInputHtml({ attrs: `data-pp-price="${esc(d.code)}"`, value: d.price, cls: 'inp mt-1 font-normal' })}</label>
       <label class="block text-sm font-bold w-56">最低落札価格<span class="font-normal text-xs text-slate-500">（目安: 原価の1.3倍）</span>${moneyInputHtml({ attrs: `data-pp-min="${esc(d.code)}"`, value: d.minPrice ?? 0, cls: 'inp mt-1 font-normal' })}</label></div>
-      <div class="flex flex-wrap gap-1 mt-2">${WEB_SITES.map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${d.sites.includes(s.key) ? 'on' : ''}" data-pp-site="${s.key}">${d.sites.includes(s.key) ? '✓ ' : ''}${esc(s.label)}<span class="text-[10px] font-normal ml-1">${s.api ? 'API' : '手で記録'}</span></button>`).join('')}</div>`)}
+      <div class="flex flex-wrap gap-1 mt-2">${WEB_SITES.map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${d.sites.includes(s.key) ? 'on' : ''}" data-pp-site="${s.key}">${d.sites.includes(s.key) ? '✓ ' : ''}${esc(s.label)}<span class="text-[10px] font-normal ml-1">${s.api ? 'API' : '手で記録'}・${(rounds[s.key] ?? 0) + 1}回目</span></button>`).join('')}</div>`)}
     <div class="rounded-lg bg-slate-50 p-3 space-y-2">
       <div class="flex flex-wrap gap-2 text-sm">${Object.entries(CHECKS).map(([k, l]) => `<span class="${miss.includes(k) ? 'text-amber-700' : 'text-teal-700'} font-bold">${miss.includes(k) ? '□' : '✓'} ${l}</span>`).join('')}</div>
       <button class="b b-pri w-full text-lg" data-pp-list="${esc(d.code)}" ${miss.length ? 'disabled' : ''}>${miss.length ? `あと${miss.length}つ（${esc(miss.map((k) => CHECKS[k]).join('・'))}）` : `${weekLabel(cyc.publish)}の公開に登録する（${esc(d.sites.map((k) => siteOf(k).label).join('・'))}）`}</button>

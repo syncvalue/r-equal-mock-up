@@ -71,6 +71,11 @@ export const saveBoard = (b) => {
 };
 
 export const listingsOf = (board, code) => board.listings.filter((l) => l.code === code);
+// 何回目の出品か（出品先ごと。2026-12-02）。同じ商品・同じ出品先の出品を、出品した順に数える（取り下げ・落札なしも数える）
+const seqNo = (l) => Number(String(l.id).replace(/\D/g, '')) || 0;
+export const roundOf = (board, l) => board.listings.filter((x) => x.code === l.code && x.site === l.site && (x.listedAt < l.listedAt || (x.listedAt === l.listedAt && seqNo(x) <= seqNo(l)))).length;
+// 商品ごとの、出品先ごとの出品回数
+export const roundsByCode = (board, code) => listingsOf(board, code).reduce((m, l) => ({ ...m, [l.site]: (m[l.site] ?? 0) + 1 }), {});
 const open = (ls) => ls.filter((l) => l.status === 'active');
 
 // 出品先の組み合わせの問題（なければ null）
@@ -321,6 +326,7 @@ export function demoBoard(rows, master, now = Date.now()) {
     const mon = i % 3 === 0 ? addDays(thisMon, -7) : thisMon;
     const at = new Date(`${addDays(mon, -3)}T15:00:00`).getTime(); // 公開の前の週に登録した
     const base = { code: r.unit.code, price: Math.max(1000, Math.round((suggestPrice(r.unit) * 0.6) / 1000) * 1000), minPrice: suggestPrice(r.unit), listedAt: at, startsOn: mon, endsOn: addDays(mon, 6), status: 'active' }; // 開始価格は低めに、最低落札価格は目安
+    if (i % 4 === 1) push({ ...base, site: 'yahoo', listedAt: at - 14 * 86400000, startsOn: addDays(mon, -14), endsOn: addDays(mon, -8), status: 'unsold', bidders: 0, closedAt: at - 8 * 86400000 }); // 前に出して、落札なし（今回が2回目）
     push({ ...base, site: 'yahoo' });
     if (i % 2 === 0) push({ ...base, site: i % 4 === 0 ? 'rakuma' : 'mercari', listedAt: at + HOUR });
   });

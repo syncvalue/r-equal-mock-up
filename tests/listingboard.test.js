@@ -181,3 +181,12 @@ test('出品番号で探せる。出品作業の記録（誰が・いつ・ど�
   const log = L.workLog(b);
   assert.deepEqual(log.map((w) => [w.at, w.by, w.sites, w.count]), [[NOW, '小川 直樹', ['mercari'], 2], [day(1), '中島 里奈', ['yahoo', 'rakuma'], 1]]);
 });
+
+test('何回目の出品か: 出品先ごとに数える（取り下げ・落札なしも、出品した回数に入る）', () => {
+  let b = list(L.emptyBoard(), ['A'], ['yahoo', 'mercari']).board;
+  b = L.markUnsold(b, L.listingsOf(b, 'A').find((l) => l.site === 'yahoo').id, { at: NOW });
+  b = list(b, ['A'], ['yahoo'], { at: NOW + 1000 }).board;
+  const ls = L.listingsOf(b, 'A');
+  assert.deepEqual(ls.map((l) => [l.site, L.roundOf(b, l)]), [['yahoo', 1], ['mercari', 1], ['yahoo', 2]]);
+  assert.deepEqual(L.roundsByCode(b, 'A'), { yahoo: 2, mercari: 1 });
+});

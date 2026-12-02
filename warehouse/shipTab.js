@@ -3,7 +3,7 @@
 // ヤフオクは、終わったオークションの落札状況をAPIで取得（ストア全体）。ラクマ・メルカリは、管理画面を見て手で「落札済みにする」。
 // 業者（アプレ・スターバイヤーズ）も、ここで記録する。業者から届く売れたリスト（郵送など）を見て、同じ内容（落札額・落札日時・支払い方法）を入れる。売れ残って戻ってきたら「売れ残り」（2026-12-02）。
 // ロジックは src/auctionResults.js・src/salesCycle.js。
-import { SITES, siteOf } from '../src/listingBoard.js';
+import { SITES, siteOf, roundOf } from '../src/listingBoard.js';
 import { confirmRows, endedAuctions, bySite, PAYMENT_METHODS, paymentOf, unsoldLabel, canCloseAuction } from '../src/auctionResults.js';
 import { cycleFor, mondayOf, weekLabel } from '../src/salesCycle.js';
 import { dateOf } from '../src/warehouse.js';
@@ -17,13 +17,13 @@ const localDateTime = (ms) => { const d = new Date(ms); const p = (n) => String(
 const lastMsg = (last) => (last ? `<div class="text-sm rounded px-2 py-1 font-bold ${last.ok ? 'bg-teal-50 text-teal-800' : 'bg-rose-50 text-rose-700'}">${last.ok ? '✓' : '⚠'} ${esc(last.text)}</div>` : '');
 const no = (l) => (l.listingNo ? `<div class="text-[11px] font-mono text-slate-500 select-all">${esc(siteOf(l.site).noLabel)} ${esc(l.listingNo)}</div>` : '');
 const item = (l, units) => `<div class="font-bold">${esc(units.get(l.code)?.name ?? l.code)}</div><div class="text-xs text-slate-500 font-mono">${esc(l.code)}</div>`;
-const siteCell = (l) => `<div class="font-bold">${esc(siteOf(l.site).label)}</div>${no(l)}`;
+const siteCell = (l, board) => `<div class="font-bold">${esc(siteOf(l.site).label)} <span class="text-[11px] font-normal rounded bg-slate-100 px-1">${roundOf(board, l)}回目</span></div>${no(l)}`;
 const table = (head, body, cols, empty) => `<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b">${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>
   ${body || `<tr><td colspan="${cols}" class="text-slate-400 p-3">${empty}</td></tr>`}</tbody></table></div>`;
 
 
 // ① 落札・販売状況管理（公開中の出品）。ヤフオクは、終わったオークションの落札状況をAPIで取得する
-function confirmStep(list, units, ended, site, today, soldOpen, nowLocal, onlyOpen) {
+function confirmStep(list, units, ended, site, today, soldOpen, nowLocal, onlyOpen, board) {
   const showApi = site === 'yahoo'; // 出品先でヤフオクを選んだときだけ（2026-12-02）
   const openN = list.filter((l) => l.status === 'active').length;
   const status = (l) => (l.status === 'sold' ? `<span class="font-bold text-teal-700">✓ 落札済み</span>${l.soldVia === 'api' ? ' <span class="text-[10px] rounded bg-indigo-100 text-indigo-800 px-1 font-bold">API</span>' : ''}<div class="text-[11px]">${yen(l.soldPrice ?? l.price)}／${esc(mdTime(l.soldAt))}${l.payment ? `／${esc(paymentOf(l.payment)?.label ?? '')}` : ''}${Number.isInteger(l.bidders) ? `／入札 ${l.bidders}人` : ''}</div>`
@@ -35,7 +35,7 @@ function confirmStep(list, units, ended, site, today, soldOpen, nowLocal, onlyOp
     ${table(['商品', '出品先', '公開・終了', '<span class="block text-right">開始・最低落札価格</span>', '状態', ''], list.map((l) => {
       const open = l.status === 'active';
       const done = open && l.endsOn && l.endsOn < today;
-      return `<tr class="border-b ${done ? 'bg-amber-50/60' : open ? '' : 'bg-slate-50 text-slate-600'}"><td class="!whitespace-normal min-w-[12rem]">${item(l, units)}</td><td>${siteCell(l)}</td>
+      return `<tr class="border-b ${done ? 'bg-amber-50/60' : open ? '' : 'bg-slate-50 text-slate-600'}"><td class="!whitespace-normal min-w-[12rem]">${item(l, units)}</td><td>${siteCell(l, board)}</td>
         <td class="text-xs">${l.startsOn ? `公開 ${weekLabel(l.startsOn)}` : `出品 ${esc(mdTime(l.listedAt))}`}${l.endsOn ? `<div class="${done ? 'font-bold text-amber-800' : ''}">${l.endsOn < today ? '終了' : '終了予定'} ${weekLabel(l.endsOn)}</div>` : ''}</td>
         <td class="text-right">${yen(l.price)}${l.minPrice ? `<div class="text-[11px] text-slate-500">最低 ${yen(l.minPrice)}</div>` : ''}</td>
         <td class="text-xs">${status(l)}</td>
@@ -70,6 +70,6 @@ export function shipTab(rows, board, sh, now = Date.now()) {
   </div>
   <div class="flex flex-wrap items-center gap-1"><span class="text-sm font-bold mr-1">出品先</span>${chip('', 'すべて')}${SITES.map((s) => chip(s.key, s.label)).join('')}</div>
   ${lastMsg(sh.last)}
-  <section class="rounded-xl border bg-white p-4 space-y-3">${confirmStep(list, units, endedAuctions(board, rows, today).length, site, today, sh.soldOpen ?? '', localDateTime(now), Boolean(sh.onlyOpen))}</section>`;
+  <section class="rounded-xl border bg-white p-4 space-y-3">${confirmStep(list, units, endedAuctions(board, rows, today).length, site, today, sh.soldOpen ?? '', localDateTime(now), Boolean(sh.onlyOpen), board)}</section>`;
 }
 const addSun = (mon) => { const [y, m, d] = mon.split('-').map(Number); const x = new Date(y, m - 1, d + 6); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
