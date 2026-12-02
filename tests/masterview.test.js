@@ -28,7 +28,7 @@ test('マスタの切り替え: 左側の開閉式メニュー。初めは閉じ
   assert.ok(closed.includes('data-menu-open') && !closed.includes('data-master=') && !closed.includes('メインメニュー'));
   assert.ok(/マスタ管理 › 営業所|マスタ管理\s*<\/span><span[^>]*>›<\/span><span[^>]*>営業所/.test(closed)); // いま開いているマスタが、見出しに出る
   const html = masterHtml(ctx('offices', { menuOpen: true }));
-  assert.equal((html.match(/data-master="/g) || []).length, 7);
+  assert.equal((html.match(/data-master="/g) || []).length, 8); // 出品先（2026-12-02）を足して8つ
   assert.match(html, /bg-teal-700[^"]*"[^>]*data-master="offices"/);
   assert.ok(html.includes('メインメニュー') && html.includes('data-menu-close'));
 });
