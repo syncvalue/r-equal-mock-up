@@ -84,7 +84,8 @@ test('画面: 発送に、出品先の絞り込み・落札状況確認（APIで
   const b = board();
   const sh = { step: 'confirm', last: null, f: {}, site: '', checked: {} };
   const html = shipTab(rows(), b, sh, NOW);
-  for (const t of ['data-sh-site="yahoo"', '落札状況確認', 'ヤフオクの落札状況を取得（API）', '終了 11/29(日)', 'data-sh-sold', '② 梱包', '③ 集荷']) assert.ok(html.includes(t), t);
+  for (const t of ['data-sh-site="yahoo"', '落札状況確認', '終了 11/29(日)', 'data-sh-sold', '② 梱包', '③ 集荷']) assert.ok(html.includes(t), t);
+  assert.ok(!html.includes('data-sh-fetch') && shipTab(rows(), b, { ...sh, site: 'yahoo' }, NOW).includes('ヤフオクの落札状況を取得（API）')); // 出品先でヤフオクを選んだときだけ
   const merc = shipTab(rows(), b, { ...sh, site: 'mercari' }, NOW);
   assert.ok(!merc.includes('ヤフオクの落札状況を取得') && merc.includes('商品C') && !merc.includes('商品A'));
   const st = listingTab(rows(), b, { filter: 'all', site: '', q: '' }, NOW);

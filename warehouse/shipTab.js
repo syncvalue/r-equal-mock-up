@@ -37,7 +37,7 @@ const STEPS = [
 
 // ① 落札状況確認（公開中の出品）。ヤフオクは、終わったオークションの落札状況をAPIで取得する
 function confirmStep(list, units, ended, site, today, soldOpen, nowLocal) {
-  const showApi = !site || site === 'yahoo';
+  const showApi = site === 'yahoo'; // 出品先でヤフオクを選んだときだけ（2026-12-02）
   return `<div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg mr-2">落札状況確認（公開中 ${list.length}点）${helpIcon('公開中の出品です（公開待ちは除く）。\\nヤフオク: 日曜にオークションが終わったら「落札状況を取得」。落札されたものは ② 梱包へ（落札額・落札者つき）。落札されなかったものは「落札なし」になり、出品する画面から再出品できます。\\n楽天など: 管理画面で売れたものを見て、「販売済みにする」を押します。\\n同じ商品をほかの出品先にも出していたら、そちらは「取り下げ待ち」になります（出品状況の要対応）。')}</h2>
       ${showApi ? `<button class="b b-pri" data-sh-fetch ${ended ? '' : 'disabled'}>ヤフオクの落札状況を取得（API）${ended ? `<span class="ml-1 text-xs font-normal">終わったオークション ${ended}点</span>` : ''}</button>` : ''}</div>
     ${table(['商品', '出品先', '公開・終了', '<span class="block text-right">価格</span>', ''], list.map((l) => {
