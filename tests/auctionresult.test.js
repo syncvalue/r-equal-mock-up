@@ -123,3 +123,13 @@ test('見本: 出品中（公開中）の商品が、倉庫ごとに数点あり
   assert.ok(A.endedAuctions(demo, own, TODAY).length >= 3);
   assert.ok(L.unlistedStock(own, demo).length >= 2); // 出品する画面で試せる在庫も残す
 });
+
+test('業者（アプレ・スターバイヤーズ）の出品も、落札状況確認で記録する。入れる内容はヤフオクなどと同じ（落札額・落札日時・支払い方法）。売れ残りは未出品に戻る', () => {
+  let b = L.listBatch(L.emptyBoard(), rows(), { codes: ['A', 'B'], sites: ['starbuyers'], at: day(10) }).board;
+  assert.deepEqual(A.toConfirm(b, rows(), TODAY).map((l) => [l.code, l.site]), [['A', 'starbuyers'], ['B', 'starbuyers']]);
+  const id = (c) => L.listingsOf(b, c)[0].id;
+  assert.equal(A.recordSold(b, id('A'), { price: 50000, soldAt: day(1), now: NOW }).reason, 'noPayment');
+  b = A.recordSold(b, id('A'), { price: 50000, soldAt: day(1), payment: 'bank', now: NOW }).board;
+  b = L.markUnsold(b, id('B'), { at: NOW });
+  assert.deepEqual(A.confirmRows(b, rows(), TODAY, NOW).map((l) => [l.code, l.status]), [['B', 'unsold'], ['A', 'sold']]);
+});

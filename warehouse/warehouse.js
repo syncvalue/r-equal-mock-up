@@ -484,16 +484,6 @@ const ppPhotoSample = (code) => {
   ppEdit((b) => addDraftPhoto(b, code, dummyPhoto(label)));
 };
 function lbSold(id) {
-  const l = board().listings.find((x) => x.id === id);
-  if (l && siteOf(l.site)?.vendorShips) { // 業者（アプレ・スターバイヤーズ）で売れた: 売れた金額と日時を入れる
-    const price = Number(String(prompt(`${siteOf(l.site).label}で売れた金額を入れてください（円）`, '') ?? '').replace(/\D/g, ''));
-    const on = prompt('売れた日を入れてください（例: 2026-12-01）', dateOf(Date.now()));
-    if (on == null) return;
-    const s2 = recordSold(board(), id, { price, soldAt: new Date(`${on}T12:00:00`).getTime(), by: staff.name });
-    if (!s2.ok) return alert(SOLD_REASONS[s2.reason]);
-    saveBoard(s2.board);
-    return;
-  }
   const r = markSold(board(), id, { by: staff.name });
   if (!r.ok) return;
   saveBoard(r.board);
@@ -537,6 +527,7 @@ const ACTIONS = {
   shSold: (v) => { ui.sh = { ...ui.sh, soldOpen: v, last: null }; },
   shSoldOk: shSold,
   shSoldCancel: () => { ui.sh = { ...ui.sh, soldOpen: '' }; },
+  shUnsold: (v) => { if (confirm('この商品は売れ残って、業者から倉庫に戻ってきましたか？（未出品に戻り、再出品できます）')) { saveBoard(markUnsold(board(), v, { by: staff.name })); ui.sh = { ...ui.sh, last: { ok: true, text: '売れ残りにしました（再出品できます）' } }; } },
   shFetch,
   shSite: (v) => { ui.sh = { ...ui.sh, site: v, last: null }; },
   ppMode: (v) => { ui.pp = { ...ui.pp, mode: v, last: null }; },
@@ -553,7 +544,6 @@ const ACTIONS = {
   ppSheetSite: (v) => { ui.pp = { ...ui.pp, sites: [v] }; },
   ppSheetList,
   lbSold,
-  lbUnsold: (v) => { if (confirm('この商品は売れ残って、業者から倉庫に戻ってきましたか？（未出品に戻り、再出品できます）')) saveBoard(markUnsold(board(), v, { by: staff.name })); },
   lbClose,
   lbFilter: (v) => { ui.lb = { ...ui.lb, filter: v }; },
   qrClose: () => { ui.scan = { raw: '' }; },

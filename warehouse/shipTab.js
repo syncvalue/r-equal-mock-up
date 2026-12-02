@@ -1,7 +1,7 @@
 // 落札状況確認（たたき）: 出品した商品が、落札されたかを確かめて記録する画面（2026-12-02）。
 // 落札されたあとの梱包・発送・落札者への連絡は、各出品先の管理画面で行う。このシステムで管理するのは、落札されたという状態（落札額・落札日時）だけ。
 // ヤフオクは、終わったオークションの落札状況をAPIで取得（ストア全体）。ラクマ・メルカリは、管理画面を見て手で「落札済みにする」。
-// 業者（アプレ・スターバイヤーズ）は、業者が販売管理・発送まで行うので、この画面には出さない（売れた・売れ残りは「出品状況」で記録）。
+// 業者（アプレ・スターバイヤーズ）も、ここで記録する。業者から届く売れたリスト（郵送など）を見て、同じ内容（落札額・落札日時・支払い方法）を入れる。売れ残って戻ってきたら「売れ残り」（2026-12-02）。
 // ロジックは src/auctionResults.js・src/salesCycle.js。
 import { SITES, siteOf } from '../src/listingBoard.js';
 import { confirmRows, endedAuctions, bySite, PAYMENT_METHODS, paymentOf } from '../src/auctionResults.js';
@@ -27,9 +27,9 @@ function confirmStep(list, units, ended, site, today, soldOpen, nowLocal, onlyOp
   const showApi = site === 'yahoo'; // 出品先でヤフオクを選んだときだけ（2026-12-02）
   const openN = list.filter((l) => l.status === 'active').length;
   const status = (l) => (l.status === 'sold' ? `<span class="font-bold text-teal-700">✓ 落札済み</span>${l.soldVia === 'api' ? ' <span class="text-[10px] rounded bg-indigo-100 text-indigo-800 px-1 font-bold">API</span>' : ''}<div class="text-[11px]">${yen(l.soldPrice ?? l.price)}／${esc(mdTime(l.soldAt))}${l.payment ? `／${esc(paymentOf(l.payment)?.label ?? '')}` : ''}</div>`
-    : l.status === 'unsold' ? '<span class="font-bold text-slate-500">落札なし</span><div class="text-[11px] text-slate-500">再出品できます</div>'
+    : l.status === 'unsold' ? `<span class="font-bold text-slate-500">${siteOf(l.site).vendorShips ? '売れ残り' : '落札なし'}</span><div class="text-[11px] text-slate-500">再出品できます</div>`
       : l.endsOn && l.endsOn < today ? '<span class="font-bold text-amber-800">終了・未確認</span>' : '<span class="text-slate-600">出品中</span>');
-  return `<div class="flex flex-wrap items-center gap-3"><h2 class="font-bold text-lg mr-1">落札状況確認（未落札 ${openN}点）${helpIcon('公開中の出品と、この1週間に落札済み・落札なしになったものです（公開待ちは除く）。\\nヤフオク: 日曜にオークションが終わったら「落札状況を取得」。落札されたものは「落札済み」になります（落札額・落札者つき。発送は管理画面で）。落札されなかったものは「落札なし」になり、出品する画面から再出品できます。\\nラクマ・メルカリ: 管理画面で落札されたものを見て、「落札済みにする」を押します。\\n同じ商品をほかの出品先にも出していたら、そちらは「取り下げ待ち」になります（出品状況の要対応）。')}</h2>
+  return `<div class="flex flex-wrap items-center gap-3"><h2 class="font-bold text-lg mr-1">落札状況確認（未落札 ${openN}点）${helpIcon('公開中の出品と、この1週間に落札済み・落札なしになったものです（公開待ちは除く）。\\nヤフオク: 日曜にオークションが終わったら「落札状況を取得」。落札されたものは「落札済み」になります（落札額・落札者つき。発送は管理画面で）。落札されなかったものは「落札なし」になり、出品する画面から再出品できます。\\nラクマ・メルカリ: 管理画面で落札されたものを見て、「落札済みにする」を押します。\nアプレ・スターバイヤーズ: 業者から届く売れたリストを見て、「落札済みにする」を押します。売れ残って戻ってきたら「売れ残り」。\\n同じ商品をほかの出品先にも出していたら、そちらは「取り下げ待ち」になります（出品状況の要対応）。')}</h2>
       <label class="text-sm flex items-center gap-1"><input type="checkbox" data-sh-only-open ${onlyOpen ? 'checked' : ''} /> 未落札のものだけ表示</label>
       ${showApi ? `<button class="b b-pri" data-sh-fetch ${ended ? '' : 'disabled'}>ヤフオクの落札状況を取得（API）${ended ? `<span class="ml-1 text-xs font-normal">終わったオークション ${ended}点</span>` : ''}</button>` : ''}</div>
     ${table(['商品', '出品先', '公開・終了', '<span class="block text-right">価格</span>', '状態', ''], list.map((l) => {
@@ -39,7 +39,7 @@ function confirmStep(list, units, ended, site, today, soldOpen, nowLocal, onlyOp
         <td class="text-xs">${l.startsOn ? `公開 ${weekLabel(l.startsOn)}` : `出品 ${esc(mdTime(l.listedAt))}`}${l.endsOn ? `<div class="${done ? 'font-bold text-amber-800' : ''}">${l.endsOn < today ? '終了' : '終了予定'} ${weekLabel(l.endsOn)}</div>` : ''}</td>
         <td class="text-right">${yen(l.price)}</td>
         <td class="text-xs">${status(l)}</td>
-        <td>${open ? `<button class="b b-sec !min-h-[34px] !py-1 text-sm" data-sh-sold="${esc(l.id)}">落札済みにする</button>` : ''}</td></tr>
+        <td>${open ? `<button class="b b-sec !min-h-[34px] !py-1 text-sm" data-sh-sold="${esc(l.id)}">落札済みにする</button>${siteOf(l.site).vendorShips ? ` <button class="b b-sec !min-h-[34px] !py-1 text-sm text-slate-600" data-sh-unsold="${esc(l.id)}" title="売れ残って、業者から倉庫に戻ってきた">売れ残り</button>` : ''}` : ''}</td></tr>
         ${soldOpen === l.id && open ? `<tr class="bg-slate-50 border-b"><td colspan="6"><div class="flex flex-wrap items-end gap-3 p-2">
           <label class="text-sm font-bold">落札額${moneyInputHtml({ attrs: `data-sh-sold-price="${esc(l.id)}"`, value: 0, placeholder: String(l.price), cls: 'inp mt-1 font-normal !w-40' })}</label>
           <label class="text-sm font-bold">落札日時<input type="datetime-local" class="inp mt-1 font-normal !w-56" data-sh-sold-at="${esc(l.id)}" value="${esc(nowLocal)}" /></label>
@@ -62,7 +62,7 @@ export function shipTab(rows, board, sh, now = Date.now()) {
     <div><span class="text-xs text-slate-500">次の公開</span> <b>${weekLabel(cyc.publish)}</b></div>
     <div class="text-xs text-slate-500">週のサイクル: 月曜に公開 → 日曜にオークション終了 → 月曜に発送（発送は各出品先の管理画面で）</div>
   </div>
-  <div class="flex flex-wrap items-center gap-1"><span class="text-sm font-bold mr-1">出品先</span>${chip('', 'すべて')}${SITES.filter((s) => !s.vendorShips).map((s) => chip(s.key, s.label)).join('')}<span class="text-xs text-slate-500 ml-2">アプレ・スターバイヤーズは、業者が発送まで行うので、ここには出ません</span></div>
+  <div class="flex flex-wrap items-center gap-1"><span class="text-sm font-bold mr-1">出品先</span>${chip('', 'すべて')}${SITES.map((s) => chip(s.key, s.label)).join('')}</div>
   ${lastMsg(sh.last)}
   <section class="rounded-xl border bg-white p-4 space-y-3">${confirmStep(list, units, endedAuctions(board, rows, today).length, site, today, sh.soldOpen ?? '', localDateTime(now), Boolean(sh.onlyOpen))}</section>`;
 }

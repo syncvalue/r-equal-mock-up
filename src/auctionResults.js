@@ -1,15 +1,15 @@
 // 落札状況確認（発送の画面。2026-12-02）。ヤフオクは、終わったオークションの落札状況をAPIで取得する（ボタンで取得）。それ以外の出品先は、手で「売れた」にする。
 // 落札されたものは「売れた」（発送待ちへ）。落札されなかったものは「落札なし」（再出品できる）。
 // 方針の変更: 2026-12-02 の初めは「出品状況はAPIで管理しない」だったが、同じ日に「ヤフオクの落札状況はAPIで取り込む」に変えた（設計者）。
-import { markSold, markUnsold, isScheduled, siteOf } from './listingBoard.js';
+import { markSold, markUnsold, isScheduled } from './listingBoard.js';
 
 const mine = (rows) => new Set(rows.map((r) => r.unit.code));
 const ended = (l, today) => Boolean(l.endsOn) && l.endsOn < today; // 日曜の夜に終わるので、終了日の翌日から。ヤフオク・ラクマ・メルカリとも、オークション（2026-12-02）
 
-// 落札状況を確かめる出品: 公開中（公開待ちは除く）。終わったオークションを先に。業者が販売管理・発送まで行う出品先（アプレ・スターバイヤーズ）は除く（出品状況で記録する）。終わったヤフオクのオークションを先に、公開の早い順
+// 落札状況を確かめる出品: 公開中（公開待ちは除く）。終わったオークションを先に。業者（アプレ・スターバイヤーズ）の出品も含む（業者から届く売れたリストを見て、手で記録する。2026-12-02）。終わったヤフオクのオークションを先に、公開の早い順
 export function toConfirm(board, rows, today) {
   const m = mine(rows);
-  return board.listings.filter((l) => l.status === 'active' && m.has(l.code) && !isScheduled(l, today) && !siteOf(l.site)?.vendorShips)
+  return board.listings.filter((l) => l.status === 'active' && m.has(l.code) && !isScheduled(l, today))
     .sort((a, b) => Number(ended(b, today)) - Number(ended(a, today)) || (a.startsOn ?? '').localeCompare(b.startsOn ?? '') || a.listedAt - b.listedAt || a.id.localeCompare(b.id, 'en', { numeric: true }));
 }
 // 落札状況をAPIで取得する対象: 終わったヤフオクのオークション（APIで取り込むのはヤフオクだけ）
@@ -49,8 +49,7 @@ export function recordSold(board, id, { price, soldAt, payment = '', by = '', no
   if (!(Number(price) > 0)) return { ok: false, board, reason: 'noPrice' };
   if (!Number.isFinite(soldAt)) return { ok: false, board, reason: 'noDate' };
   if (soldAt > now) return { ok: false, board, reason: 'futureDate' };
-  const vendor = siteOf(board.listings.find((x) => x.id === id)?.site)?.vendorShips; // 業者（アプレ・スターバイヤーズ）で売れたものは、業者が代金を受け取るので、支払い方法は聞かない
-  if (!vendor && !paymentOf(payment)) return { ok: false, board, reason: 'noPayment' };
+  if (!paymentOf(payment)) return { ok: false, board, reason: 'noPayment' }; // 業者（アプレ・スターバイヤーズ）で売れたものも、同じ内容を入れる（2026-12-02）
   const r = markSold(board, id, { at: soldAt, by, price: Number(price), payment, via: 'manual' });
   return r.ok ? r : { ...r, reason: 'notOpen' };
 }
@@ -69,7 +68,7 @@ export function confirmRows(board, rows, today, now = Date.now(), { onlyOpen = f
   const open = toConfirm(board, rows, today);
   if (onlyOpen) return open;
   const m = mine(rows);
-  const closed = board.listings.filter((l) => ['sold', 'unsold'].includes(l.status) && m.has(l.code) && !siteOf(l.site)?.vendorShips && now - (l.soldAt ?? l.closedAt ?? 0) <= 7 * 86400000)
+  const closed = board.listings.filter((l) => ['sold', 'unsold'].includes(l.status) && m.has(l.code) && now - (l.soldAt ?? l.closedAt ?? 0) <= 7 * 86400000)
     .sort((a, b) => (b.soldAt ?? b.closedAt) - (a.soldAt ?? a.closedAt));
   return [...open, ...closed];
 }
