@@ -15,13 +15,9 @@ import { mdTime } from './ui.js';
 import { cycleFor, weekLabel } from '../src/salesCycle.js';
 
 const lastMsg = (last) => (last ? `<div class="text-sm rounded px-2 py-1 font-bold ${last.ok ? 'bg-teal-50 text-teal-800' : 'bg-rose-50 text-rose-700'}">${last.ok ? '✓' : '⚠'} ${esc(last.text)}</div>` : '');
-// 読み取り欄。出品を待つ在庫の数も出す。0点のときは、読み取っても何も出ないため、理由と、見本の在庫を入れるボタンを出す
-const scanBox = (ps, placeholder, waiting) => `<div class="flex gap-2"><button class="b b-pri flex items-center gap-1 shrink-0" data-pp-cam>${icon('search', 18)} QRで読む</button>
-  <input class="inp flex-1" data-pp-scan-input placeholder="${esc(placeholder)}" /></div>${lastMsg(ps.last)}
-  ${waiting ? '' : `<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm space-y-2">
-    <div class="font-bold text-amber-900">いま出品できる在庫がありません</div>
-    <div class="text-xs text-amber-900">対象は、自分の倉庫に入庫済みで、買取から10日（クーリングオフの保管期間）が過ぎ、まだどこにも出品していない商品です。データを初期化したあとは、在庫が空になります。</div>
-    <button class="b b-sec !min-h-[36px] !py-1 text-sm" data-sample>見本の在庫を入れる</button></div>`}`;
+// 読み取り欄
+const scanBox = (ps, placeholder) => `<div class="flex gap-2"><button class="b b-pri flex items-center gap-1 shrink-0" data-pp-cam>${icon('search', 18)} QRで読む</button>
+  <input class="inp flex-1" data-pp-scan-input placeholder="${esc(placeholder)}" /></div>${lastMsg(ps.last)}`;
 
 const modeSwitch = (mode) => `<div class="inline-flex rounded-xl border bg-white p-1 gap-1">
   ${[['web', 'Webに出品する', 'ヤフオク（API）・ラクマ・メルカリ'], ['sheet', '業者へ出荷', 'アプレ・スターバイヤーズ']].map(([k, l, s]) => `<button class="rounded-lg px-4 py-2 text-left ${mode === k ? 'bg-teal-700 text-white' : 'hover:bg-slate-100'}" data-pp-mode="${k}"><span class="block font-bold">${l}</span><span class="text-xs ${mode === k ? 'text-teal-100' : 'text-slate-500'}">${s}</span></button>`).join('')}

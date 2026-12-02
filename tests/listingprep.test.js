@@ -116,8 +116,7 @@ test('出品を待つ在庫（まだどこにも出していない、出品で�
   const ps = { mode: 'web', open: '', cart: [], sites: [], last: null };
   assert.ok(prepTab(rows(), b, ps).includes('今日 出品できる商品（2点）'));
   const empty = prepTab([], b, ps);
-  assert.ok(empty.includes('いま出品できる在庫がありません') && empty.includes('data-sample'));
-  assert.ok(!prepTab(rows(), b, ps).includes('いま出品できる在庫がありません'));
+  assert.ok(empty.includes('今日 出品できる商品はありません') && !empty.includes('いま出品できる在庫がありません')); // 在庫がないことは、一覧で分かる（黄色い枠は出さない。2026-12-02）
 });
 
 test('出品の作業量: 今日出品できる（一覧）／明日クーリングオフが明けて出品できる（数）／明後日以降（数）', () => {
