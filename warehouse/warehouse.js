@@ -1,4 +1,5 @@
-// 倉庫・物流デスク画面（ダミー・PC想定）。商品の管理、販売（出品）、売上管理、クーリングオフによる返品の対応。
+// 倉庫・物流デスク画面（ダミー・PC想定）。商品の管理、出品する・出品状況・発送（たたき）、売上管理、クーリングオフによる返品の対応。
+// 販売（出品）のタブ（tab: 'list'）は、いったん不要で、メニューから外した（2026-12-02）。
 import { setScreenBadge, whScreenId } from '../src/screenIds.js';
 import { STOCK_KEY, WAREHOUSE_KEY, RETURN_KEY, TRANSFER_KEY } from '../src/store.js';
 import {
@@ -582,7 +583,7 @@ const ACTIONS = {
   logout: () => { clearSession(); staff = null; loginError = ''; menuOpen = false; },
   login: doLogin,
   period: (v) => { ui.period = v; },
-  goList: (v) => { ui.lf = { ...blankList(), code: v, price: suggestPrice(unitOf(v)) }; tab = 'list'; },
+  goList: (v) => { tab = 'prep'; ui.pp = { ...ui.pp, mode: 'web' }; ppScan(v); }, // 商品管理の「出品する」: 出品する（たたき）で、準備を始める（販売（出品）のタブは、いったん不要。2026-12-02）
   lfChannel: (v) => { ui.lf = { ...ui.lf, channel: v }; },
   listAdd: addListing,
   reprice: (v) => ownsAll([v]) && commit(reprice(loadState(), v, moneyOf(inputBy('data-reprice-input', v)))),

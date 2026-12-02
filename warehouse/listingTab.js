@@ -1,6 +1,6 @@
 // 出品状況（たたき）: 出品したあとの画面。各商品が、どの出品先に・いつ・誰の作業で出品されているかを一覧で見る（出品番号つき）。
 // 売れたら「先に売れた方が優先」: ほかの出品先の取り下げ、後から売れた出品先の購入者へのキャンセル連絡を、要対応として出す。出品作業の記録も出す。
-// 出品の作業は「出品する」（prepTab.js）。ロジックは src/listingBoard.js。既存の「販売（出品）」タブとは、まだ連動しない（検討用）。
+// 出品の作業は「出品する」（prepTab.js）。ロジックは src/listingBoard.js。既存の「販売（出品）」タブ（いったん非表示）・売上管理とは、まだ連動しない（検討用）。
 import { SITES, siteOf, LISTING_STATUS, REASONS, VIA_LABEL, boardRows, boardCounts, filterBoard, todos, openBySite, listingsOf, workLog } from '../src/listingBoard.js';
 import { yen, esc } from '../src/format.js';
 import { helpIcon } from '../src/help.js';
@@ -100,7 +100,7 @@ export function listingTab(rows, board, lb, now = Date.now()) {
   const unitsByCode = new Map(rows.map((r) => [r.unit.code, r.unit]));
   const mine = new Set(rows.map((r) => r.unit.code));
   return `
-  <div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。出品の作業は「出品する」の画面で。ここでの記録は、「販売（出品）」「売上管理」とは、まだ連動しません。最終更新: ${mdTime(now)}</div>
+  <div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。出品の作業は「出品する」の画面で。ここでの記録は、「売上管理」とは、まだ連動しません。最終更新: ${mdTime(now)}</div>
   ${todoPanel(todos(board).filter((l) => mine.has(l.code)), unitsByCode, board)}
   ${siteCards({ listings: board.listings.filter((l) => mine.has(l.code)) })}
   <div class="grid 2xl:grid-cols-[1fr_22rem] gap-4 items-start">

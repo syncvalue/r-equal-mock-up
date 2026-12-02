@@ -110,7 +110,7 @@
 | 5.3 | [features/warehouse-stock](features/warehouse-stock/spec.md) | 商品管理（状態、一覧と買取日・お客様別、商品の写真） |
 | 5.4 | [features/warehouse-packing](features/warehouse-packing/spec.md) | パックの流れ（倉庫間移動・委託・購入者への発送。書類、CSV） |
 | 5.5 | [features/warehouse-stock](features/warehouse-stock/spec.md) | 自分の倉庫の商品だけ扱える |
-| 5.6 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 販売（出品）・売上管理 |
+| 5.6 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 販売（出品）（いったん非表示）・売上管理 |
 | 5.6.1 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 出品する（たたき: QRで特定・タイトル・説明文・写真の準備・次の月曜の公開に登録／業者へ出荷）・発送（たたき: 手順のタブ ① 売れたかの確認（ヤフオクはAPI）→ ② 梱包 → ③ 集荷 → ④ 発送連絡）・週のサイクル・出品状況（たたき: 要対応・出品先×商品の一覧・出品作業の記録） |
 | 5.6.2 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 販売状況のステータス（現行システム。22種類。記号の意味・新システムとの対応は未決） |
 | 5.7 | [features/warehouse-cooloff](features/warehouse-cooloff/spec.md) | クーリングオフ返品（保管10日間、依頼、倉庫の回答・返送・完了、やり取り） |
