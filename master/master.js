@@ -19,6 +19,8 @@ import { blankDepartment, formFromDepartment } from './departmentsPanel.js';
 import { blankOffice, formFromOffice } from './officesPanel.js';
 import { blankTrip, formFromTrip } from './tripsPanel.js';
 import { blankStore, formFromStore } from './storesPanel.js';
+import { blankSite, formFromSite } from './salesSitesPanel.js';
+import { SITES_KEY, DEFAULT_SITES, loadSites, saveSites, saveSite, setSiteActive } from '../src/listingSites.js';
 
 const $ = (s) => document.querySelector(s);
 const blankWh = () => ({ id: '', name: '', zip: '', address: '', phone: '', officeId: '', locations: '', highValue: false });
@@ -29,11 +31,12 @@ let employees = loadEmployees();
 let departments = loadDepartments();
 let offices = loadOffices();
 let stores = loadStores();
+let sites = loadSites(); // 出品先
 const salesIds = USERS.map((u) => u.id);
 let trips = loadCurrentTrips();
 let menuOpen = false; // 左側のメニューの開閉
-let tab = ['employees', 'departments', 'offices', 'trips', 'stores', 'warehouses', 'vendors'].includes(pref('rq-mock-master-tab', '')) ? pref('rq-mock-master-tab', '') : 'employees';
-let ui = { employees: { role: '', q: '', status: '', departmentId: '', form: null }, departments: { md: blankDepartment() }, offices: { mo: blankOffice() }, trips: { mt: blankTrip() }, stores: { ms: blankStore() }, warehouses: { mw: blankWh(), hv: null }, vendors: { mv: blankVendor() } };
+let tab = ['employees', 'departments', 'offices', 'trips', 'stores', 'warehouses', 'vendors', 'sites'].includes(pref('rq-mock-master-tab', '')) ? pref('rq-mock-master-tab', '') : 'employees';
+let ui = { employees: { role: '', q: '', status: '', departmentId: '', form: null }, departments: { md: blankDepartment() }, offices: { mo: blankOffice() }, trips: { mt: blankTrip() }, stores: { ms: blankStore() }, warehouses: { mw: blankWh(), hv: null }, vendors: { mv: blankVendor() }, sites: { mss: blankSite() } };
 const setUi = (name, patch) => { ui = { ...ui, [name]: { ...ui[name], ...patch } }; };
 
 // 店舗ごとの、有効な店舗スタッフの人数
@@ -41,7 +44,7 @@ const storeStaffCount = () => employees.filter((u) => u.role === 'store' && u.ac
 
 const ctx = () => {
   const wmaster = loadMaster();
-  return { tab, menuOpen, employees, departments, offices, trips, stores, storeStaffCount: storeStaffCount(), salesUsers: USERS.map(({ id, name }) => ({ id, name })), today: ymdOf(new Date()), wmaster, holding: holdingByWarehouse(loadState(), wmaster), ui, themeHtml: themeToggleHtml() };
+  return { tab, menuOpen, sites, employees, departments, offices, trips, stores, storeStaffCount: storeStaffCount(), salesUsers: USERS.map(({ id, name }) => ({ id, name })), today: ymdOf(new Date()), wmaster, holding: holdingByWarehouse(loadState(), wmaster), ui, themeHtml: themeToggleHtml() };
 };
 const render = () => { $('#root').innerHTML = masterHtml(ctx()); setScreenBadge(masterScreenId(tab)); }; // 画面の隅に、画面ID
 const renderList = () => { const el = $('[data-list]'); if (el) el.innerHTML = listHtml({ employees, departments, warehouses: loadMaster().warehouses, stores, ui: ui.employees }); };
@@ -193,6 +196,16 @@ const CLICK = {
   moEdit: (v) => setUi('offices', { mo: formFromOffice(offices.find((o) => o.id === v)) }),
   moCancel: () => setUi('offices', { mo: blankOffice() }),
   moToggle: toggleOffice,
+  mssSave: () => {
+    const r = saveSite(sites, ui.sites.mss);
+    if (!r.ok) return alert({ noLabel: '出品先の名前を入れてください', badHow: '出品のしかたを選んでください', dupLabel: '同じ名前の出品先があります' }[r.reason]);
+    if (!saveSites(r.list)) return alert('保存できませんでした（容量超過）');
+    sites = r.list;
+    setUi('sites', { mss: blankSite() });
+  },
+  mssEdit: (v) => setUi('sites', { mss: formFromSite(sites.find((x) => x.key === v)) }),
+  mssCancel: () => setUi('sites', { mss: blankSite() }),
+  mssToggle: (v) => { const next = setSiteActive(sites, v, sites.find((x) => x.key === v).active === false); if (saveSites(next)) sites = next; },
   msSave: saveStoreForm,
   msEdit: (v) => setUi('stores', { ms: formFromStore(stores.find((x) => x.id === v)) }),
   msCancel: () => setUi('stores', { ms: blankStore() }),
@@ -216,11 +229,12 @@ const CLICK = {
     saveDepartments(DEFAULT_DEPARTMENTS); departments = DEFAULT_DEPARTMENTS;
     saveOffices(DEFAULT_OFFICES); offices = DEFAULT_OFFICES;
     saveStores(DEFAULT_STORES); stores = DEFAULT_STORES;
+    saveSites(DEFAULT_SITES); sites = loadSites();
     clearStaffRanks();
     try { localStorage.removeItem('rq-mock-trips'); } catch { /* 消せなくても動作は継続（モック） */ }
     trips = loadCurrentTrips();
     commitWh({ ...DEFAULT_MASTER, staff: undefined });
-    ui = { employees: { role: '', q: '', status: '', departmentId: '', form: null }, departments: { md: blankDepartment() }, offices: { mo: blankOffice() }, trips: { mt: blankTrip() }, stores: { ms: blankStore() }, warehouses: { mw: blankWh(), hv: null }, vendors: { mv: blankVendor() } };
+    ui = { employees: { role: '', q: '', status: '', departmentId: '', form: null }, departments: { md: blankDepartment() }, offices: { mo: blankOffice() }, trips: { mt: blankTrip() }, stores: { ms: blankStore() }, warehouses: { mw: blankWh(), hv: null }, vendors: { mv: blankVendor() }, sites: { mss: blankSite() } };
   },
 };
 const SELECTOR = Object.keys(CLICK).map((k) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`).join(',');
@@ -233,7 +247,7 @@ document.addEventListener('click', (e) => {
 });
 
 // 入力欄: 「社員」は data-f="name"、ほかは data-f="mw.name" のように、フォームの名前つき。入力中は再描画しない（検索は一覧だけ更新）
-const FORMS = { md: ['departments', 'md'], mo: ['offices', 'mo'], mt: ['trips', 'mt'], ms: ['stores', 'ms'], mw: ['warehouses', 'mw'], mv: ['vendors', 'mv'] };
+const FORMS = { mss: ['sites', 'mss'], md: ['departments', 'md'], mo: ['offices', 'mo'], mt: ['trips', 'mt'], ms: ['stores', 'ms'], mw: ['warehouses', 'mw'], mv: ['vendors', 'mv'] };
 function onField(e) {
   const [form, key] = (e.target.dataset.f ?? '').split('.');
   const target = FORMS[form];
@@ -270,6 +284,7 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (e.target.dataset.f === 'role') { setUi('employees', { form: { ...blankForm(e.target.value), name: ui.employees.form.name, loginId: ui.employees.form.loginId, departmentId: ui.employees.form.departmentId === defaultDepartmentOf(ui.employees.form.role) ? defaultDepartmentOf(e.target.value) : ui.employees.form.departmentId } }); render(); return; } // 役割で、入力欄が変わる
+  if (e.target.dataset.f === 'mss.how') { onField(e); render(); return; } // 業者へ出荷は、APIなし（チェックを止める）
   if (onField(e)) return;
   if (['warehouseId', 'storeId', 'departmentId'].includes(e.target.dataset.f)) setUi('employees', { form: { ...ui.employees.form, [e.target.dataset.f]: e.target.value } });
 });
@@ -280,6 +295,7 @@ window.addEventListener('storage', (e) => {
   if (e.key === DEPARTMENTS_KEY) { departments = loadDepartments(); renderList(); }
   if (e.key === OFFICES_KEY) offices = loadOffices();
   if (e.key === STORES_KEY) stores = loadStores();
+  if (e.key === SITES_KEY) sites = loadSites();
   if (e.key === MASTER_KEY) renderList();
 });
 

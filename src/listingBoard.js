@@ -8,18 +8,14 @@ import { suggestPrice } from './warehouse.js';
 import { warehouseIdOf } from './warehouseMaster.js';
 import { dateKey } from './workday.js';
 import { mondayOf, addDays } from './salesCycle.js';
+import { loadSites } from './listingSites.js';
 
 export const LISTING_KEY = 'rq-mock-listings';
 
-export const SITES = [
-  // api: 出品だけをAPIで行う（2026-12-02。出品の手間を減らすため。売れた・取り下げなどの出品状況は、APIで取り込まない）。noLabel: APIが返す出品番号の呼び方
-  { key: 'yahoo', label: 'ヤフオク', how: 'web', api: true, noLabel: 'オークションID' },
-  { key: 'rakuma', label: 'ラクマ', how: 'web' }, // 楽天＝ラクマ（2026-12-02）。ラクマは手で連携（管理画面で出品して記録。2026-12-02）。ヤフオク・ラクマ・メルカリとも、オークション形式だけで出す
-  { key: 'mercari', label: 'メルカリ', how: 'web' },
-  // vendorShips: 商品登録から販売管理・発送まで、業者が行う（売れても、自分たちで発送しない。2026-12-02）
-  { key: 'apre', label: 'アプレ', how: 'sheet', vendorShips: true },
-  { key: 'starbuyers', label: 'スターバイヤーズ', how: 'sheet', vendorShips: true },
-];
+// 出品先は、マスタ（src/listingSites.js。マスタ管理の「出品先」。2026-12-02）。無効にした出品先も、過去の記録の表示のために含める
+export let SITES = loadSites();
+export const reloadSites = () => { SITES = loadSites(); }; // マスタが変わったら読み直す（画面の描画のたび）
+export const activeSites = () => SITES.filter((s) => s.active !== false);
 export const siteOf = (key) => SITES.find((s) => s.key === key);
 const isSheet = (key) => siteOf(key)?.how === 'sheet';
 // 出品のやり方。api: APIで出品した／manual: 管理画面で出品して記録した／sheet: 出品リストと商品を渡した
@@ -29,7 +25,7 @@ export const VIA_LABEL = { api: 'API', manual: '手で記録', sheet: '出荷し
 // 出品APIの代わり（モック）。出品番号を返す。APIで出品するのはヤフオクだけ（オークションID。英字1文字＋10桁。形式は仮）。ラクマ・メルカリは手で連携するので、出品番号は持たない
 export function mockApiListingNo(site, seq, at) {
   const h = (seq * 2654435761 + Math.floor(at / 1000)) % 8999999999;
-  if (site === 'yahoo') return `${'xwbtk'[seq % 5]}${String(1000000000 + h).slice(0, 10)}`;
+  if (siteOf(site)?.api) return `${'xwbtk'[seq % 5]}${String(1000000000 + h).slice(0, 10)}`; // APIで出品する出品先（マスタ）
   return undefined;
 }
 
@@ -294,7 +290,7 @@ export function sheetCsv(batch, units, board) {
     const brand = String(u.name).split(/\s+/)[0];
     return batch.site === 'apre' ? [code, brand, u.name, u.category, u.rank, price, ''] : [i + 1, code, u.category, brand, u.name, u.rank, price, ''];
   });
-  return `﻿${[SHEET_COLUMNS[batch.site], ...rows].map((r) => r.map(q).join(',')).join('\r\n')}\r\n`;
+  return `﻿${[SHEET_COLUMNS[batch.site] ?? SHEET_COLUMNS.starbuyers, ...rows].map((r) => r.map(q).join(',')).join('\r\n')}\r\n`;
 }
 export const sheetFileName = (batch) => `出品リスト_${siteOf(batch.site)?.label ?? batch.site}_${new Date(batch.at).toISOString().slice(0, 10)}.csv`;
 

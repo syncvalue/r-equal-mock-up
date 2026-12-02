@@ -2,9 +2,9 @@
 // Webに出品する: QRで商品を特定 → タイトル・説明文・出品用の写真・価格・出品先をそろえる → そろったら、ヤフオクへAPIで出品（メルカリは記録）。
 // 業者へ出荷: QRで続けて読み取り、アプレ・スターバイヤーズの出品リスト（CSV）を出力して、出荷した記録をつける（業者への出荷は、ヤフオクでいう出品作業にあたる。2026-12-02）。
 // 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
-import { SITES, siteOf, listingsOf, unlistedStock, roundsByCode, listingForecast, registeredList } from '../src/listingBoard.js';
+import { SITES, activeSites, siteOf, listingsOf, unlistedStock, roundsByCode, listingForecast, registeredList } from '../src/listingBoard.js';
 import { dateOf } from '../src/warehouse.js';
-import { CHECKS, MAX_PHOTOS, WEB_SITES, draftOf, draftProblems, textOf } from '../src/listingPrep.js';
+import { CHECKS, MAX_PHOTOS, webSites, draftOf, draftProblems, textOf } from '../src/listingPrep.js';
 import { moneyInputHtml } from '../src/moneyInput.js';
 import { photoOf } from '../src/image.js';
 import { yen, esc } from '../src/format.js';
@@ -44,7 +44,7 @@ function editor(d, u, board, cyc) {
       <button class="text-xs underline text-slate-500" data-pp-discard="${esc(d.code)}">準備をやめる</button>
     </div>
     ${step(1, '出品先', !miss.includes('sites'), `
-      <div class="flex flex-wrap gap-1">${WEB_SITES.map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${d.sites.includes(s.key) ? 'on' : ''}" data-pp-site="${s.key}">${d.sites.includes(s.key) ? '✓ ' : ''}${esc(s.label)}<span class="text-[10px] font-normal ml-1">${s.api ? 'API' : '手でコピペ'}・${(rounds[s.key] ?? 0) + 1}回目</span></button>`).join('')}</div>`)}
+      <div class="flex flex-wrap gap-1">${webSites().map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${d.sites.includes(s.key) ? 'on' : ''}" data-pp-site="${s.key}">${d.sites.includes(s.key) ? '✓ ' : ''}${esc(s.label)}<span class="text-[10px] font-normal ml-1">${s.api ? 'API' : '手でコピペ'}・${(rounds[s.key] ?? 0) + 1}回目</span></button>`).join('')}</div>`)}
     ${step(2, 'タイトル・説明文（出品先ごと）', !miss.includes('title') && !miss.includes('description'), d.sites.length ? `
       <div class="grid gap-3" style="grid-template-columns: repeat(${d.sites.length}, minmax(0, 1fr))">${d.sites.map((k) => {
         const t = textOf(d, k);
@@ -142,7 +142,7 @@ function sheetMode(rows, board, ps) {
       </div>
       ${n ? `<div class="flex justify-between text-xs text-slate-500"><span>${n}点</span><button class="underline" data-pp-clear>すべて外す</button></div>` : ''}</div>
     <div class="space-y-1"><div class="text-sm font-bold">② 出荷先</div>
-      <div class="flex gap-1">${SITES.filter((s) => s.how === 'sheet').map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${ps.sites.includes(s.key) ? 'on' : ''}" data-pp-sheet-site="${s.key}">${esc(s.label)}</button>`).join('')}</div></div>
+      <div class="flex gap-1">${activeSites().filter((s) => s.how === 'sheet').map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${ps.sites.includes(s.key) ? 'on' : ''}" data-pp-sheet-site="${s.key}">${esc(s.label)}</button>`).join('')}</div></div>
     <div class="space-y-1"><div class="text-sm font-bold">③ 出品リストを出力して、出荷した記録をつける</div>
       <button class="b b-pri w-full" data-pp-sheet-list ${n && site ? '' : 'disabled'}>${site ? `出品リスト（CSV）を出力して、${esc(site.label)}へ出荷した記録をつける（${n}点）` : '出荷先を選んでください'}</button>
       <div class="text-xs text-slate-500">出力した出品リストを印刷し、商品と一緒に出荷してください（列は仮。指定の形式に合わせます）。</div></div>

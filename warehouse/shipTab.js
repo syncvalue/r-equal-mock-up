@@ -3,7 +3,7 @@
 // ヤフオクは、終わったオークションの落札状況をAPIで取得（ストア全体）。ラクマ・メルカリは、管理画面を見て手で「落札済みにする」。
 // 業者（アプレ・スターバイヤーズ）も、ここで記録する。業者から届く売れたリスト（郵送など）を見て、同じ内容（落札額・落札日時・支払い方法）を入れる。売れ残って戻ってきたら「売れ残り」（2026-12-02）。
 // ロジックは src/auctionResults.js・src/salesCycle.js。
-import { SITES, siteOf, roundOf } from '../src/listingBoard.js';
+import { activeSites, siteOf, roundOf } from '../src/listingBoard.js';
 import { confirmRows, endedAuctions, bySite, PAYMENT_METHODS, paymentOf, unsoldLabel, canCloseAuction } from '../src/auctionResults.js';
 import { cycleFor, mondayOf, weekLabel } from '../src/salesCycle.js';
 import { dateOf } from '../src/warehouse.js';
@@ -68,7 +68,7 @@ export function shipTab(rows, board, sh, now = Date.now()) {
     <div><span class="text-xs text-slate-500">次の公開</span> <b>${weekLabel(cyc.publish)}</b></div>
     <div class="text-xs text-slate-500">週のサイクル: 月曜に公開 → 日曜にオークション終了 → 月曜に発送（発送は各出品先の管理画面で）</div>
   </div>
-  <div class="flex flex-wrap items-center gap-1"><span class="text-sm font-bold mr-1">出品先</span>${chip('', 'すべて')}${SITES.map((s) => chip(s.key, s.label)).join('')}</div>
+  <div class="flex flex-wrap items-center gap-1"><span class="text-sm font-bold mr-1">出品先</span>${chip('', 'すべて')}${activeSites().map((s) => chip(s.key, s.label)).join('')}</div>
   ${lastMsg(sh.last)}
   <section class="rounded-xl border bg-white p-4 space-y-3">${confirmStep(list, units, endedAuctions(board, rows, today).length, site, today, sh.soldOpen ?? '', localDateTime(now), Boolean(sh.onlyOpen), board)}</section>`;
 }

@@ -7,7 +7,8 @@ import { addDays, weekLabel } from './salesCycle.js';
 import { dateKey } from './workday.js';
 
 export const MAX_PHOTOS = 10;
-export const WEB_SITES = SITES.filter((s) => s.how === 'web');
+// Webに出品する出品先（マスタの、有効なもの）
+export const webSites = () => SITES.filter((s) => s.how === 'web' && s.active !== false);
 // そろえるもの（足りないものを、この順で出す）
 export const CHECKS = { title: 'タイトル', description: '説明文', photos: '出品用の写真', price: '開始価格', sites: '出品先' };
 
@@ -68,7 +69,7 @@ export function updateDraft(board, code, patch, at = null) {
   }
   if ('price' in patch) p.price = Number(patch.price) || 0;
   if ('minPrice' in patch) p.minPrice = Number(patch.minPrice) || 0;
-  if ('site' in patch && siteOf(patch.site)?.how === 'web') p.sites = d.sites.includes(patch.site) ? d.sites.filter((s) => s !== patch.site) : WEB_SITES.map((s) => s.key).filter((k) => k === patch.site || d.sites.includes(k));
+  if ('site' in patch && siteOf(patch.site)?.how === 'web') p.sites = d.sites.includes(patch.site) ? d.sites.filter((s) => s !== patch.site) : webSites().map((s) => s.key).filter((k) => k === patch.site || d.sites.includes(k));
   return patchDraft(board, code, p, at);
 }
 

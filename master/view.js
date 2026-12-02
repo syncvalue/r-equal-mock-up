@@ -6,6 +6,7 @@ import { departmentsPanelHtml } from './departmentsPanel.js';
 import { officesPanelHtml } from './officesPanel.js';
 import { tripsPanelHtml } from './tripsPanel.js';
 import { storesPanelHtml } from './storesPanel.js';
+import { salesSitesPanelHtml } from './salesSitesPanel.js';
 import { helpIcon } from '../src/help.js';
 import { warehousesPanelHtml, vendorsPanelHtml } from './warehousesPanel.js';
 
@@ -17,6 +18,7 @@ export const MASTERS = [
   { key: 'stores', icon: 'store', label: '店舗', sub: 'お客様が持ち込む実店舗' },
   { key: 'warehouses', icon: 'factory', label: '倉庫', sub: '倉庫・保管場所・高額品の判定' },
   { key: 'vendors', icon: 'link', label: '委託先', sub: '業者オークションなど' },
+  { key: 'sites', icon: 'cart', label: '出品先', sub: 'ヤフオク・ラクマ・メルカリ・アプレなど' },
 ];
 export const masterLabel = (key) => MASTERS.find((m) => m.key === key)?.label ?? '';
 
@@ -61,6 +63,7 @@ export function masterHtml(ctx) {
     stores: () => storesPanelHtml({ stores: ctx.stores ?? [], warehouses, staffCount: ctx.storeStaffCount ?? {}, ui: { ms: ui.stores.ms } }),
     warehouses: () => warehousesPanelHtml({ wmaster: ctx.wmaster, holding: ctx.holding, offices: ctx.offices, ui: ui.warehouses }),
     vendors: () => vendorsPanelHtml({ wmaster: ctx.wmaster, ui: { mv: ui.vendors.mv } }),
+    sites: () => salesSitesPanelHtml({ sites: ctx.sites ?? [], ui: { mss: ui.sites.mss } }),
   }[tab]();
   return `<header class="bg-teal-800 text-white px-6 h-[52px] flex justify-between items-center">
     <div class="flex items-center gap-2"><button class="w-11 h-11 -ml-2 rounded-xl text-2xl leading-none hover:bg-white/10 active:bg-white/20" data-menu-open aria-label="メニューを開く">☰</button>

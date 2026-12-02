@@ -177,6 +177,7 @@ export const SCREENS = [
     ['05', '店舗', 'tab'],
     ['06', '倉庫', 'tab'],
     ['07', '委託先', 'tab'],
+    ['08', '出品先', 'tab'],
     ['M01', 'メニュー', 'overlay'],
   ]),
 
@@ -210,7 +211,7 @@ export function ccScreenId({ tab, bodyStage, editId, done, mapAddress, cvMode } 
   return 'CC-01';
 }
 
-export const masterScreenId = (tab) => ({ employees: 'MST-01', departments: 'MST-02', offices: 'MST-03', trips: 'MST-04', stores: 'MST-05', warehouses: 'MST-06', vendors: 'MST-07' })[tab] ?? 'MST-01';
+export const masterScreenId = (tab) => ({ employees: 'MST-01', departments: 'MST-02', offices: 'MST-03', trips: 'MST-04', stores: 'MST-05', warehouses: 'MST-06', vendors: 'MST-07', sites: 'MST-08' })[tab] ?? 'MST-01';
 // マーケティング部。tab=dashboard|flyers|calendar|response。詳細は、モーダル（MKT-M02・M03）なので、ページのIDは変わらない
 export const mktScreenId = ({ staff = true, tab } = {}) => (!staff ? 'MKT-04' : tab === 'dashboard' ? 'MKT-05' : tab === 'calendar' ? 'MKT-03' : tab === 'response' ? 'MKT-02' : 'MKT-01');
 export const accountingScreenId = (tab) => ({ claims: 'ACC-01', balance: 'ACC-02', weekly: 'ACC-03', fixed: 'ACC-04' })[tab] ?? 'ACC-01';

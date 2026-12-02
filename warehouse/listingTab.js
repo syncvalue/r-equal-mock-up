@@ -1,7 +1,7 @@
 // 出品状況（たたき）: 出品したあとの画面。各商品が、どの出品先に・いつ・誰の作業で出品されているかを一覧で見る（出品番号つき）。
 // 売れたら「先に売れた方が優先」: ほかの出品先の取り下げ、後から売れた出品先の購入者へのキャンセル連絡を、要対応として出す。出品作業の記録も出す。
 // 出品の作業は「出品する」（prepTab.js）。ロジックは src/listingBoard.js。既存の「販売（出品）」タブ（いったん非表示）・売上管理とは、まだ連動しない（検討用）。
-import { SITES, siteOf, roundOf, LISTING_STATUS, REASONS, VIA_LABEL, boardRows, boardCounts, filterBoard, todos, openBySite, listingsOf, workLog } from '../src/listingBoard.js';
+import { activeSites, siteOf, roundOf, LISTING_STATUS, REASONS, VIA_LABEL, boardRows, boardCounts, filterBoard, todos, openBySite, listingsOf, workLog } from '../src/listingBoard.js';
 import { yen, esc } from '../src/format.js';
 import { helpIcon } from '../src/help.js';
 import { dateOf } from '../src/warehouse.js';
@@ -73,7 +73,7 @@ function workLogPanel(board, mine) {
 
 function siteCards(board) {
   const c = openBySite(board);
-  return `<div class="flex flex-wrap gap-2">${SITES.map((s) => `<div class="rounded-xl bg-white border px-3 py-2 min-w-[7.5rem]"><div class="text-xs text-slate-500">${esc(s.label)}${s.how === 'sheet' ? '（出荷済み）' : ''}</div><div class="text-xl font-bold">${c[s.key]}<span class="text-sm font-normal"> 点</span></div></div>`).join('')}</div>`;
+  return `<div class="flex flex-wrap gap-2">${activeSites().map((s) => `<div class="rounded-xl bg-white border px-3 py-2 min-w-[7.5rem]"><div class="text-xs text-slate-500">${esc(s.label)}${s.how === 'sheet' ? '（出荷済み）' : ''}</div><div class="text-xl font-bold">${c[s.key]}<span class="text-sm font-normal"> 点</span></div></div>`).join('')}</div>`;
 }
 
 function boardTable(list, lb, counts, today, board) {
@@ -81,18 +81,18 @@ function boardTable(list, lb, counts, today, board) {
   return `<section class="rounded-xl border bg-white p-4 space-y-3">
     <div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg mr-2">出品の一覧${helpIcon('商品ごとに、どの出品先に・いつから出品しているかを並べます。\n「出品から」は、最初に出品した日からの日数です。長く売れていない商品の、値下げ・出品先の追加の判断に使います。\n要対応（取り下げ・キャンセル連絡）を先に並べます。')}</h2>
       <input class="inp !w-64 !py-1" data-lb-q value="${esc(lb.q)}" placeholder="商品名・シールNo.・出品番号で探す" />
-      <select class="inp !w-auto !py-1" data-lb-site-filter><option value="">出品先: すべて</option>${SITES.map((s) => `<option value="${s.key}" ${lb.site === s.key ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select></div>
+      <select class="inp !w-auto !py-1" data-lb-site-filter><option value="">出品先: すべて</option>${activeSites().map((s) => `<option value="${s.key}" ${lb.site === s.key ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select></div>
     <div class="flex flex-wrap gap-1">${FILTERS.map(chip).join('')}</div>
     <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b">
-      <th>商品</th><th>状態</th><th class="text-right">原価</th>${SITES.map((s) => `<th class="min-w-[7rem]">${esc(s.label)}</th>`).join('')}<th class="text-right">出品から</th></tr></thead><tbody>
+      <th>商品</th><th>状態</th><th class="text-right">原価</th>${activeSites().map((s) => `<th class="min-w-[7rem]">${esc(s.label)}</th>`).join('')}<th class="text-right">出品から</th></tr></thead><tbody>
       ${list.length ? list.map((r) => {
         return `<tr class="border-b align-top ${r.state.key === 'todo' ? 'bg-rose-50/60' : ''}">
           <td class="!whitespace-normal min-w-[12rem]"><div class="font-bold">${esc(r.unit.name)}</div><div class="text-xs text-slate-500"><span class="font-mono">${esc(r.unit.code)}</span>　${esc(r.unit.category)}</div></td>
           <td><span class="rounded px-2 py-0.5 text-xs font-bold whitespace-nowrap ${STATE_CLS[r.state.key]}">${esc(stateText(r))}</span>${r.state.key === 'none' ? `<div class="mt-1"><button class="${mini} border-teal-600 text-teal-700" data-pp-start="${esc(r.unit.code)}" title="「出品する」の画面で、準備を始める">出品する →</button></div>` : ''}</td>
           <td class="text-right">${yen(r.unit.price)}</td>
-          ${SITES.map((s) => `<td>${cell(r.cells[s.key], today, board)}</td>`).join('')}
+          ${activeSites().map((s) => `<td>${cell(r.cells[s.key], today, board)}</td>`).join('')}
           <td class="text-right">${r.days == null ? '<span class="text-slate-300">−</span>' : `<b class="${r.days >= 30 ? 'text-rose-700' : ''}">${r.days}日</b>`}</td></tr>`;
-      }).join('') : `<tr><td colspan="${4 + SITES.length}" class="text-slate-400 p-3">該当する商品はありません。</td></tr>`}
+      }).join('') : `<tr><td colspan="${4 + activeSites().length}" class="text-slate-400 p-3">該当する商品はありません。</td></tr>`}
     </tbody></table></div>
   </section>`;
 }

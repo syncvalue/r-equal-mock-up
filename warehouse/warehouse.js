@@ -25,7 +25,7 @@ import { shipTab } from './shipTab.js';
 import { endedAuctions, endedOpen, mockYahooResults, applyAuctionResults, recordSold, recordUnsold, SOLD_REASONS } from '../src/auctionResults.js';
 import { cycleFor } from '../src/salesCycle.js';
 import {
-  LISTING_KEY, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, markStarted, registeredList, closeListing, todos, sheetCsv, sheetFileName, siteOf,
+  LISTING_KEY, reloadSites, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, markStarted, registeredList, closeListing, todos, sheetCsv, sheetFileName, siteOf,
 } from '../src/listingBoard.js';
 import {
   startDraft, updateDraft, addDraftPhoto, removeDraftPhoto, discardDraft, listDraft, draftOf, titleTemplate, descriptionTemplate, textOf,
@@ -98,6 +98,7 @@ const scopeSelect = () => `<label class="text-xs">対象の倉庫 <select class=
   ${master.warehouses.map((w) => `<option value="${esc(w.id)}" ${ui.scope === w.id ? 'selected' : ''}>${esc(w.name)}${w.id === staff.warehouseId ? '（自分の倉庫）' : ''}${w.active ? '' : '（無効）'}</option>`).join('')}</select></label>`;
 
 function render() {
+  reloadSites(); // 出品先のマスタ（マスタ管理で変わることがある）
   master = loadMaster();
   staff = staff ? loadSession(master) : null; // マスタで無効になった倉庫担当は、ログアウトになる
   if (!staff) { $('#root').innerHTML = loginView(loginError, master); setScreenBadge(whScreenId({ staff })); return; }
@@ -845,7 +846,7 @@ document.addEventListener('change', (e) => {
 // 鑑定士のタブレット（入庫）や、別タブでの更新を反映。入力中なら、入力欄から離れたときに反映する
 const isEditing = () => Boolean(document.activeElement?.matches?.('input, select, textarea'));
 window.addEventListener('storage', (e) => {
-  if (![STOCK_KEY, WAREHOUSE_KEY, RETURN_KEY, TRANSFER_KEY, MASTER_KEY, LISTING_KEY].includes(e.key)) return;
+  if (![STOCK_KEY, WAREHOUSE_KEY, RETURN_KEY, TRANSFER_KEY, MASTER_KEY, LISTING_KEY, 'rq-mock-sales-sites'].includes(e.key)) return;
   if (isEditing()) dirty = true;
   else render();
 });

@@ -23,7 +23,7 @@ const ctx = (tab, over = {}) => ({
 });
 
 test('マスタの切り替え: 左側の開閉式メニュー。初めは閉じていて、☰で開く。社員・部署・営業所・出張・店舗・倉庫・委託先の7つで、選んだものが強調される', () => {
-  assert.deepEqual(MASTERS.map((m) => m.key), ['employees', 'departments', 'offices', 'trips', 'stores', 'warehouses', 'vendors']);
+  assert.deepEqual(MASTERS.map((m) => m.key), ['employees', 'departments', 'offices', 'trips', 'stores', 'warehouses', 'vendors', 'sites']);
   const closed = masterHtml(ctx('offices'));
   assert.ok(closed.includes('data-menu-open') && !closed.includes('data-master=') && !closed.includes('メインメニュー'));
   assert.ok(/マスタ管理 › 営業所|マスタ管理\s*<\/span><span[^>]*>›<\/span><span[^>]*>営業所/.test(closed)); // いま開いているマスタが、見出しに出る
