@@ -95,9 +95,11 @@ test('手で落札済み・販売済みにするときは、落札額と落札�
   assert.equal(A.recordSold(b, id, { soldAt: day(1), now: NOW }).reason, 'noPrice');
   assert.equal(A.recordSold(b, id, { price: 30000, now: NOW }).reason, 'noDate');
   assert.equal(A.recordSold(b, id, { price: 30000, soldAt: NOW + 86400000, now: NOW }).reason, 'futureDate');
-  const r = A.recordSold(b, id, { price: 30000, soldAt: day(1), by: '山本 大地', now: NOW });
+  assert.equal(A.recordSold(b, id, { price: 30000, soldAt: day(1), now: NOW }).reason, 'noPayment'); // 支払い方法も必要
+  const r = A.recordSold(b, id, { price: 30000, soldAt: day(1), payment: 'bank', by: '山本 大地', now: NOW });
   const l = r.board.listings.find((x) => x.id === id);
-  assert.deepEqual([l.status, l.soldPrice, l.soldAt, l.soldBy, l.soldVia], ['sold', 30000, day(1), '山本 大地', 'manual']);
+  assert.deepEqual([l.status, l.soldPrice, l.soldAt, l.soldBy, l.soldVia, l.payment], ['sold', 30000, day(1), '山本 大地', 'manual', 'bank']);
+  assert.ok(A.mockYahooResults(A.endedAuctions(b, rows(), TODAY)).filter((x) => x.sold).every((x) => A.paymentOf(x.payment))); // APIでも、支払い方法が分かる
   const res = A.mockYahooResults(A.endedAuctions(b, rows(), TODAY));
   assert.ok(res.filter((x) => x.sold).every((x) => x.soldAt === new Date('2026-11-29T22:00:00').getTime()));
 });

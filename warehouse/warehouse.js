@@ -443,7 +443,7 @@ const ppEdit = (f) => saveBoard(f(board()));
 function shSold(id) {
   const price = moneyOf(inputBy('data-sh-sold-price', id));
   const at = new Date(inputBy('data-sh-sold-at', id)?.value ?? '').getTime();
-  const r = recordSold(board(), id, { price, soldAt: at, by: staff.name });
+  const r = recordSold(board(), id, { price, soldAt: at, payment: inputBy('data-sh-sold-pay', id)?.value ?? '', by: staff.name });
   if (!r.ok) return alert(SOLD_REASONS[r.reason]);
   ui.sh = { ...ui.sh, soldOpen: '' };
   saveBoard(r.board);

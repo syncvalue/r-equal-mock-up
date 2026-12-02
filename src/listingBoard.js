@@ -169,10 +169,10 @@ const patchListing = (board, id, p) => ({ ...board, listings: board.listings.map
 
 // 売れた（落札された）。先に売れた方が優先: ほかの出品中のものは「取り下げ待ち」。すでにほかで売れていたら、これは「キャンセル連絡待ち」（double: true）
 // price: 落札額・売れた金額（分かれば）／buyer: 落札者（APIで分かれば）／via: api（落札状況をAPIで取得）・manual（手で記録）
-export function markSold(board, id, { at = Date.now(), by = '', price = null, buyer = '', via = 'manual' } = {}) {
+export function markSold(board, id, { at = Date.now(), by = '', price = null, buyer = '', payment = '', via = 'manual' } = {}) {
   const l = board.listings.find((x) => x.id === id);
   if (!l || !['active', 'withdraw'].includes(l.status)) return { ok: false, board };
-  const p = { soldAt: at, soldBy: by, soldVia: via, ...(price > 0 ? { soldPrice: price } : {}), ...(buyer ? { buyer } : {}) };
+  const p = { soldAt: at, soldBy: by, soldVia: via, ...(price > 0 ? { soldPrice: price } : {}), ...(buyer ? { buyer } : {}), ...(payment ? { payment } : {}) };
   const others = listingsOf(board, l.code).filter((x) => x.id !== id);
   if (others.some((x) => x.status === 'sold')) return { ok: true, double: true, board: patchListing(board, id, { status: 'cancel', ...p }) };
   const listings = board.listings.map((x) => (x.id === id ? { ...x, status: 'sold', ...p } : x.code === l.code && x.status === 'active' ? { ...x, status: 'withdraw' } : x));

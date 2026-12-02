@@ -20,7 +20,7 @@ export function mockYahooResults(listings) {
   return listings.map((l) => {
     const h = [...String(l.listingNo ?? l.id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1000003, 7);
     const soldAt = l.endsOn ? new Date(`${l.endsOn}T22:00:00`).getTime() : undefined; // 落札日時（オークションの終了。日曜の夜）
-    return h % 3 === 0 ? { id: l.id, sold: false } : { id: l.id, sold: true, price: Math.round((l.price * (90 + (h % 40))) / 100 / 100) * 100, winner: `yahoo_${(h % 99991).toString(36)}`, soldAt };
+    return h % 3 === 0 ? { id: l.id, sold: false } : { id: l.id, sold: true, price: Math.round((l.price * (90 + (h % 40))) / 100 / 100) * 100, winner: `yahoo_${(h % 99991).toString(36)}`, soldAt, payment: PAYMENT_METHODS[h % PAYMENT_METHODS.length].key };
   });
 }
 
@@ -33,7 +33,7 @@ export function applyAuctionResults(board, results, { at = Date.now(), by = '' }
     const l = b.listings.find((x) => x.id === r.id);
     if (l?.status !== 'active') return;
     if (r.sold) {
-      const m = markSold(b, r.id, { at: r.soldAt ?? at, by, price: r.price, buyer: r.winner, via: 'api' });
+      const m = markSold(b, r.id, { at: r.soldAt ?? at, by, price: r.price, buyer: r.winner, payment: r.payment, via: 'api' });
       if (m.ok) { b = m.board; sold += 1; }
     } else {
       b = markUnsold(b, r.id, { at, by });
@@ -43,16 +43,25 @@ export function applyAuctionResults(board, results, { at = Date.now(), by = '' }
   return { board: b, sold, unsold };
 }
 
-// 手で、落札済み・販売済みにする。**落札額（売れた金額）と、落札日時（売れた日時）の入力が必要**（2026-12-02）。未来の日時は不可。
-// reason: noPrice／noDate／futureDate／markSold の理由
-export function recordSold(board, id, { price, soldAt, by = '', now = Date.now() } = {}) {
+// 手で、落札済み・販売済みにする。**落札額（売れた金額）・落札日時（売れた日時）・支払い方法の入力が必要**（2026-12-02）。未来の日時は不可。
+// reason: noPrice／noDate／futureDate／noPayment／markSold の理由
+export function recordSold(board, id, { price, soldAt, payment = '', by = '', now = Date.now() } = {}) {
   if (!(Number(price) > 0)) return { ok: false, board, reason: 'noPrice' };
   if (!Number.isFinite(soldAt)) return { ok: false, board, reason: 'noDate' };
   if (soldAt > now) return { ok: false, board, reason: 'futureDate' };
-  const r = markSold(board, id, { at: soldAt, by, price: Number(price), via: 'manual' });
+  const vendor = siteOf(board.listings.find((x) => x.id === id)?.site)?.vendorShips; // 業者（アプレ・スターバイヤーズ）で売れたものは、業者が代金を受け取るので、支払い方法は聞かない
+  if (!vendor && !paymentOf(payment)) return { ok: false, board, reason: 'noPayment' };
+  const r = markSold(board, id, { at: soldAt, by, price: Number(price), payment, via: 'manual' });
   return r.ok ? r : { ...r, reason: 'notOpen' };
 }
-export const SOLD_REASONS = { noPrice: '落札額（売れた金額）を入れてください', noDate: '落札日時（売れた日時）を入れてください', futureDate: '落札日時が、未来になっています', notOpen: '出品中ではありません' };
+export const SOLD_REASONS = { noPrice: '落札額（売れた金額）を入れてください', noDate: '落札日時（売れた日時）を入れてください', futureDate: '落札日時が、未来になっています', noPayment: '支払い方法を選んでください', notOpen: '出品中ではありません' };
+
+// 落札者の支払い方法（2026-12-02）。選択肢は仮（出品先ごとに違う。要確認）
+export const PAYMENT_METHODS = [
+  { key: 'bank', label: '銀行振込' }, { key: 'card', label: 'クレジットカード' }, { key: 'conveni', label: 'コンビニ払い' },
+  { key: 'qr', label: 'QR・電子マネー' }, { key: 'carrier', label: 'キャリア決済' }, { key: 'other', label: 'その他' },
+];
+export const paymentOf = (key) => PAYMENT_METHODS.find((p) => p.key === key) ?? null;
 
 // 落札状況確認の一覧（2026-12-02）: 公開中（未落札）に加え、**落札済み・落札なしも、状態を変えて残す**（落札・終了から1週間）。
 // onlyOpen: 未落札（出品中）だけ。並び: 終わった未落札 → 未落札 → 落札済み・落札なし（新しい順）
