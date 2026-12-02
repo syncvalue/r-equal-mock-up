@@ -69,8 +69,9 @@ function editor(d, u, board, cyc) {
           <button class="w-24 h-24 rounded border-2 border-dashed text-xs text-slate-500 hover:bg-slate-50" data-pp-photo-sample="${esc(d.code)}">見本の写真を足す<br />（モック）</button>` : ''}
       </div>
       <div class="text-xs text-slate-500 mt-1">1枚目が、出品先のメインの写真になります。</div>`)}
-    ${step(3, '価格・出品先', !miss.includes('price') && !miss.includes('sites'), `
-      <label class="block text-sm font-bold w-48">価格<span class="font-normal text-xs text-slate-500">（目安: 原価の1.3倍）</span>${moneyInputHtml({ attrs: `data-pp-price="${esc(d.code)}"`, value: d.price, cls: 'inp mt-1 font-normal' })}</label>
+    ${step(3, '開始価格・最低落札価格・出品先', !miss.includes('price') && !miss.includes('sites'), `
+      <div class="flex flex-wrap gap-3"><label class="block text-sm font-bold w-48">開始価格${moneyInputHtml({ attrs: `data-pp-price="${esc(d.code)}"`, value: d.price, cls: 'inp mt-1 font-normal' })}</label>
+      <label class="block text-sm font-bold w-56">最低落札価格<span class="font-normal text-xs text-slate-500">（目安: 原価の1.3倍）</span>${moneyInputHtml({ attrs: `data-pp-min="${esc(d.code)}"`, value: d.minPrice ?? 0, cls: 'inp mt-1 font-normal' })}</label></div>
       <div class="flex flex-wrap gap-1 mt-2">${WEB_SITES.map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${d.sites.includes(s.key) ? 'on' : ''}" data-pp-site="${s.key}">${d.sites.includes(s.key) ? '✓ ' : ''}${esc(s.label)}<span class="text-[10px] font-normal ml-1">${s.api ? 'API' : '手で記録'}</span></button>`).join('')}</div>`)}
     <div class="rounded-lg bg-slate-50 p-3 space-y-2">
       <div class="flex flex-wrap gap-2 text-sm">${Object.entries(CHECKS).map(([k, l]) => `<span class="${miss.includes(k) ? 'text-amber-700' : 'text-teal-700'} font-bold">${miss.includes(k) ? '□' : '✓'} ${l}</span>`).join('')}</div>

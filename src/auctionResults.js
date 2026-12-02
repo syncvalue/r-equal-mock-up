@@ -20,7 +20,8 @@ export function mockYahooResults(listings) {
   return listings.map((l) => {
     const h = [...String(l.listingNo ?? l.id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1000003, 7);
     const soldAt = l.endsOn ? new Date(`${l.endsOn}T22:00:00`).getTime() : undefined; // 落札日時（オークションの終了。日曜の夜）
-    return h % 3 === 0 ? { id: l.id, sold: false } : { id: l.id, sold: true, price: Math.round((l.price * (90 + (h % 40))) / 100 / 100) * 100, winner: `yahoo_${(h % 99991).toString(36)}`, soldAt, payment: PAYMENT_METHODS[h % PAYMENT_METHODS.length].key };
+    if (h % 3 === 0) return h % 2 ? { id: l.id, sold: false, bidders: 0 } : { id: l.id, sold: false, bidders: 1 + (h % 3), topBid: Math.round(((l.minPrice ?? l.price) * 0.8) / 100) * 100 }; // 入札なし／最低落札価格に届かず
+    return { id: l.id, sold: true, bidders: 1 + (h % 9), price: Math.round((l.price * (90 + (h % 40))) / 100 / 100) * 100, winner: `yahoo_${(h % 99991).toString(36)}`, soldAt, payment: PAYMENT_METHODS[h % PAYMENT_METHODS.length].key };
   });
 }
 
@@ -33,10 +34,10 @@ export function applyAuctionResults(board, results, { at = Date.now(), by = '' }
     const l = b.listings.find((x) => x.id === r.id);
     if (l?.status !== 'active') return;
     if (r.sold) {
-      const m = markSold(b, r.id, { at: r.soldAt ?? at, by, price: r.price, buyer: r.winner, payment: r.payment, via: 'api' });
+      const m = markSold(b, r.id, { at: r.soldAt ?? at, by, price: r.price, buyer: r.winner, payment: r.payment, bidders: r.bidders, via: 'api' });
       if (m.ok) { b = m.board; sold += 1; }
     } else {
-      b = markUnsold(b, r.id, { at, by });
+      b = markUnsold(b, r.id, { at, by, bidders: r.bidders, topBid: r.topBid });
       unsold += 1;
     }
   });
@@ -45,15 +46,25 @@ export function applyAuctionResults(board, results, { at = Date.now(), by = '' }
 
 // 手で、落札済み・販売済みにする。**落札額（売れた金額）・落札日時（売れた日時）・支払い方法の入力が必要**（2026-12-02）。未来の日時は不可。
 // reason: noPrice／noDate／futureDate／noPayment／markSold の理由
-export function recordSold(board, id, { price, soldAt, payment = '', by = '', now = Date.now() } = {}) {
+export function recordSold(board, id, { price, soldAt, payment = '', bidders = null, by = '', now = Date.now() } = {}) {
   if (!(Number(price) > 0)) return { ok: false, board, reason: 'noPrice' };
   if (!Number.isFinite(soldAt)) return { ok: false, board, reason: 'noDate' };
   if (soldAt > now) return { ok: false, board, reason: 'futureDate' };
   if (!paymentOf(payment)) return { ok: false, board, reason: 'noPayment' }; // 業者（アプレ・スターバイヤーズ）で売れたものも、同じ内容を入れる（2026-12-02）
-  const r = markSold(board, id, { at: soldAt, by, price: Number(price), payment, via: 'manual' });
+  const r = markSold(board, id, { at: soldAt, by, price: Number(price), payment, bidders: Number.isInteger(bidders) && bidders >= 0 ? bidders : null, via: 'manual' });
   return r.ok ? r : { ...r, reason: 'notOpen' };
 }
-export const SOLD_REASONS = { noPrice: '落札額（売れた金額）を入れてください', noDate: '落札日時（売れた日時）を入れてください', futureDate: '落札日時が、未来になっています', noPayment: '支払い方法を選んでください', notOpen: '出品中ではありません' };
+export const SOLD_REASONS = { noPrice: '落札額（売れた金額）を入れてください', noDate: '落札日時（売れた日時）を入れてください', futureDate: '落札日時が、未来になっています', noPayment: '支払い方法を選んでください', notOpen: '出品中ではありません', noTopBid: '入札があったときは、最高入札額を入れてください' };
+
+// 落札なしを、手で記録する（2026-12-02）。入札者数（0＝入札なし）。入札があったのに終わった＝最低落札価格に届かず不成立。そのときは最高入札額が必要。reason: noTopBid／notOpen
+export function recordUnsold(board, id, { bidders = 0, topBid = 0, at = Date.now(), by = '' } = {}) {
+  const n = Math.max(0, Math.floor(Number(bidders) || 0));
+  if (n > 0 && !(Number(topBid) > 0)) return { ok: false, board, reason: 'noTopBid' };
+  const next = markUnsold(board, id, { at, by, bidders: n, topBid: n > 0 ? Number(topBid) : null });
+  return next === board ? { ok: false, board, reason: 'notOpen' } : { ok: true, board: next };
+}
+// 落札なしの表示: 入札なし／不成立（最低落札価格に届かず）。入札者数が分からない記録（以前・業者の売れ残り）は「落札なし」
+export const unsoldLabel = (l) => (l.bidders > 0 ? '不成立（最低落札価格に届かず）' : l.bidders === 0 ? '入札なし' : '落札なし');
 
 // 落札者の支払い方法（2026-12-02）。選択肢は仮（出品先ごとに違う。要確認）
 export const PAYMENT_METHODS = [

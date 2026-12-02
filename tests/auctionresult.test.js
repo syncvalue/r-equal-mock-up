@@ -133,3 +133,30 @@ test('業者（アプレ・スターバイヤーズ）の出品も、落札・�
   b = L.markUnsold(b, id('B'), { at: NOW });
   assert.deepEqual(A.confirmRows(b, rows(), TODAY, NOW).map((l) => [l.code, l.status]), [['B', 'unsold'], ['A', 'sold']]);
 });
+
+test('最低落札価格: 出品の準備で入れ、出品の記録に残る（ヤフオク・ラクマ・メルカリ）', () => {
+  let x = P.startDraft(L.emptyBoard(), rows(), 'A', { at: day(15) }).board;
+  assert.equal(P.draftOf(x, 'A').minPrice, 13000); // 初期値は目安（原価の1.3倍）
+  x = P.updateDraft(x, 'A', { minPrice: 20000 });
+  x = P.addDraftPhoto(x, 'A', 'p');
+  const b = P.listDraft(x, rows(), 'A', { at: day(15), publish: '2026-11-23' }).board;
+  assert.deepEqual(L.listingsOf(b, 'A').map((l) => [l.site, l.minPrice]), [['yahoo', 20000], ['rakuma', 20000]]);
+});
+
+test('入札者数: 落札済みには入札者数を残せる。落札なしは、入札なし／入札はあったが最低落札価格に届かず不成立（入札者数・最高入札額）を分けて残す', () => {
+  const b = board();
+  const id = (code, site) => L.listingsOf(b, code).find((l) => l.site === site).id;
+  const s = A.recordSold(b, id('C', 'mercari'), { price: 30000, soldAt: day(1), payment: 'card', bidders: 4, now: NOW });
+  assert.equal(s.board.listings.find((l) => l.id === id('C', 'mercari')).bidders, 4);
+  assert.equal(A.recordUnsold(b, id('B', 'yahoo'), { bidders: 2, now: NOW }).reason, 'noTopBid'); // 入札があれば、最高入札額が必要
+  const u = A.recordUnsold(b, id('B', 'yahoo'), { bidders: 2, topBid: 9000, at: NOW, by: '山本 大地' });
+  const l = u.board.listings.find((x) => x.id === id('B', 'yahoo'));
+  assert.deepEqual([l.status, l.bidders, l.topBid, A.unsoldLabel(l)], ['unsold', 2, 9000, '不成立（最低落札価格に届かず）']);
+  const n = A.recordUnsold(b, id('B', 'yahoo'), { bidders: 0, at: NOW });
+  assert.equal(A.unsoldLabel(n.board.listings.find((x) => x.id === id('B', 'yahoo'))), '入札なし');
+  // APIでも、入札者数・最高入札額が分かる（モック）
+  const res = A.mockYahooResults(A.endedAuctions(b, rows(), TODAY));
+  assert.ok(res.every((r) => Number.isInteger(r.bidders) && (r.sold ? r.bidders >= 1 : r.bidders === 0 || r.topBid > 0)));
+  const ap = A.applyAuctionResults(b, [{ id: id('B', 'yahoo'), sold: false, bidders: 3, topBid: 8000 }], { at: NOW });
+  assert.equal(A.unsoldLabel(ap.board.listings.find((x) => x.id === id('B', 'yahoo'))), '不成立（最低落札価格に届かず）');
+});

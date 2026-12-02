@@ -169,10 +169,10 @@ const patchListing = (board, id, p) => ({ ...board, listings: board.listings.map
 
 // 売れた（落札された）。先に売れた方が優先: ほかの出品中のものは「取り下げ待ち」。すでにほかで売れていたら、これは「キャンセル連絡待ち」（double: true）
 // price: 落札額・売れた金額（分かれば）／buyer: 落札者（APIで分かれば）／via: api（落札状況をAPIで取得）・manual（手で記録）
-export function markSold(board, id, { at = Date.now(), by = '', price = null, buyer = '', payment = '', via = 'manual' } = {}) {
+export function markSold(board, id, { at = Date.now(), by = '', price = null, buyer = '', payment = '', bidders = null, via = 'manual' } = {}) {
   const l = board.listings.find((x) => x.id === id);
   if (!l || !['active', 'withdraw'].includes(l.status)) return { ok: false, board };
-  const p = { soldAt: at, soldBy: by, soldVia: via, ...(price > 0 ? { soldPrice: price } : {}), ...(buyer ? { buyer } : {}), ...(payment ? { payment } : {}) };
+  const p = { soldAt: at, soldBy: by, soldVia: via, ...(price > 0 ? { soldPrice: price } : {}), ...(buyer ? { buyer } : {}), ...(payment ? { payment } : {}), ...(Number.isInteger(bidders) ? { bidders } : {}) };
   const others = listingsOf(board, l.code).filter((x) => x.id !== id);
   if (others.some((x) => x.status === 'sold')) return { ok: true, double: true, board: patchListing(board, id, { status: 'cancel', ...p }) };
   const listings = board.listings.map((x) => (x.id === id ? { ...x, status: 'sold', ...p } : x.code === l.code && x.status === 'active' ? { ...x, status: 'withdraw' } : x));
@@ -180,9 +180,10 @@ export function markSold(board, id, { at = Date.now(), by = '', price = null, bu
 }
 
 // 売れ残り・落札なし（出品中のものだけ）。未出品に戻り、再出品できる
-export function markUnsold(board, id, { at = Date.now(), by = '' } = {}) {
+// bidders・topBid: 入札者数・最高入札額（入札はあったが、最低落札価格に届かず不成立のとき）
+export function markUnsold(board, id, { at = Date.now(), by = '', bidders = null, topBid = null } = {}) {
   const l = board.listings.find((x) => x.id === id);
-  return l?.status === 'active' ? patchListing(board, id, { status: 'unsold', closedAt: at, closedBy: by }) : board;
+  return l?.status === 'active' ? patchListing(board, id, { status: 'unsold', closedAt: at, closedBy: by, ...(Number.isInteger(bidders) ? { bidders } : {}), ...(topBid > 0 ? { topBid } : {}) }) : board;
 }
 
 // 片付ける: 出品中・取り下げ待ち → 取り下げ済み／キャンセル連絡待ち → キャンセル済み。それ以外は変えない
@@ -319,7 +320,7 @@ export function demoBoard(rows, master, now = Date.now()) {
     if (i % 3 === 2) return;
     const mon = i % 3 === 0 ? addDays(thisMon, -7) : thisMon;
     const at = new Date(`${addDays(mon, -3)}T15:00:00`).getTime(); // 公開の前の週に登録した
-    const base = { code: r.unit.code, price: suggestPrice(r.unit), listedAt: at, startsOn: mon, endsOn: addDays(mon, 6), status: 'active' };
+    const base = { code: r.unit.code, price: Math.max(1000, Math.round((suggestPrice(r.unit) * 0.6) / 1000) * 1000), minPrice: suggestPrice(r.unit), listedAt: at, startsOn: mon, endsOn: addDays(mon, 6), status: 'active' }; // 開始価格は低めに、最低落札価格は目安
     push({ ...base, site: 'yahoo' });
     if (i % 2 === 0) push({ ...base, site: i % 4 === 0 ? 'rakuma' : 'mercari', listedAt: at + HOUR });
   });

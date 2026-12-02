@@ -8,7 +8,7 @@ import { addDays } from './salesCycle.js';
 export const MAX_PHOTOS = 10;
 export const WEB_SITES = SITES.filter((s) => s.how === 'web');
 // そろえるもの（足りないものを、この順で出す）
-export const CHECKS = { title: 'タイトル', description: '説明文', photos: '出品用の写真', price: '価格', sites: '出品先' };
+export const CHECKS = { title: 'タイトル', description: '説明文', photos: '出品用の写真', price: '開始価格', sites: '出品先' };
 
 export const draftsOf = (board) => board.drafts ?? [];
 export const draftOf = (board, code) => draftsOf(board).find((d) => d.code === code);
@@ -32,7 +32,7 @@ export function startDraft(board, rows, raw, { at = Date.now(), by = '' } = {}) 
   const reason = listReason(row, ls);
   if (reason) return { ok: false, board, code, reason };
   const draft = {
-    code: row.unit.code, title: titleTemplate(row.unit), description: descriptionTemplate(row.unit), photos: [], price: priceOf(row.unit, ls),
+    code: row.unit.code, title: titleTemplate(row.unit), description: descriptionTemplate(row.unit), photos: [], price: priceOf(row.unit, ls), minPrice: priceOf(row.unit, ls), // price: 開始価格／minPrice: 最低落札価格（ヤフオク・ラクマ・メルカリ。2026-12-02）
     sites: ['yahoo', 'rakuma'], createdAt: at, by, updatedAt: at,
   };
   return { ok: true, board: { ...board, drafts: [draft, ...draftsOf(board)] }, code: row.unit.code, unit: row.unit, existing: false };
@@ -46,6 +46,7 @@ export function updateDraft(board, code, patch, at = null) {
   if ('title' in patch) p.title = String(patch.title ?? '');
   if ('description' in patch) p.description = String(patch.description ?? '');
   if ('price' in patch) p.price = Number(patch.price) || 0;
+  if ('minPrice' in patch) p.minPrice = Number(patch.minPrice) || 0;
   if ('site' in patch && siteOf(patch.site)?.how === 'web') p.sites = d.sites.includes(patch.site) ? d.sites.filter((s) => s !== patch.site) : WEB_SITES.map((s) => s.key).filter((k) => k === patch.site || d.sites.includes(k));
   return patchDraft(board, code, p, at);
 }
@@ -83,6 +84,6 @@ export function listDraft(board, rows, code, { at = Date.now(), by = '', publish
   if (!r.ok) return { ok: false, board, reason: r.rejected[0]?.reason ?? r.reason };
   const before = new Set(board.listings.map((l) => l.id));
   const sched = () => (publish ? { startsOn: publish, endsOn: addDays(publish, 6) } : {}); // ヤフオク・ラクマ・メルカリとも、オークションで出す（2026-12-02）。その週の日曜に終わる
-  const listings = r.board.listings.map((l) => (before.has(l.id) ? l : { ...l, title: d.title.trim(), photoCount: d.photos.length, ...sched(l.site) }));
+  const listings = r.board.listings.map((l) => (before.has(l.id) ? l : { ...l, title: d.title.trim(), photoCount: d.photos.length, ...(d.minPrice > 0 ? { minPrice: d.minPrice } : {}), ...sched(l.site) }));
   return { ok: true, board: discardDraft({ ...r.board, listings }, code), added: r.added, sites: d.sites };
 }

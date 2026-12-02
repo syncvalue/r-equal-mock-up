@@ -22,7 +22,7 @@ import { listTab } from './listTab.js';
 import { listingTab, reasonText } from './listingTab.js';
 import { prepTab } from './prepTab.js';
 import { shipTab } from './shipTab.js';
-import { endedAuctions, endedOpen, mockYahooResults, applyAuctionResults, recordSold, SOLD_REASONS } from '../src/auctionResults.js';
+import { endedAuctions, endedOpen, mockYahooResults, applyAuctionResults, recordSold, recordUnsold, SOLD_REASONS } from '../src/auctionResults.js';
 import { cycleFor } from '../src/salesCycle.js';
 import {
   LISTING_KEY, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, closeListing, todos, sheetCsv, sheetFileName, siteOf,
@@ -443,7 +443,8 @@ const ppEdit = (f) => saveBoard(f(board()));
 function shSold(id) {
   const price = moneyOf(inputBy('data-sh-sold-price', id));
   const at = new Date(inputBy('data-sh-sold-at', id)?.value ?? '').getTime();
-  const r = recordSold(board(), id, { price, soldAt: at, payment: inputBy('data-sh-sold-pay', id)?.value ?? '', by: staff.name });
+  const bidsRaw = inputBy('data-sh-sold-bids', id)?.value ?? '';
+  const r = recordSold(board(), id, { price, soldAt: at, payment: inputBy('data-sh-sold-pay', id)?.value ?? '', bidders: bidsRaw === '' ? null : Number(bidsRaw), by: staff.name });
   if (!r.ok) return alert(SOLD_REASONS[r.reason]);
   ui.sh = { ...ui.sh, soldOpen: '' };
   saveBoard(r.board);
@@ -527,6 +528,13 @@ const ACTIONS = {
   shSold: (v) => { ui.sh = { ...ui.sh, soldOpen: v, last: null }; },
   shSoldOk: shSold,
   shSoldCancel: () => { ui.sh = { ...ui.sh, soldOpen: '' }; },
+  shUnsoldOpen: (v) => { ui.sh = { ...ui.sh, soldOpen: `u:${v}`, last: null }; },
+  shUnsoldOk: (v) => {
+    const r = recordUnsold(board(), v, { bidders: Number(inputBy('data-sh-unsold-bids', v)?.value ?? 0), topBid: moneyOf(inputBy('data-sh-unsold-top', v)), by: staff.name });
+    if (!r.ok) return alert(SOLD_REASONS[r.reason]);
+    saveBoard(r.board);
+    ui.sh = { ...ui.sh, soldOpen: '', last: { ok: true, text: '落札なし・不成立を記録しました（再出品できます）' } };
+  },
   shUnsold: (v) => { if (confirm('この商品は売れ残って、業者から倉庫に戻ってきましたか？（未出品に戻り、再出品できます）')) { saveBoard(markUnsold(board(), v, { by: staff.name })); ui.sh = { ...ui.sh, last: { ok: true, text: '売れ残りにしました（再出品できます）' } }; } },
   shFetch,
   shSite: (v) => { ui.sh = { ...ui.sh, site: v, last: null }; },
@@ -659,6 +667,11 @@ document.addEventListener('input', (e) => {
     ui.pp = { ...ui.pp, cart: ui.pp.cart.map((c) => (c.code === e.target.dataset.ppCartPrice ? { ...c, price } : c)) };
     return;
   }
+  if (e.target.matches?.('[data-pp-min]')) { if (viewingOther()) return; // 最低落札価格（再描画しない。保存だけ）
+    const minPrice = Number(formatMoneyInput(e.target)) || 0;
+    ppEdit((b) => updateDraft(b, e.target.dataset.ppMin, { minPrice }, Date.now()));
+    return;
+  }
   if (e.target.matches?.('[data-pp-price]')) { if (viewingOther()) return; // 出品の準備の価格（再描画しない。保存だけ）
     const price = Number(formatMoneyInput(e.target)) || 0;
     ppEdit((b) => updateDraft(b, e.target.dataset.ppPrice, { price }, Date.now()));
@@ -717,7 +730,7 @@ document.addEventListener('change', (e) => {
   if (e.target.matches?.('[data-wh-sel]')) { ui.whSel = e.target.value; render(); return; }
   if (e.target.matches?.('[data-sh-only-open]')) { ui.sh = { ...ui.sh, onlyOpen: e.target.checked }; render(); return; }
   if (e.target.matches?.('[data-lb-site-filter]')) { ui.lb = { ...ui.lb, site: e.target.value }; render(); return; }
-  if (e.target.matches?.('[data-pp-field], [data-pp-price]')) { render(); return; } // 入力が終わったら、そろったかの表示を直す
+  if (e.target.matches?.('[data-pp-field], [data-pp-price], [data-pp-min]')) { render(); return; } // 入力が終わったら、そろったかの表示を直す
   if (e.target.matches?.('[data-pp-photo-file]')) { // 出品用の写真を撮影・選択して足す（複数可）
     const code = e.target.dataset.ppPhotoFile;
     Promise.all([...(e.target.files ?? [])].map((f) => shrinkImage(f))).then((imgs) => { imgs.forEach((img) => ppEdit((b) => addDraftPhoto(b, code, img, Date.now()))); render(); }).catch(() => alert('画像を読み込めませんでした'));
