@@ -14,7 +14,7 @@ const H = await import('../src/customerHistory.js');
 const St = await import('../src/store.js');
 const { DEFAULT_STORES } = await import('../src/stores.js');
 
-const NOW = Date.now();
+const NOW = new Date(new Date().setHours(10, 0, 0, 0)).getTime(); // 23:00 の来店予約が、いつ回しても未来になるように（深夜0時台に回すと落ちていた）
 const store = DEFAULT_STORES[0];
 const staff = { id: 'st01', name: '田中 美咲' };
 const phone = '090-7777-0001';

@@ -25,7 +25,7 @@ import { shipTab } from './shipTab.js';
 import { endedAuctions, endedOpen, mockYahooResults, applyAuctionResults, recordSold, recordUnsold, SOLD_REASONS } from '../src/auctionResults.js';
 import { cycleFor } from '../src/salesCycle.js';
 import {
-  LISTING_KEY, reloadSites, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, markStarted, markManualRegistered, registeredList, closeListing, todos, sheetCsv, sheetFileName, siteOf,
+  LISTING_KEY, norm, reloadSites, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, markStarted, markManualRegistered, registeredList, closeListing, todos, sheetCsv, sheetFileName, siteOf,
 } from '../src/listingBoard.js';
 import {
   startDraft, updateDraft, addDraftPhoto, removeDraftPhoto, discardDraft, listDraft, draftOf, titleTemplate, descriptionTemplate, textOf, registeredContent,
@@ -92,7 +92,7 @@ const tabBody = (full, now) => {
 const whSelBar = (sel) => `<div class="flex flex-wrap items-center gap-2"><label class="text-sm font-bold">倉庫 <select class="inp !w-auto !py-1 font-normal" data-wh-sel>${master.warehouses.map((w) => `<option value="${esc(w.id)}" ${w.id === sel ? 'selected' : ''}>${esc(w.name)}${w.id === staff.warehouseId ? '（自分の倉庫）' : ''}</option>`).join('')}</select></label>
   ${sel === staff.warehouseId ? '<span class="text-xs text-slate-500">出品・発送は、商品がある倉庫が行います。ヤフオクのストアは、どの倉庫も同じです</span>' : `<span class="text-xs font-bold rounded bg-amber-100 text-amber-900 px-2 py-1">他の倉庫（${esc(warehouseById(master, sel)?.name ?? '')}）を見ています。見るだけで、出品・発送の操作はできません</span>`}</div>`;
 // 他の倉庫を見ているときに、止める操作（出品する・出品状況・発送の、記録を変える操作）。見るための操作（絞り込み・タブの切り替え）は止めない
-const VIEW_ONLY_OK = new Set(['lbFilter', 'lbClear', 'shSite', 'ppMode', 'ppOpen', 'ppSeal', 'ppView', 'ppViewClose', 'ppCopy', 'shSoldCancel']);
+const VIEW_ONLY_OK = new Set(['lbFilter', 'lbClear', 'lbCam', 'shSite', 'ppMode', 'ppOpen', 'ppSeal', 'ppView', 'ppViewClose', 'ppCopy', 'shSoldCancel']);
 const viewingOther = () => ['listing', 'prep', 'ship'].includes(tab) && ui.whSel && ui.whSel !== staff.warehouseId;
 const scopeSelect = () => `<label class="text-xs">対象の倉庫 <select class="rounded px-2 py-1 text-sm text-slate-900" data-scope><option value="all" ${ui.scope === 'all' ? 'selected' : ''}>全倉庫</option>
   ${master.warehouses.map((w) => `<option value="${esc(w.id)}" ${ui.scope === w.id ? 'selected' : ''}>${esc(w.name)}${w.id === staff.warehouseId ? '（自分の倉庫）' : ''}${w.active ? '' : '（無効）'}</option>`).join('')}</select></label>`;
@@ -246,6 +246,14 @@ function openCamera(mode, arg = '') {
       },
       onFound: (code) => { packAdd(code); render(); },
       getMessage: () => ui.pk.last,
+    });
+    return;
+  }
+  if (mode === 'listing') { // 出品状況: 手元の商品のQRを読み取って、その商品の出品の状態を出す
+    closeCamera = openMockCamera({
+      screenId: 'WH-M07', title: '出品状況を見る商品を読み取る', subtitle: `${myWarehouse().name}の在庫`,
+      pickNext: () => { const ls = board().listings.filter((l) => ownRows().some((r) => r.unit.code === l.code)); return ls[Math.floor(Math.random() * ls.length)]?.code ?? ownRows()[0]?.unit.code ?? ''; }, // モック: 出品の記録がある商品から1点
+      onFound: (code) => { lbScan(code); render(); },
     });
     return;
   }
@@ -427,6 +435,12 @@ function ownTodos(full) {
   return todos(board()).filter((l) => mine.has(l.code)).length;
 }
 // 出品する: 読み取った商品。Webに出品するなら準備を始めて開く、業者へ出荷なら一覧に入れる
+// 出品状況: 読み取った商品だけを一覧に出す（ほかの絞り込みは外す）
+function lbScan(raw) {
+  const code = norm(raw);
+  if (!code) return;
+  ui.lb = { filter: 'all', site: '', by: '', days: 0, category: '', q: code, scanned: code };
+}
 function ppScan(raw) {
   const fail = (r) => ({ ok: false, text: `${r.code ? `${r.code}: ` : ''}${r.message ?? reasonText(r.reason)}` });
   if (ui.pp.mode === 'sheet') {
@@ -538,6 +552,7 @@ const ACTIONS = {
   pkShip: packShip,
   camPack: () => { openCamera('pack'); return false; },
   ppCam: () => { openCamera('prep'); return false; },
+  lbCam: () => { openCamera('listing'); return false; },
   shSold: (v) => { ui.sh = { ...ui.sh, soldOpen: v, last: null }; },
   shSoldOk: shSold,
   shSoldCancel: () => { ui.sh = { ...ui.sh, soldOpen: '' }; },
@@ -582,7 +597,7 @@ const ACTIONS = {
   lbSold,
   lbClose,
   lbFilter: (v) => { ui.lb = { ...ui.lb, filter: v }; },
-  lbClear: () => { ui.lb = { ...ui.lb, q: '', site: '', by: '', days: 0, category: '' }; },
+  lbClear: () => { ui.lb = { ...ui.lb, q: '', site: '', by: '', days: 0, category: '', scanned: '' }; },
   qrClose: () => { ui.scan = { raw: '' }; },
   rcLoc: (v) => { ui.rc = { ...ui.rc, location: v }; },
   rcSubmit: () => storeCode($('[data-rc-code]')?.value),
@@ -656,6 +671,7 @@ function onField(e, isInput) {
   return true;
 }
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('[data-lb-q]')) { lbScan(e.target.value); render(); $('[data-lb-q]')?.select(); return; } // 読取機は、読み取るとEnterを送る
   if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('[data-pp-scan-input]')) { // 出品する商品の読み取り（読取機は、読み取るとEnterを送る）
     if (viewingOther()) return void alert('他の倉庫の商品は扱えません（見るだけです）。');
     ppScan(e.target.value);
@@ -716,7 +732,7 @@ document.addEventListener('input', (e) => {
     return;
   }
   if (e.target.matches?.('[data-lb-q]')) {
-    ui.lb = { ...ui.lb, q: e.target.value };
+    ui.lb = { ...ui.lb, q: e.target.value, scanned: '' };
     render();
     const el = $('[data-lb-q]');
     el.focus();

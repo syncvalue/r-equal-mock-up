@@ -64,17 +64,19 @@ function boardTable(list, lb, counts, today, board, opts) {
   const sel = (attr, v, items, all) => `<select class="inp !w-auto !py-1" ${attr}><option value="">${all}</option>${items.map(([k, l]) => `<option value="${esc(k)}" ${String(v ?? '') === String(k) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   return `<section class="rounded-xl border bg-white p-4 space-y-3">
     <div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg mr-2">出品の一覧${helpIcon('商品ごとに、どの出品先に・いつから出品しているかを並べます。\n「出品から」は、最初に出品した日からの日数です。長く売れていない商品の、値下げ・出品先の追加の判断に使います。\n要対応（取り下げ・キャンセル連絡）は先に並べ、「要対応」の列に、やることとボタンを出します。\n同じ商品を複数の出品先に出しているとき、先に売れた方が優先です。ほかの出品先は、すぐに取り下げます。間に合わず後から売れた出品先では、購入者にキャンセルの連絡をします。')}</h2>
+      <button class="b b-pri !min-h-[36px] !py-1 shrink-0" data-lb-cam title="手元の商品のシールのQRを読み取って、その商品の出品の状態を出す">QRで読む</button>
       <input class="inp !w-64 !py-1" data-lb-q value="${esc(lb.q)}" placeholder="商品名・シールNo.・出品番号で探す" />
       <select class="inp !w-auto !py-1" data-lb-site-filter><option value="">出品先: すべて</option>${activeSites().map((s) => `<option value="${s.key}" ${lb.site === s.key ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select>
       ${sel('data-lb-by', lb.by, opts.by.map((x) => [x, x]), '出品した人: すべて')}
       ${sel('data-lb-days', lb.days || '', DAYS.slice(1), DAYS[0][1])}
       ${sel('data-lb-category', lb.category, opts.category.map((x) => [x, x]), 'カテゴリ: すべて')}
       ${lb.q || lb.site || lb.by || lb.days || lb.category ? '<button class="text-xs underline text-slate-500" data-lb-clear>条件を外す</button>' : ''}</div>
+    ${lb.scanned ? `<div class="text-sm rounded px-2 py-1 font-bold ${list.length ? 'bg-teal-50 text-teal-800' : 'bg-rose-50 text-rose-700'}">${list.length ? `✓ ${esc(lb.scanned)} を読み取りました` : `⚠ ${esc(lb.scanned)} は、この倉庫の出品の一覧にありません（出品できる在庫でも、出品の記録がある商品でもありません）`} <button class="text-xs underline font-normal ml-2" data-lb-clear>一覧に戻る</button></div>` : ''}
     <div class="flex flex-wrap gap-1">${FILTERS.map(chip).join('')}</div>
     <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-slate-500 border-b">
       <th>商品</th><th>状態</th><th class="min-w-[9rem]">要対応</th><th class="text-right">原価</th>${activeSites().map((s) => `<th class="min-w-[7rem]">${esc(s.label)}</th>`).join('')}<th class="text-right">出品から</th></tr></thead><tbody>
       ${list.length ? list.map((r) => {
-        return `<tr class="border-b align-top ${r.state.key === 'todo' ? 'bg-rose-50/60' : ''}">
+        return `<tr class="border-b align-top ${lb.scanned && r.unit.code === lb.scanned ? 'bg-amber-50 outline outline-2 outline-amber-400' : r.state.key === 'todo' ? 'bg-rose-50/60' : ''}">
           <td class="!whitespace-normal min-w-[12rem]"><div class="font-bold">${esc(r.unit.name)}</div><div class="text-xs text-slate-500"><span class="font-mono">${esc(r.unit.code)}</span>　${esc(r.unit.category)}</div></td>
           <td><span class="rounded px-2 py-0.5 text-xs font-bold whitespace-nowrap ${STATE_CLS[r.state.key]}">${esc(stateText(r))}</span>${r.state.key === 'none' ? `<div class="mt-1"><button class="${mini} border-teal-600 text-teal-700" data-pp-start="${esc(r.unit.code)}" title="「出品する」の画面で、準備を始める">出品する →</button></div>` : ''}</td>
           <td class="!whitespace-normal">${todoCell(r, board)}</td>
