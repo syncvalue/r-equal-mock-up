@@ -136,6 +136,16 @@ export function addToCart(cart, rows, board, raw) {
 }
 // 出品を待つ在庫: 出品できて、まだどこにも出していない商品
 export const unlistedStock = (rows, board) => rows.filter((r) => !listReason(r, listingsOf(board, r.unit.code)) && !open(listingsOf(board, r.unit.code)).length);
+// 出品の作業量（2026-12-02）: 今日出品できる在庫（一覧）と、クーリングオフが明けて、明日から出品できる数・明後日以降に出品できる数。
+// 保管期間は、買取日を1日目として10日目まで（coolEnd）。出品できるのは、その翌日から
+export function listingForecast(rows, board, today) {
+  const waiting = rows.filter((r) => r.stage === 'stock' && r.cooling && !listingsOf(board, r.unit.code).some((l) => l.status === 'active'));
+  return {
+    today: unlistedStock(rows, board).sort((a, b) => a.unit.date.localeCompare(b.unit.date) || a.unit.code.localeCompare(b.unit.code)),
+    tomorrow: waiting.filter((r) => r.coolEnd === today).length,
+    later: waiting.filter((r) => r.coolEnd > today).length,
+  };
+}
 // モックのカメラが次に読み取る商品: 出品を待つ在庫のうち、かごに入っていないもの
 export const nextScannable = (cart, rows, board) => unlistedStock(rows, board).find((r) => !cart.some((c) => c.code === r.unit.code))?.unit.code ?? '';
 

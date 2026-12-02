@@ -2,7 +2,8 @@
 // Webに出品する: QRで商品を特定 → タイトル・説明文・出品用の写真・価格・出品先をそろえる → そろったら、ヤフオクへAPIで出品（メルカリは記録）。
 // 業者へ出荷: QRで続けて読み取り、アプレ・スターバイヤーズの出品リスト（CSV）を出力して、出荷した記録をつける（業者への出荷は、ヤフオクでいう出品作業にあたる。2026-12-02）。
 // 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
-import { SITES, siteOf, listingsOf, unlistedStock, roundsByCode } from '../src/listingBoard.js';
+import { SITES, siteOf, listingsOf, unlistedStock, roundsByCode, listingForecast } from '../src/listingBoard.js';
+import { dateOf } from '../src/warehouse.js';
 import { CHECKS, MAX_PHOTOS, WEB_SITES, draftsOf, draftOf, draftProblems } from '../src/listingPrep.js';
 import { moneyInputHtml } from '../src/moneyInput.js';
 import { photoOf } from '../src/image.js';
@@ -16,7 +17,7 @@ const lastMsg = (last) => (last ? `<div class="text-sm rounded px-2 py-1 font-bo
 // 読み取り欄。出品を待つ在庫の数も出す。0点のときは、読み取っても何も出ないため、理由と、見本の在庫を入れるボタンを出す
 const scanBox = (ps, placeholder, waiting) => `<div class="flex gap-2"><button class="b b-pri flex items-center gap-1 shrink-0" data-pp-cam>${icon('search', 18)} QRで読む</button>
   <input class="inp flex-1" data-pp-scan-input placeholder="${esc(placeholder)}" /></div>${lastMsg(ps.last)}
-  ${waiting ? `<div class="text-xs text-slate-500">出品を待つ在庫: ${waiting}点</div>` : `<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm space-y-2">
+  ${waiting ? '' : `<div class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm space-y-2">
     <div class="font-bold text-amber-900">いま出品できる在庫がありません</div>
     <div class="text-xs text-amber-900">対象は、自分の倉庫に入庫済みで、買取から10日（クーリングオフの保管期間）が過ぎ、まだどこにも出品していない商品です。データを初期化したあとは、在庫が空になります。</div>
     <button class="b b-sec !min-h-[36px] !py-1 text-sm" data-sample>見本の在庫を入れる</button></div>`}`;
@@ -26,21 +27,6 @@ const modeSwitch = (mode) => `<div class="inline-flex rounded-xl border bg-white
 </div>`;
 
 // ---- Webに出品する ------------------------------------------------------------------
-function draftList(drafts, units, open) {
-  return `<section class="rounded-xl border bg-white p-4 space-y-2">
-    <h2 class="font-bold">出品の準備中（${drafts.length}点）${helpIcon('読み取った商品は、出品するまで、ここに残ります（途中でやめても、続きから再開できます）。\nタイトル・説明文・出品用の写真・価格・出品先が、そろったら出品できます。')}</h2>
-    ${drafts.length ? drafts.map((d) => {
-      const u = units.get(d.code);
-      const miss = draftProblems(d);
-      return `<button class="w-full text-left rounded-lg border p-2 flex items-center gap-2 ${open === d.code ? 'border-teal-600 bg-teal-50' : 'hover:bg-slate-50'}" data-pp-open="${esc(d.code)}">
-        <img src="${d.photos[0] ?? photoOf(u ?? { name: d.code, category: '' })}" alt="" class="w-10 h-10 rounded object-cover border ${d.photos[0] ? '' : 'opacity-40'}" />
-        <span class="flex-1 min-w-0"><span class="block font-bold text-sm truncate">${esc(u?.name ?? d.code)}</span><span class="block text-xs text-slate-500 font-mono">${esc(d.code)}</span></span>
-        ${miss.length ? `<span class="text-xs font-bold text-amber-700 whitespace-nowrap" title="${esc(miss.map((k) => CHECKS[k]).join('・'))}">あと${miss.length}つ</span>` : '<span class="text-xs font-bold text-teal-700 whitespace-nowrap">✓ 準備OK</span>'}
-      </button>`;
-    }).join('') : '<div class="text-sm text-slate-400">準備中の商品はありません。</div>'}
-  </section>`;
-}
-
 function editor(d, u, board, cyc) {
   const rounds = roundsByCode(board, d.code); // 出品先ごとの、これまでの出品回数
   const miss = draftProblems(d);
@@ -54,7 +40,7 @@ function editor(d, u, board, cyc) {
       <div class="flex-1 min-w-0"><div class="font-bold text-lg">${esc(u.name)}</div>
         <div class="text-sm text-slate-500"><span class="font-mono">${esc(u.code)}</span>　${esc(u.category)}　${esc(u.rank ?? '')}ランク　原価 ${yen(u.price)}</div>
         ${listed.length ? `<div class="text-xs text-teal-700">すでに出品中: ${esc(listed.join('・'))}（ほかの出品先に足せます）</div>` : ''}
-        <div class="text-xs text-slate-400">準備を始めた: ${esc(mdTime(d.createdAt))} ${esc(d.by)}</div></div>
+        <div class="text-xs text-slate-400">下書き（自動保存）: 始めた ${esc(mdTime(d.createdAt))} ${esc(d.by)}${d.updatedAt && d.updatedAt !== d.createdAt ? `／最終保存 ${esc(mdTime(d.updatedAt))}` : ''}</div></div>
       <button class="text-xs underline text-slate-500" data-pp-discard="${esc(d.code)}">準備をやめる</button>
     </div>
     ${step(1, 'タイトル・説明文', !miss.includes('title') && !miss.includes('description'), `
@@ -92,20 +78,37 @@ function scheduledList(board, units, cyc) {
   </section>`;
 }
 
+// 今日の作業量（今日出品できる／明日から出品できる／明後日以降）と、今日出品できる商品の一覧。QRで読むか行を押すと、その行が光り、右で入力する（入力は自動で下書き保存）
+function todayList(f, board, open) {
+  const card = (label, n, sub, strong) => `<div class="rounded-xl border px-4 py-2 flex-1 min-w-[9rem] ${strong ? 'bg-teal-700 text-white border-teal-700' : 'bg-white'}"><div class="text-xs ${strong ? 'text-teal-100' : 'text-slate-500'}">${label}</div><div class="text-2xl font-bold">${n}<span class="text-sm font-normal"> 点</span></div><div class="text-[11px] ${strong ? 'text-teal-100' : 'text-slate-500'}">${sub}</div></div>`;
+  const rowState = (code) => {
+    const d = draftOf(board, code);
+    if (!d) return '<span class="text-xs text-slate-400">未着手</span>';
+    const miss = draftProblems(d);
+    return miss.length ? `<span class="text-xs font-bold text-amber-700" title="${esc(miss.map((k) => CHECKS[k]).join('・'))}">下書き・あと${miss.length}つ</span>` : '<span class="text-xs font-bold text-teal-700">✓ 準備OK</span>';
+  };
+  return `<div class="flex flex-wrap gap-2">${card('今日 出品できる', f.today.length, 'クーリングオフが明けた在庫', true)}${card('明日から 出品できる', f.tomorrow, 'クーリングオフが今日で終わる')}${card('明後日以降', f.later, 'クーリングオフの保管中')}</div>
+  <section class="rounded-xl border bg-white p-3 space-y-2">
+    <h2 class="font-bold">今日 出品できる商品（${f.today.length}点）${helpIcon('入庫済みで、クーリングオフの保管期間（買取から10日間）が明けて、まだ出品していない商品です。\nシールのQRを読み取るか、行を押すと、その行が光り、右で入力できます。入力は自動で下書き保存されます。')}</h2>
+    ${f.today.length ? `<div class="divide-y max-h-[28rem] overflow-y-auto">${f.today.map((r) => `<button class="w-full text-left flex items-center gap-2 px-2 py-2 ${open === r.unit.code ? 'bg-teal-100 ring-2 ring-teal-600 rounded' : 'hover:bg-slate-50'}" data-pp-open-row="${esc(r.unit.code)}">
+      <span class="flex-1 min-w-0"><span class="block font-bold text-sm truncate">${esc(r.unit.name)}</span><span class="block text-xs text-slate-500"><span class="font-mono">${esc(r.unit.code)}</span>　原価 ${yen(r.unit.price)}　買取 ${esc(r.unit.date.slice(5).replace('-', '/'))}</span></span>${rowState(r.unit.code)}</button>`).join('')}</div>` : '<div class="text-sm text-slate-400">今日 出品できる商品はありません。</div>'}
+  </section>`;
+}
+
 function webMode(rows, board, ps, cyc) {
   const units = new Map(rows.map((r) => [r.unit.code, r.unit]));
-  const drafts = draftsOf(board).filter((d) => units.has(d.code));
   const d = ps.open && draftOf(board, ps.open);
   const u = d && units.get(d.code);
-  return `<div class="grid lg:grid-cols-[22rem_1fr] gap-4 items-start">
-    <div class="space-y-4">
-      <section class="rounded-xl border bg-white p-4 space-y-2"><h2 class="font-bold">商品を読み取る</h2>${scanBox(ps, 'シールNo.（読取機・手入力してEnter）', unlistedStock(rows, board).length)}</section>
-      ${draftList(drafts, units, ps.open)}
+  const f = listingForecast(rows, board, dateOf(Date.now()));
+  return `<div class="grid lg:grid-cols-[26rem_1fr] gap-4 items-start">
+    <div class="space-y-3">
+      <section class="rounded-xl border bg-white p-3 space-y-2">${scanBox(ps, 'シールNo.（読取機・手入力してEnter）', f.today.length)}</section>
+      ${todayList(f, board, ps.open)}
       ${scheduledList(board, units, cyc)}
     </div>
     ${d && u ? editor(d, u, board, cyc) : `<section class="rounded-xl border-2 border-dashed bg-white p-10 text-center text-slate-500 space-y-3">
-      <div class="text-4xl">📷</div><div class="font-bold text-lg text-slate-700">出品する商品の、シールのQRを読み取ってください</div>
-      <div class="text-sm">読み取ると、ここで、タイトル・説明文・出品用の写真・価格・出品先をそろえます。<br />そろったら、次の月曜（${weekLabel(cyc.publish)}）の公開に向けて、ヤフオクにAPIで（ラクマ・メルカリは管理画面で）登録します。</div>
+      <div class="text-4xl">📷</div><div class="font-bold text-lg text-slate-700">出品する商品の、シールのQRを読み取るか、左の一覧から選んでください</div>
+      <div class="text-sm">ここで、タイトル・説明文・出品用の写真・価格・出品先をそろえます（入力は自動で下書き保存）。<br />そろったら、次の月曜（${weekLabel(cyc.publish)}）の公開に向けて、ヤフオクにAPIで（ラクマ・メルカリは管理画面で）登録します。</div>
       <button class="b b-pri" data-pp-cam>QRで読む</button></section>`}
   </div>`;
 }

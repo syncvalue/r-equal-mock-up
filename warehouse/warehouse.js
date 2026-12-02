@@ -540,6 +540,7 @@ const ACTIONS = {
   shSite: (v) => { ui.sh = { ...ui.sh, site: v, last: null }; },
   ppMode: (v) => { ui.pp = { ...ui.pp, mode: v, last: null }; },
   ppOpen: (v) => { ui.pp = { ...ui.pp, open: v, last: null }; },
+  ppOpenRow: (v) => ppScan(v), // 今日出品できる一覧の行を押す: QRで読んだのと同じ（下書きを始めて、右で入力）
   ppStart: (v) => { tab = 'prep'; ui.pp = { ...ui.pp, mode: 'web' }; ppScan(v); }, // 出品状況の「出品する →」から
   ppDiscard: (v) => { if (confirm('この商品の出品の準備をやめます（入力したタイトル・説明文・写真は消えます）。よろしいですか？')) { ppEdit((b) => discardDraft(b, v)); ui.pp = { ...ui.pp, open: '' }; } },
   ppTemplate: (v) => { const u = unitOf(v); if (u && confirm('タイトル・説明文を、ひな形に戻します。よろしいですか？')) ppEdit((b) => updateDraft(b, v, { title: titleTemplate(u), description: descriptionTemplate(u) }, Date.now())); },

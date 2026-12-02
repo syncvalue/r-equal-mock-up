@@ -95,7 +95,7 @@ test('画面: 出品する（準備の一覧・編集・業者に渡す）と、
   b = P.startDraft(b, own, code, { at: NOW, by: '小川 直樹' }).board;
   const ps = { mode: 'web', open: code, cart: [], sites: [], last: null };
   const html = prepTab(own, b, ps, NOW);
-  for (const t of ['QRで読む', '出品の準備中', 'タイトル', '説明文', '出品用の写真', 'ヤフオク', 'ラクマ', 'メルカリ', 'あと1つ', 'data-pp-list', 'data-pp-photo-file']) assert.ok(html.includes(t), t);
+  for (const t of ['QRで読む', '今日 出品できる商品', '明日から 出品できる', 'タイトル', '説明文', '出品用の写真', 'ヤフオク', 'ラクマ', 'メルカリ', 'あと1つ', 'data-pp-list', 'data-pp-photo-file']) assert.ok(html.includes(t), t);
   assert.ok(!html.includes('data-pp-sheet-site')); // Webに出品するときは、業者に渡す出品先を選ばせない
   const sheet = prepTab(own, b, { ...ps, mode: 'sheet', sites: ['apre'] }, NOW);
   assert.ok(sheet.includes('data-pp-sheet-site="starbuyers"') && sheet.includes('出品リスト（CSV）'));
@@ -112,8 +112,18 @@ test('出品を待つ在庫（まだどこにも出していない、出品で�
   const listed = start(b, 'A').board; // 準備中は、まだ出品を待つ在庫に数える
   assert.equal(L.unlistedStock(rows(), listed).length, 2);
   const ps = { mode: 'web', open: '', cart: [], sites: [], last: null };
-  assert.ok(prepTab(rows(), b, ps).includes('出品を待つ在庫: 2点'));
+  assert.ok(prepTab(rows(), b, ps).includes('今日 出品できる商品（2点）'));
   const empty = prepTab([], b, ps);
   assert.ok(empty.includes('いま出品できる在庫がありません') && empty.includes('data-sample'));
   assert.ok(!prepTab(rows(), b, ps).includes('いま出品できる在庫がありません'));
+});
+
+test('出品の作業量: 今日出品できる（一覧）／明日クーリングオフが明けて出品できる（数）／明後日以降（数）', () => {
+  const T = new Date(2026, 11, 2, 12).getTime(); // 12/2
+  const mk = (code, daysAgo) => unit(code, { at: new Date(2026, 11, 2 - daysAgo, 10).getTime(), date: W.dateOf(new Date(2026, 11, 2 - daysAgo, 10).getTime()) });
+  // 買取から10日間は保管（買取日を1日目として10日目まで）。A: 20日前（出品できる）／B: 9日前（今日が10日目＝明日から）／C: 5日前（明後日以降）／D: 9日前だが出品済み
+  const r = W.buildRows({ units: [mk('A', 20), mk('B', 9), mk('C', 5), mk('D', 20)], records: {}, returns: [], transfers: [] }, T);
+  let b = L.listBatch(L.emptyBoard(), r, { codes: ['D'], sites: ['yahoo'], at: T }).board;
+  const f = L.listingForecast(r, b, W.dateOf(T));
+  assert.deepEqual([f.today.map((x) => x.unit.code), f.tomorrow, f.later], [['A'], 1, 1]);
 });
