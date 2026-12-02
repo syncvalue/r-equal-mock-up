@@ -301,8 +301,7 @@ export function demoBoard(rows, master, now = Date.now()) {
       const site = FROM_CHANNEL[rec.channel];
       if (!site) return;
       const i = (soldIdx[wh] = (soldIdx[wh] ?? -1) + 1);
-      const shipped = now - rec.soldAt > 7 * 86400000 ? { shippedAt: Math.min(now, rec.soldAt + 86400000), shippedBy: '山本 大地', carrier: 'yamato', tracking: `4321-${String(rec.soldAt).slice(-8, -4)}-${String(rec.soldAt).slice(-4)}` } : {}; // 1週間より前に売れたものは、発送済み
-      push({ ...base, site, status: 'sold', soldAt: rec.soldAt, ...shipped });
+      push({ ...base, site, status: 'sold', soldAt: rec.soldAt, soldPrice: rec.soldPrice });
       const other = { ...base, site: site === 'yahoo' ? 'rakuma' : 'yahoo' };
       if (i === 0) push({ ...other, status: 'withdraw' }); // ほかで売れたので、取り下げ待ち
       if (i === 1) push({ ...other, status: 'cancel', soldAt: Math.min(now, rec.soldAt + 2 * HOUR) }); // 取り下げが間に合わず、後から落札された

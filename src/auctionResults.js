@@ -64,3 +64,8 @@ export function confirmRows(board, rows, today, now = Date.now(), { onlyOpen = f
     .sort((a, b) => (b.soldAt ?? b.closedAt) - (a.soldAt ?? a.closedAt));
   return [...open, ...closed];
 }
+
+// 出品先で絞り込む（空ならすべて）
+export const bySite = (list, site) => (site ? list.filter((l) => l.site === site) : list);
+// 終わったのに、まだ落札状況を確かめていない出品（メニューの件数）
+export const endedOpen = (board, rows, today) => toConfirm(board, rows, today).filter((l) => ended(l, today));

@@ -8,7 +8,6 @@ const W = await import('../src/warehouse.js');
 const L = await import('../src/listingBoard.js');
 const P = await import('../src/listingPrep.js');
 const A = await import('../src/auctionResults.js');
-const S = await import('../src/listingShip.js');
 const { DEFAULT_MASTER: M } = await import('../src/warehouseMaster.js');
 const { buildSample } = await import('../src/warehouseSample.js');
 const [OSAKA] = M.warehouses;
@@ -44,8 +43,8 @@ test('落札状況確認: 公開中の出品（公開待ちは除く）。終わ
   assert.deepEqual(c.map((l) => [l.code, l.site]), [['A', 'yahoo'], ['A', 'rakuma'], ['B', 'yahoo'], ['C', 'mercari']]);
   assert.deepEqual(A.endedAuctions(b, rows(), TODAY).map((l) => l.code), ['A', 'B']);
   assert.deepEqual(A.endedAuctions(b, rows(), '2026-11-29').length, 0); // 日曜（終了日）は、まだ終わっていない
-  assert.deepEqual(S.bySite(c, 'mercari').map((l) => l.code), ['C']);
-  assert.equal(S.bySite(c, '').length, 4);
+  assert.deepEqual(A.bySite(c, 'mercari').map((l) => l.code), ['C']);
+  assert.equal(A.bySite(c, '').length, 4);
 });
 
 test('ヤフオクの落札状況をAPIで取得（モック）: 落札されたものは売れた（落札額・落札者つき）→ 発送待ちへ。落札なしは「落札なし」で、再出品できる', () => {
@@ -60,7 +59,6 @@ test('ヤフオクの落札状況をAPIで取得（モック）: 落札された
   assert.equal(L.listingsOf(r.board, 'A').find((l) => l.site === 'rakuma').status, 'withdraw'); // 先に売れた方が優先。ラクマは取り下げ待ち
   assert.equal(yahooOf(r.board, 'B').status, 'unsold');
   assert.equal(L.itemState(L.listingsOf(r.board, 'B'), null, TODAY).key, 'none'); // 再出品できる
-  assert.deepEqual(S.awaitingShip(r.board, rows()).map((l) => [l.code, l.buyer]), [['A', 'yahoo_user_1']]);
   assert.equal(A.applyAuctionResults(r.board, forced, { at: NOW }).sold, 0); // 取得済みは、もう一度は変えない
 });
 
@@ -69,22 +67,15 @@ test('手動で売れた（落札済み）にする: 発送画面から。売れ
   const id = L.listingsOf(b, 'C')[0].id;
   const r = L.markSold(b, id, { at: NOW, by: '山本 大地', via: 'manual' });
   assert.equal(r.board.listings.find((l) => l.id === id).soldVia, 'manual');
-  assert.deepEqual(S.awaitingShip(r.board, rows()).map((l) => l.code), ['C']);
-});
-
-test('梱包: 購入者を入れなければ、落札者（API）を残す', () => {
-  let b = A.applyAuctionResults(board(), [{ id: yahooOf(board(), 'A').id, sold: true, price: 26000, winner: 'yahoo_user_1' }], { at: NOW }).board;
-  b = S.packListing(b, yahooOf(b, 'A').id, { carrier: 'yamato', buyer: '', checkedCode: 'A', at: NOW }).board;
-  assert.equal(yahooOf(b, 'A').buyer, 'yahoo_user_1');
 });
 
 test('画面: 発送に、出品先の絞り込み・落札状況確認（APIで取得・手動）・発送待ち・発送済み。出品状況からは「売れた」の操作を外す', async () => {
   const { shipTab } = await import('../warehouse/shipTab.js');
   const { listingTab } = await import('../warehouse/listingTab.js');
   const b = board();
-  const sh = { step: 'confirm', last: null, f: {}, site: '', checked: {} };
+  const sh = { last: null, site: '', soldOpen: '', onlyOpen: false };
   const html = shipTab(rows(), b, sh, NOW);
-  for (const t of ['data-sh-site="yahoo"', '落札状況確認', '終了 11/29(日)', 'data-sh-sold', '② 梱包', '③ 集荷']) assert.ok(html.includes(t), t);
+  for (const t of ['data-sh-site="yahoo"', '落札状況確認', '終了 11/29(日)', 'data-sh-sold', 'data-sh-only-open']) assert.ok(html.includes(t), t);
   assert.ok(!html.includes('data-sh-fetch') && shipTab(rows(), b, { ...sh, site: 'yahoo' }, NOW).includes('ヤフオクの落札状況を取得（API）')); // 出品先でヤフオクを選んだときだけ
   const merc = shipTab(rows(), b, { ...sh, site: 'mercari' }, NOW);
   assert.ok(!merc.includes('ヤフオクの落札状況を取得') && merc.includes('商品C') && !merc.includes('商品A'));

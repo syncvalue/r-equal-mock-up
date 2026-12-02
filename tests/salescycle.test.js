@@ -8,7 +8,6 @@ const W = await import('../src/warehouse.js');
 const L = await import('../src/listingBoard.js');
 const P = await import('../src/listingPrep.js');
 const C = await import('../src/salesCycle.js');
-const S = await import('../src/listingShip.js');
 const { DEFAULT_MASTER: M } = await import('../src/warehouseMaster.js');
 const { buildSample } = await import('../src/warehouseSample.js');
 const [OSAKA] = M.warehouses;
@@ -49,36 +48,13 @@ test('出品の登録: 次の月曜の公開に向けて登録（予約）する
   assert.deepEqual(C.scheduledFor(r.board, '2026-12-07').map((x) => x.code), ['A']); // 次の月曜に公開する商品
 });
 
-test('発送: 売れて（販売済み）、まだ発送していないものは、梱包待ち。二重に売れた（キャンセル連絡）ものは、発送しない', () => {
-  let b = P.listDraft(readyDraft(L.emptyBoard(), 'A'), rows(), 'A', { at: day(10), publish: '2026-11-23' }).board;
-  b = P.listDraft(readyDraft(b, 'B'), rows(), 'B', { at: day(10), publish: '2026-11-23' }).board;
-  const id = (code, site) => L.listingsOf(b, code).find((l) => l.site === site).id;
-  b = L.markSold(b, id('A', 'yahoo'), { at: day(3) }).board;
-  b = L.markSold(b, id('A', 'rakuma'), { at: day(2) }).board; // 二重に売れた（キャンセル連絡）
-  b = L.markSold(b, id('B', 'rakuma'), { at: day(2) }).board;
-  assert.deepEqual(S.awaitingPack(b, rows()).map((l) => [l.code, l.site]), [['A', 'yahoo'], ['B', 'rakuma']]);
-});
-
-test('見本: 1週間より前に売れたものは発送済み、最近売れたものは梱包待ち', () => {
-  const s = buildSample(NOW);
-  const all = W.buildRows(s, NOW);
-  const b = L.demoBoard(all, M, NOW);
-  const sold = b.listings.filter((l) => l.status === 'sold');
-  assert.ok(sold.some((l) => l.shippedAt) && sold.some((l) => !l.shippedAt));
-  assert.ok(sold.filter((l) => l.shippedAt).every((l) => NOW - l.soldAt > 7 * 86400000 && l.shippedBy && l.carrier));
-});
-
 test('画面: 出品する（次の公開日・登録済み）と、発送（梱包待ち）を描画できる', async () => {
   const { prepTab } = await import('../warehouse/prepTab.js');
-  const { shipTab } = await import('../warehouse/shipTab.js');
   let b = readyDraft(L.emptyBoard(), 'A');
   const ps = { mode: 'web', open: 'A', cart: [], sites: [], last: null };
   const html = prepTab(rows(), b, ps, NOW);
   for (const t of ['12/7(月)', '12/13(日)', '12/7(月)の公開に登録する']) assert.ok(html.includes(t), t);
   b = P.listDraft(b, rows(), 'A', { at: NOW, publish: '2026-12-07' }).board;
   assert.ok(prepTab(rows(), b, { ...ps, open: '' }, NOW).includes('12/7(月)に公開する商品（1点）'));
-  b = L.markSold(b, L.listingsOf(b, 'A')[0].id, { at: NOW }).board;
-  const sh = shipTab(rows(), b, { step: 'pack', last: null, f: {}, site: '', checked: {} }, NOW);
-  for (const t of ['梱包待ち（1点）', 'data-sh-pack', 'ヤマト運輸', 'QRで照合']) assert.ok(sh.includes(t), t);
-  for (const h of [html, sh]) assert.ok(!h.includes('undefined') && !h.includes('NaN'));
+  for (const h of [html]) assert.ok(!h.includes('undefined') && !h.includes('NaN'));
 });
