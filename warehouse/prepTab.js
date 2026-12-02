@@ -4,6 +4,7 @@
 // 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
 import { SITES, activeSites, siteOf, listingsOf, unlistedStock, roundsByCode, listingForecast, registeredList } from '../src/listingBoard.js';
 import { dateOf } from '../src/warehouse.js';
+import { SEAL_COLORS, sealColorOf } from '../src/stock.js';
 import { CHECKS, MAX_PHOTOS, webSites, draftOf, draftProblems, textOf, demoScanCodes } from '../src/listingPrep.js';
 import { moneyInputHtml } from '../src/moneyInput.js';
 import { photoOf } from '../src/image.js';
@@ -89,8 +90,17 @@ function scheduledList(board, units, cyc) {
   </section>`;
 }
 
+// シールの色（2026-12-02。色で、おおよその出品先が決まる）。行の左に大きく出し、色で絞り込める
+const SEAL_CLS = { purple: 'bg-purple-600', red: 'bg-red-600', yellow: 'bg-yellow-400', green: 'bg-green-600', blue: 'bg-blue-600' };
+const sealDot = (u) => { const c = sealColorOf(u.sealColor); return `<span class="shrink-0 w-12 text-center"><span class="inline-block w-5 h-5 rounded-full border ${SEAL_CLS[u.sealColor] ?? 'bg-slate-300'}"></span><span class="block text-[10px] font-bold">${esc(c?.label ?? '未選択')}</span></span>`; };
+function sealChips(list, seal) {
+  const n = (k) => list.filter((r) => r.unit.sealColor === k).length;
+  const chip = (k, label, count) => `<button class="rounded-full border px-2 py-0.5 text-xs font-normal ${seal === k ? 'bg-teal-700 text-white border-teal-700' : 'hover:bg-slate-50'}" data-pp-seal="${k}">${label} ${count}</button>`;
+  return `<div class="flex flex-wrap gap-1">${chip('', 'すべて', list.length)}${SEAL_COLORS.filter((c) => n(c.key)).map((c) => chip(c.key, `<span class="inline-block w-2.5 h-2.5 rounded-full ${SEAL_CLS[c.key]}"></span> ${esc(c.label)}`, n(c.key))).join('')}</div>`;
+}
+
 // 今日の作業量（今日出品できる／明日から出品できる／明後日以降）と、今日出品できる商品の一覧。QRで読むか行を押すと、その行が光り、右で入力する（入力は自動で下書き保存）
-function todayList(f, board, open) {
+function todayList(f, board, open, seal = '') {
   const card = (label, n, sub, strong) => `<div class="rounded-xl border px-4 py-2 flex-1 min-w-[9rem] ${strong ? 'bg-teal-700 text-white border-teal-700' : 'bg-white'}"><div class="text-xs ${strong ? 'text-teal-100' : 'text-slate-500'}">${label}</div><div class="text-2xl font-bold">${n}<span class="text-sm font-normal"> 点</span></div><div class="text-[11px] ${strong ? 'text-teal-100' : 'text-slate-500'}">${sub}</div></div>`;
   const rowState = (code) => {
     const d = draftOf(board, code);
@@ -101,8 +111,9 @@ function todayList(f, board, open) {
   return `<div class="flex flex-wrap gap-2">${card('今日 出品できる', f.today.length, 'クーリングオフが明けた在庫', true)}${card('明日から 出品できる', f.tomorrow, 'クーリングオフが今日で終わる')}${card('明後日以降', f.later, 'クーリングオフの保管中')}</div>
   <section class="rounded-xl border bg-white p-3 space-y-2">
     <h2 class="font-bold">今日 出品できる商品（${f.today.length}点）${helpIcon('入庫済みで、クーリングオフの保管期間（買取から10日間）が明けて、まだ出品していない商品です。\nシールのQRを読み取るか、行を押すと、その行が光り、右で入力できます。入力は自動で下書き保存されます。')}</h2>
-    ${f.today.length ? `<div class="divide-y max-h-[28rem] overflow-y-auto">${f.today.map((r) => `<button class="w-full text-left flex items-center gap-2 px-2 py-2 ${open === r.unit.code ? 'bg-teal-100 ring-2 ring-teal-600 rounded' : 'hover:bg-slate-50'}" data-pp-open-row="${esc(r.unit.code)}">
-      <span class="flex-1 min-w-0"><span class="block font-bold text-sm truncate">${esc(r.unit.name)}</span><span class="block text-xs text-slate-500"><span class="font-mono">${esc(r.unit.code)}</span>　原価 ${yen(r.unit.price)}　買取 ${esc(r.unit.date.slice(5).replace('-', '/'))}</span></span>${rowState(r.unit.code)}</button>`).join('')}</div>` : '<div class="text-sm text-slate-400">今日 出品できる商品はありません。</div>'}
+    ${sealChips(f.today, seal)}
+    ${f.today.length ? `<div class="divide-y max-h-[28rem] overflow-y-auto">${f.today.filter((r) => !seal || r.unit.sealColor === seal).map((r) => `<button class="w-full text-left flex items-center gap-2 px-2 py-2 ${open === r.unit.code ? 'bg-teal-100 ring-2 ring-teal-600 rounded' : 'hover:bg-slate-50'}" data-pp-open-row="${esc(r.unit.code)}">
+      ${sealDot(r.unit)}<span class="flex-1 min-w-0"><span class="block font-bold text-sm truncate">${esc(r.unit.name)}</span><span class="block text-xs text-slate-500"><span class="font-mono">${esc(r.unit.code)}</span>　原価 ${yen(r.unit.price)}　買取 ${esc(r.unit.date.slice(5).replace('-', '/'))}</span></span>${rowState(r.unit.code)}</button>`).join('')}</div>` : '<div class="text-sm text-slate-400">今日 出品できる商品はありません。</div>'}
   </section>`;
 }
 
@@ -115,7 +126,7 @@ function webMode(rows, board, ps, cyc, pending = []) {
     <div class="space-y-3">
       <section class="rounded-xl border bg-white p-3 space-y-2">${scanBox(ps, 'シールNo.（読取機・手入力してEnter）', f.today.length)}
         <div class="flex flex-wrap items-center gap-1 text-xs"><span class="text-slate-500">デモ：読み取りを試す${helpIcon('デモ用です。押すと、その種類の商品のシールのQRを読み取ったのと同じ動きになります（番号は、いまのデータから選びます）。')}</span>${demoScanCodes(rows, board, pending).map((x) => `<button class="rounded border px-2 py-0.5 ${x.kind === 'ok' ? 'border-teal-600 text-teal-700' : 'text-slate-600'} hover:bg-slate-50" data-pp-demo-scan="${esc(x.code)}" title="${esc(x.code)}">${esc(x.label)}</button>`).join('')}</div></section>
-      ${todayList(f, board, ps.open)}
+      ${todayList(f, board, ps.open, ps.seal ?? '')}
       ${scheduledList(board, units, cyc)}
     </div>
     ${d && u ? editor(d, u, board, cyc) : `<section class="rounded-xl border-2 border-dashed bg-white p-10 text-center text-slate-500 space-y-3">
