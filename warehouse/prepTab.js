@@ -4,7 +4,7 @@
 // 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
 import { SITES, siteOf, listingsOf, unlistedStock, roundsByCode, listingForecast, registeredList } from '../src/listingBoard.js';
 import { dateOf } from '../src/warehouse.js';
-import { CHECKS, MAX_PHOTOS, WEB_SITES, draftsOf, draftOf, draftProblems } from '../src/listingPrep.js';
+import { CHECKS, MAX_PHOTOS, WEB_SITES, draftOf, draftProblems, textOf } from '../src/listingPrep.js';
 import { moneyInputHtml } from '../src/moneyInput.js';
 import { photoOf } from '../src/image.js';
 import { yen, esc } from '../src/format.js';
@@ -43,11 +43,19 @@ function editor(d, u, board, cyc) {
         <div class="text-xs text-slate-400">下書き（自動保存）: 始めた ${esc(mdTime(d.createdAt))} ${esc(d.by)}${d.updatedAt && d.updatedAt !== d.createdAt ? `／最終保存 ${esc(mdTime(d.updatedAt))}` : ''}</div></div>
       <button class="text-xs underline text-slate-500" data-pp-discard="${esc(d.code)}">準備をやめる</button>
     </div>
-    ${step(1, 'タイトル・説明文', !miss.includes('title') && !miss.includes('description'), `
-      <label class="block text-sm font-bold">タイトル <span class="font-normal text-xs text-slate-500">${d.title.length}文字</span><input class="inp mt-1 font-normal" data-pp-field="title" value="${esc(d.title)}" /></label>
-      <label class="block text-sm font-bold mt-2">説明文<textarea class="inp mt-1 font-normal" rows="6" data-pp-field="description">${esc(d.description)}</textarea></label>
-      <button class="text-xs underline text-slate-500" data-pp-template="${esc(d.code)}">ひな形に戻す</button>`)}
-    ${step(2, `出品用の写真（${d.photos.length}/${MAX_PHOTOS}枚）`, d.photos.length > 0, `
+    ${step(1, '出品先', !miss.includes('sites'), `
+      <div class="flex flex-wrap gap-1">${WEB_SITES.map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${d.sites.includes(s.key) ? 'on' : ''}" data-pp-site="${s.key}">${d.sites.includes(s.key) ? '✓ ' : ''}${esc(s.label)}<span class="text-[10px] font-normal ml-1">${s.api ? 'API' : '手でコピペ'}・${(rounds[s.key] ?? 0) + 1}回目</span></button>`).join('')}</div>`)}
+    ${step(2, 'タイトル・説明文（出品先ごと）', !miss.includes('title') && !miss.includes('description'), d.sites.length ? `
+      <div class="grid gap-3" style="grid-template-columns: repeat(${d.sites.length}, minmax(0, 1fr))">${d.sites.map((k) => {
+        const t = textOf(d, k);
+        const st = siteOf(k);
+        return `<div class="rounded-lg border p-2 space-y-2 min-w-0"><div class="flex items-center justify-between gap-1"><span class="font-bold">${esc(st.label)}</span><span class="text-[10px] rounded px-1 ${st.api ? 'bg-indigo-100 text-indigo-800' : 'bg-amber-100 text-amber-800'}">${st.api ? 'APIで登録' : '管理画面にコピペ'}</span></div>
+          <label class="block text-xs font-bold">タイトル <span class="font-normal text-slate-500">${t.title.length}文字</span><input class="inp mt-1 font-normal !py-1" data-pp-text="${k}|title" value="${esc(t.title)}" /></label>
+          <label class="block text-xs font-bold">説明文<textarea class="inp mt-1 font-normal text-sm" rows="8" data-pp-text="${k}|description">${esc(t.description)}</textarea></label>
+          ${st.api ? '' : `<div class="flex gap-1"><button class="b b-sec !min-h-[30px] !py-0.5 !px-2 text-xs" data-pp-copy="${k}|title">タイトルをコピー</button><button class="b b-sec !min-h-[30px] !py-0.5 !px-2 text-xs" data-pp-copy="${k}|description">説明文をコピー</button></div>`}</div>`;
+      }).join('')}</div>
+      <button class="text-xs underline text-slate-500" data-pp-template="${esc(d.code)}">すべての出品先を、ひな形に戻す</button>` : '<div class="text-sm text-slate-400">先に、出品先を選んでください。</div>')}
+    ${step(3, `出品用の写真（${d.photos.length}/${MAX_PHOTOS}枚）`, d.photos.length > 0, `
       <div class="flex flex-wrap gap-2">
         ${d.photos.map((src, i) => `<div class="relative"><img src="${src}" alt="写真${i + 1}" class="w-24 h-24 rounded object-cover border" />${i === 0 ? '<span class="absolute top-0 left-0 rounded-br bg-teal-700 text-white text-[10px] px-1">メイン</span>' : ''}
           <button class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white border text-slate-600 hover:text-rose-600" data-pp-photo-remove="${i}" aria-label="写真を外す">×</button></div>`).join('')}
@@ -56,10 +64,9 @@ function editor(d, u, board, cyc) {
           <button class="w-24 h-24 rounded border-2 border-dashed text-xs text-slate-500 hover:bg-slate-50" data-pp-photo-sample="${esc(d.code)}">見本の写真を足す<br />（モック）</button>` : ''}
       </div>
       <div class="text-xs text-slate-500 mt-1">1枚目が、出品先のメインの写真になります。</div>`)}
-    ${step(3, '開始価格・最低落札価格・出品先', !miss.includes('price') && !miss.includes('sites'), `
+    ${step(4, '開始価格・最低落札価格', !miss.includes('price'), `
       <div class="flex flex-wrap gap-3"><label class="block text-sm font-bold w-48">開始価格${moneyInputHtml({ attrs: `data-pp-price="${esc(d.code)}"`, value: d.price, cls: 'inp mt-1 font-normal' })}</label>
-      <label class="block text-sm font-bold w-56">最低落札価格<span class="font-normal text-xs text-slate-500">（目安: 原価の1.3倍）</span>${moneyInputHtml({ attrs: `data-pp-min="${esc(d.code)}"`, value: d.minPrice ?? 0, cls: 'inp mt-1 font-normal' })}</label></div>
-      <div class="flex flex-wrap gap-1 mt-2">${WEB_SITES.map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${d.sites.includes(s.key) ? 'on' : ''}" data-pp-site="${s.key}">${d.sites.includes(s.key) ? '✓ ' : ''}${esc(s.label)}<span class="text-[10px] font-normal ml-1">${s.api ? 'API' : '手で記録'}・${(rounds[s.key] ?? 0) + 1}回目</span></button>`).join('')}</div>`)}
+      <label class="block text-sm font-bold w-56">最低落札価格<span class="font-normal text-xs text-slate-500">（目安: 原価の1.3倍）</span>${moneyInputHtml({ attrs: `data-pp-min="${esc(d.code)}"`, value: d.minPrice ?? 0, cls: 'inp mt-1 font-normal' })}</label></div>`)}
     <div class="rounded-lg bg-slate-50 p-3 space-y-2">
       <div class="flex flex-wrap gap-2 text-sm">${Object.entries(CHECKS).map(([k, l]) => `<span class="${miss.includes(k) ? 'text-amber-700' : 'text-teal-700'} font-bold">${miss.includes(k) ? '□' : '✓'} ${l}</span>`).join('')}</div>
       <button class="b b-pri w-full text-lg" data-pp-list="${esc(d.code)}" ${miss.length ? 'disabled' : ''}>${miss.length ? `あと${miss.length}つ（${esc(miss.map((k) => CHECKS[k]).join('・'))}）` : `${weekLabel(cyc.publish)}の公開に向けて登録する（非公開）（${esc(d.sites.map((k) => siteOf(k).label).join('・'))}）`}</button>

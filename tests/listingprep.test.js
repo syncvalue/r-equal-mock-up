@@ -141,3 +141,19 @@ test('出品できない商品を読み取ったら、理由を出して、下�
   const pending = P.startDraft(L.emptyBoard(), W.buildRows({ units: [unit('E', { status: 'pending', storedAt: null })], records: {}, returns: [], transfers: [] }, NOW), 'E');
   assert.equal(pending.message, 'まだ出品できません。入庫していないか、移動中・返品対応中などです');
 });
+
+test('タイトル・説明文は、出品先ごと（ヤフオク・ラクマ・メルカリ。最大3つ）。出品先を足すと、ひな形から始まる。登録の記録にも、出品先ごとに残る', () => {
+  let b = start(L.emptyBoard(), 'A').board;
+  b = P.updateDraft(b, 'A', { text: { site: 'rakuma', title: 'ラクマ用のタイトル' } });
+  const d = P.draftOf(b, 'A');
+  assert.equal(P.textOf(d, 'rakuma').title, 'ラクマ用のタイトル');
+  assert.ok(P.textOf(d, 'yahoo').title.includes('ルイ・ヴィトン 商品A')); // ヤフオクはひな形のまま
+  b = P.updateDraft(b, 'A', { site: 'mercari' });
+  assert.ok(P.textOf(P.draftOf(b, 'A'), 'mercari').description.includes('ブランドバッグ'));
+  b = P.updateDraft(b, 'A', { text: { site: 'mercari', description: ' ' } });
+  assert.deepEqual(P.draftProblems(P.draftOf(b, 'A')), ['description', 'photos']); // どれか1つでも空なら、そろっていない
+  b = P.updateDraft(b, 'A', { text: { site: 'mercari', description: 'メルカリ用' } });
+  b = P.addDraftPhoto(b, 'A', 'p');
+  const r = P.listDraft(b, rows(), 'A', { at: NOW, publish: '2026-12-07' });
+  assert.deepEqual(L.listingsOf(r.board, 'A').map((l) => [l.site, l.title, l.description.slice(0, 4)]), [['yahoo', 'ルイ・ヴィトン 商品A Aランク', '商品名:'], ['rakuma', 'ラクマ用のタイトル', '商品名:'], ['mercari', 'ルイ・ヴィトン 商品A Aランク', 'メルカリ']]);
+});

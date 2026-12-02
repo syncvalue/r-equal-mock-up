@@ -28,7 +28,7 @@ import {
   LISTING_KEY, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, markStarted, registeredList, closeListing, todos, sheetCsv, sheetFileName, siteOf,
 } from '../src/listingBoard.js';
 import {
-  startDraft, updateDraft, addDraftPhoto, removeDraftPhoto, discardDraft, listDraft, draftOf, titleTemplate, descriptionTemplate,
+  startDraft, updateDraft, addDraftPhoto, removeDraftPhoto, discardDraft, listDraft, draftOf, titleTemplate, descriptionTemplate, textOf,
 } from '../src/listingPrep.js';
 import { salesTab } from './salesTab.js';
 import { returnTab } from './returnTab.js';
@@ -550,7 +550,14 @@ const ACTIONS = {
   ppOpen: (v) => { ui.pp = { ...ui.pp, open: v, last: null }; },
   ppGoLive: (v) => ppStartCodes([v]),
   ppGoLiveAll: () => ppStartCodes(registeredList(board(), new Set(ownRows().map((r) => r.unit.code))).map((x) => x.code)),
-  ppOpenRow: (v) => ppScan(v), // 今日出品できる一覧の行を押す: QRで読んだのと同じ（下書きを始めて、右で入力）
+  ppOpenRow: (v) => ppScan(v),
+  ppCopy: (v) => { // 管理画面にコピペするため、出品先のタイトル・説明文を、クリップボードにコピーする
+    const [site, key] = v.split('|');
+    const d = draftOf(board(), ui.pp.open);
+    if (!d) return false;
+    navigator.clipboard?.writeText(textOf(d, site)[key]).then(() => { ui.pp = { ...ui.pp, last: { ok: true, text: `${siteOf(site).label}の${key === 'title' ? 'タイトル' : '説明文'}をコピーしました` } }; render(); }).catch(() => alert('コピーできませんでした'));
+    return false;
+  }, // 今日出品できる一覧の行を押す: QRで読んだのと同じ（下書きを始めて、右で入力）
   ppStart: (v) => { tab = 'prep'; ui.pp = { ...ui.pp, mode: 'web' }; ppScan(v); }, // 出品状況の「出品する →」から
   ppDiscard: (v) => { if (confirm('この商品の出品の準備をやめます（入力したタイトル・説明文・写真は消えます）。よろしいですか？')) { ppEdit((b) => discardDraft(b, v)); ui.pp = { ...ui.pp, open: '' }; } },
   ppTemplate: (v) => { const u = unitOf(v); if (u && confirm('タイトル・説明文を、ひな形に戻します。よろしいですか？')) ppEdit((b) => updateDraft(b, v, { title: titleTemplate(u), description: descriptionTemplate(u) }, Date.now())); },
@@ -688,6 +695,11 @@ document.addEventListener('input', (e) => {
     ppEdit((b) => updateDraft(b, e.target.dataset.ppPrice, { price }, Date.now()));
     return;
   }
+  if (e.target.matches?.('[data-pp-text]')) { if (viewingOther()) return; // 出品先ごとのタイトル・説明文（再描画しない。保存だけ）
+    const [site, key] = e.target.dataset.ppText.split('|');
+    ppEdit((b) => updateDraft(b, ui.pp.open, { text: { site, [key]: e.target.value } }, Date.now()));
+    return;
+  }
   if (e.target.matches?.('[data-pp-field]')) { if (viewingOther()) return; // タイトル・説明文（再描画しない。保存だけ）
     ppEdit((b) => updateDraft(b, ui.pp.open, { [e.target.dataset.ppField]: e.target.value }, Date.now()));
     return;
@@ -741,7 +753,7 @@ document.addEventListener('change', (e) => {
   if (e.target.matches?.('[data-wh-sel]')) { ui.whSel = e.target.value; render(); return; }
   if (e.target.matches?.('[data-sh-only-open]')) { ui.sh = { ...ui.sh, onlyOpen: e.target.checked }; render(); return; }
   if (e.target.matches?.('[data-lb-site-filter]')) { ui.lb = { ...ui.lb, site: e.target.value }; render(); return; }
-  if (e.target.matches?.('[data-pp-field], [data-pp-price], [data-pp-min]')) { render(); return; } // 入力が終わったら、そろったかの表示を直す
+  if (e.target.matches?.('[data-pp-field], [data-pp-text], [data-pp-price], [data-pp-min]')) { render(); return; } // 入力が終わったら、そろったかの表示を直す
   if (e.target.matches?.('[data-pp-photo-file]')) { // 出品用の写真を撮影・選択して足す（複数可）
     const code = e.target.dataset.ppPhotoFile;
     Promise.all([...(e.target.files ?? [])].map((f) => shrinkImage(f))).then((imgs) => { imgs.forEach((img) => ppEdit((b) => addDraftPhoto(b, code, img, Date.now()))); render(); }).catch(() => alert('画像を読み込めませんでした'));

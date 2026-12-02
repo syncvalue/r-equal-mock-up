@@ -48,13 +48,24 @@ export function startDraft(board, rows, raw, { at = Date.now(), by = '' } = {}) 
   return { ok: true, board: { ...board, drafts: [draft, ...draftsOf(board)] }, code: row.unit.code, unit: row.unit, existing: false };
 }
 
-// 準備を直す。patch: { title, description, price, site（押した出品先。選ぶ・外す）}。Web以外の出品先は選べない
+// タイトル・説明文は、出品先ごと（2026-12-02。APIのないサイトには、手でコピペする）。texts: { 出品先: { title, description } }。ない出品先は、共通（title・description。ひな形）から
+export const textOf = (d, site) => ({ title: d.texts?.[site]?.title ?? d.title, description: d.texts?.[site]?.description ?? d.description });
+
+// 準備を直す。patch: { title, description（出品先を指定しなければ、すべての出品先）, text: { site, title?, description? }（その出品先だけ）, price, minPrice, site（押した出品先。選ぶ・外す）}。Web以外の出品先は選べない
 export function updateDraft(board, code, patch, at = null) {
   const d = draftOf(board, code);
   if (!d) return board;
   const p = {};
-  if ('title' in patch) p.title = String(patch.title ?? '');
-  if ('description' in patch) p.description = String(patch.description ?? '');
+  if ('title' in patch || 'description' in patch) { // すべての出品先に
+    if ('title' in patch) p.title = String(patch.title ?? '');
+    if ('description' in patch) p.description = String(patch.description ?? '');
+    p.texts = Object.fromEntries(Object.entries(d.texts ?? {}).map(([k, v]) => [k, { ...v, ...('title' in patch ? { title: p.title } : {}), ...('description' in patch ? { description: p.description } : {}) }]));
+  }
+  if (patch.text?.site && siteOf(patch.text.site)?.how === 'web') {
+    const t = patch.text;
+    const cur = textOf(d, t.site);
+    p.texts = { ...(p.texts ?? d.texts ?? {}), [t.site]: { title: 'title' in t ? String(t.title ?? '') : cur.title, description: 'description' in t ? String(t.description ?? '') : cur.description } };
+  }
   if ('price' in patch) p.price = Number(patch.price) || 0;
   if ('minPrice' in patch) p.minPrice = Number(patch.minPrice) || 0;
   if ('site' in patch && siteOf(patch.site)?.how === 'web') p.sites = d.sites.includes(patch.site) ? d.sites.filter((s) => s !== patch.site) : WEB_SITES.map((s) => s.key).filter((k) => k === patch.site || d.sites.includes(k));
@@ -75,8 +86,9 @@ export const discardDraft = (board, code) => ({ ...board, drafts: draftsOf(board
 // そろっていないもの（CHECKS のキー）
 export function draftProblems(d) {
   const out = [];
-  if (!d.title.trim()) out.push('title');
-  if (!d.description.trim()) out.push('description');
+  const texts = (d.sites.length ? d.sites : [null]).map((s) => (s ? textOf(d, s) : d));
+  if (texts.some((t) => !t.title.trim())) out.push('title');
+  if (texts.some((t) => !t.description.trim())) out.push('description');
   if (!d.photos.length) out.push('photos');
   if (!(d.price > 0)) out.push('price');
   if (!d.sites.length) out.push('sites');
@@ -95,6 +107,6 @@ export function listDraft(board, rows, code, { at = Date.now(), by = '', publish
   const before = new Set(board.listings.map((l) => l.id));
   // 出品先には、非公開で登録する（status: registered。2026-12-02）。オークションの開始は、出品先の管理画面で行い、そのあと「出品済みにする」（markStarted）で出品中になる。publish は公開の予定日（次の月曜）
   const sched = () => ({ status: 'registered', ...(publish ? { plannedOn: publish } : {}) });
-  const listings = r.board.listings.map((l) => (before.has(l.id) ? l : { ...l, title: d.title.trim(), photoCount: d.photos.length, ...(d.minPrice > 0 ? { minPrice: d.minPrice } : {}), ...sched(l.site) }));
+  const listings = r.board.listings.map((l) => (before.has(l.id) ? l : { ...l, title: textOf(d, l.site).title.trim(), description: textOf(d, l.site).description.trim(), photoCount: d.photos.length, ...(d.minPrice > 0 ? { minPrice: d.minPrice } : {}), ...sched(l.site) }));
   return { ok: true, board: discardDraft({ ...r.board, listings }, code), added: r.added, sites: d.sites };
 }
