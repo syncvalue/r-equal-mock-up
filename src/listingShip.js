@@ -2,14 +2,15 @@
 // 出品する人と、発送する人は別（2026-12-02 設計者から）。そのため、画面も分ける（warehouse/shipTab.js）。
 // 発送の流れ（2026-12-02 設計者から）:
 //   ① 売れたかの確認（ヤフオクはAPIで落札を取り込む。src/auctionResults.js）② 楽天などは管理画面で見て、販売済みにする
-//   ③ 1つずつ梱包する（配送業者・追跡番号）→ 発送待ち ④ 集荷（ヤマトなどが来る）に渡して、発送済み ⑤ 出品先の管理画面で、落札者に発送連絡
+//   ③ 1つずつ梱包する（箱に入れる前に、シールのQRで照合して、商品の取り違えを防ぐ。配送業者・追跡番号）→ 発送待ち ④ 集荷（ヤマトなどが来る）に渡して、発送済み ⑤ 出品先の管理画面で、落札者に発送連絡
 // 段階（shipStageOf）: pack 梱包待ち → pickup 発送待ち（集荷待ち）→ notify 発送連絡待ち → done 完了。二重に売れた（キャンセル連絡）ものは、発送しない。
+// 業者（アプレ・スターバイヤーズ）で売れたものは、業者が販売管理・発送まで行うので、この流れに入らない（2026-12-02）。
 // 操作はすべて新しい board を返す。
-import { listingsOf, norm, rowByCode } from './listingBoard.js';
+import { norm, siteOf } from './listingBoard.js';
 
 export const SHIP_STAGES = { pack: '梱包待ち', pickup: '発送待ち', notify: '発送連絡待ち', done: '完了' };
 export function shipStageOf(l) {
-  if (l.status !== 'sold') return null;
+  if (l.status !== 'sold' || siteOf(l.site)?.vendorShips) return null;
   if (l.shippedAt) return l.notifiedAt || !l.packedAt ? 'done' : 'notify'; // 梱包の記録がない古い発送（見本）は、完了として扱う
   return l.packedAt ? 'pickup' : 'pack';
 }
@@ -29,14 +30,24 @@ export const stageCounts = (board, rows) => ({ pack: awaitingPack(board, rows).l
 
 const patch = (board, ids, p) => ({ ...board, listings: board.listings.map((x) => (ids.includes(x.id) ? { ...x, ...p } : x)) });
 
-// ③ 梱包した（発送待ちへ）。配送業者は必須。追跡番号・購入者は任意（購入者を入れなければ、落札者を残す）。reason: notSold／alreadyPacked／noCarrier
-export function packListing(board, id, { carrier = '', tracking = '', buyer = '', at = Date.now(), by = '' } = {}) {
+// 箱に入れる前の照合: 読み取ったシールが、梱包しようとしている行の商品か。reason: empty／mismatch
+export function checkPack(l, raw) {
+  const code = norm(raw);
+  if (!code) return { ok: false, reason: 'empty' };
+  return code === l.code.toUpperCase() ? { ok: true, code: l.code } : { ok: false, code, reason: 'mismatch' };
+}
+
+// ③ 梱包した（発送待ちへ）。箱に入れる前に、シールのQRで照合していること（checkedCode）。配送業者は必須。追跡番号・購入者は任意（購入者を入れなければ、落札者を残す）。
+// reason: notSold／alreadyPacked／notChecked／mismatch／noCarrier
+export function packListing(board, id, { carrier = '', tracking = '', buyer = '', checkedCode = '', at = Date.now(), by = '' } = {}) {
   const l = board.listings.find((x) => x.id === id);
   const stage = l && shipStageOf(l);
   if (!stage) return { ok: false, board, reason: 'notSold' };
   if (stage !== 'pack') return { ok: false, board, reason: 'alreadyPacked' };
+  if (!checkedCode) return { ok: false, board, reason: 'notChecked' };
+  if (!checkPack(l, checkedCode).ok) return { ok: false, board, reason: 'mismatch' };
   if (!carrier) return { ok: false, board, reason: 'noCarrier' };
-  return { ok: true, board: patch(board, [id], { packedAt: at, packedBy: by, carrier, tracking: String(tracking).trim(), buyer: String(buyer).trim() || l.buyer || '' }) };
+  return { ok: true, board: patch(board, [id], { packedAt: at, packedBy: by, packCheckedAt: at, carrier, tracking: String(tracking).trim(), buyer: String(buyer).trim() || l.buyer || '' }) };
 }
 
 // ③ 集荷: 配送業者ごとに、発送待ちのものを、まとめて集荷に渡す（発送済み）
@@ -56,20 +67,8 @@ export function notifyListing(board, id, { at = Date.now(), by = '' } = {}) {
   return { ok: true, board: patch(board, [id], { notifiedAt: at, notifiedBy: by }) };
 }
 
-// QRで読み取った商品の、梱包待ちの記録。reason: empty／unknown／notSold／alreadyPacked／alreadyShipped
-export function findForPack(board, rows, raw) {
-  const code = norm(raw);
-  if (!code) return { ok: false, reason: 'empty' };
-  const row = rowByCode(rows, code);
-  if (!row) return { ok: false, code, reason: 'unknown' };
-  const sold = listingsOf(board, row.unit.code).filter((l) => l.status === 'sold');
-  if (!sold.length) return { ok: false, code, reason: 'notSold' };
-  const wait = sold.find((l) => shipStageOf(l) === 'pack');
-  if (wait) return { ok: true, code: row.unit.code, unit: row.unit, listing: wait };
-  return { ok: false, code, reason: sold.some((l) => shipStageOf(l) === 'pickup') ? 'alreadyPacked' : 'alreadyShipped' };
-}
-
 export const SHIP_REASONS = {
-  empty: 'シールNo.を読み取ってください', unknown: '見つからない商品です', notSold: 'まだ売れていない商品です（① 売れたかの確認で、落札済み・販売済みにしてください）',
+  empty: 'シールNo.を読み取ってください', notSold: 'まだ売れていない商品です（① 売れたかの確認で、落札済み・販売済みにしてください）',
+  notChecked: '箱に入れる前に、商品のシールのQRで照合してください', mismatch: '違う商品です。この行の商品か、確かめてください',
   alreadyPacked: 'すでに梱包済みです（③ 集荷を待っています）', alreadyShipped: 'すでに発送済みです', noCarrier: '配送業者を選んでください', notShipped: 'まだ発送していません',
 };

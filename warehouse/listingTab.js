@@ -29,12 +29,12 @@ function cell(l, today) {
   const sheet = siteOf(l.site).how === 'sheet';
   if (l.status === 'active') {
     return `<div class="leading-tight"><span class="font-bold text-teal-700">● ${sheet ? '出荷済み' : '出品中'}</span> <span class="text-[11px] text-slate-500">${yen(l.price)}</span>${l.endsOn ? `<div class="text-[11px] text-slate-600">${l.endsOn < today ? '終了' : '終了予定'} ${weekLabel(l.endsOn)}</div>` : ''}${no(l)}${who(l)}
-      ${sheet ? '' : `<div class="mt-0.5 flex gap-1"><button class="${mini} text-slate-500" data-lb-close="${esc(l.id)}" title="出品を取り下げる">取下げ</button></div>`}</div>`; // 売れたの記録は、発送の画面で（2026-12-02）
+      ${sheet ? `<div class="mt-0.5 flex gap-1"><button class="${mini} border-teal-600 text-teal-700" data-lb-sold="${esc(l.id)}" title="業者から、売れたと報告があった">売れた</button><button class="${mini} text-slate-500" data-lb-unsold="${esc(l.id)}" title="売れ残って、倉庫に戻ってきた">売れ残り</button></div>` : `<div class="mt-0.5 flex gap-1"><button class="${mini} text-slate-500" data-lb-close="${esc(l.id)}" title="出品を取り下げる">取下げ</button></div>`}</div>`; // Webの売れたは、発送の画面で。業者（販売管理・発送まで業者が行う）は、ここで売れた・売れ残りを記録（2026-12-02）
   }
   if (l.status === 'sold') return `<div class="leading-tight"><span class="font-bold">✓ 売れた</span> <span class="text-[11px] text-slate-500">${d(l.soldAt)}</span><div class="text-[11px] ${l.shippedAt ? 'text-slate-500' : 'text-amber-700 font-bold'}">${l.shippedAt ? `発送済み ${d(l.shippedAt)}` : '発送待ち'}</div>${no(l)}${who(l)}</div>`;
   if (l.status === 'withdraw') return `<div class="leading-tight"><span class="font-bold text-amber-700">⚠ 取り下げ待ち</span>${no(l)}${who(l)}</div>`; // 操作は、上の要対応で
   if (l.status === 'cancel') return `<div class="leading-tight"><span class="font-bold text-rose-700">⚠ キャンセル連絡</span>${no(l)}${who(l)}</div>`;
-  return `<div class="leading-tight text-slate-400 text-xs">${esc(LISTING_STATUS[l.status])}<div class="text-[11px]">${l.closedAt ? d(l.closedAt) : ''}</div>${no(l)}</div>`;
+  return `<div class="leading-tight text-slate-400 text-xs">${esc(l.status === 'unsold' && sheet ? '売れ残り（倉庫に戻った）' : LISTING_STATUS[l.status])}<div class="text-[11px]">${l.closedAt ? d(l.closedAt) : ''}</div>${no(l)}</div>`;
 }
 
 function todoPanel(list, unitsByCode, board) {

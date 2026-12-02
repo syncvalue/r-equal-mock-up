@@ -1,18 +1,18 @@
 // 発送（たたき）: 売れた商品を、購入者へ発送する画面。出品する人とは別の人が使う（2026-12-02 設計者から）。
 // 週のサイクル: 日曜にオークションが終わり、月曜に発送する。出品先で絞り込める。
 // 設計者の想定する流れ（2026-12-02）に合わせ、手順のタブで1つずつ出す:
-//   ① 売れたかの確認（ヤフオクは落札状況をAPIで取得、ほかは管理画面を見て販売済みにする）→ ② 梱包（1つずつ。配送業者・追跡番号）→ 発送待ち
+//   ① 売れたかの確認（ヤフオクは落札状況をAPIで取得、ほかは管理画面を見て販売済みにする）→ ② 梱包（1つずつ。箱に入れる前にQRで照合。配送業者・追跡番号）→ 発送待ち
 //   → ③ 集荷（ヤマトなどが来たら、配送業者ごとにまとめて渡す）→ 発送済み → ④ 発送連絡（出品先の管理画面で、落札者に連絡）→ 完了
+// 業者（アプレ・スターバイヤーズ）は、販売管理・発送まで業者が行うので、この画面には出さない（売れた・売れ残りは「出品状況」で記録）。
 // ロジックは src/listingShip.js・src/auctionResults.js・src/salesCycle.js。業者（アプレ・スターバイヤーズ）へ商品を渡すのは「出荷」（業務としては出品作業）で、「出品する」の画面で行う。
 import { SITES, siteOf } from '../src/listingBoard.js';
-import { awaitingPack, awaitingPickup, awaitingNotify, recentShipped, bySite } from '../src/listingShip.js';
+import { awaitingPack, awaitingPickup, awaitingNotify, recentShipped, bySite, checkPack } from '../src/listingShip.js';
 import { toConfirm, endedAuctions } from '../src/auctionResults.js';
 import { cycleFor, mondayOf, weekLabel } from '../src/salesCycle.js';
 import { CARRIERS, carrierOf } from '../src/shipping.js';
 import { dateOf } from '../src/warehouse.js';
 import { yen, esc } from '../src/format.js';
 import { helpIcon } from '../src/help.js';
-import { icon } from '../src/icons.js';
 import { mdTime } from './ui.js';
 
 const lastMsg = (last) => (last ? `<div class="text-sm rounded px-2 py-1 font-bold ${last.ok ? 'bg-teal-50 text-teal-800' : 'bg-rose-50 text-rose-700'}">${last.ok ? '✓' : '⚠'} ${esc(last.text)}</div>` : '');
@@ -45,19 +45,20 @@ function confirmStep(list, units, ended, site, today) {
     }).join(''), 5, '公開中の出品はありません。')}`;
 }
 
-// ② 梱包: 1つずつ。QRで読み取ると、その行が開く。配送業者・追跡番号（伝票）を入れて「梱包した」→ 発送待ち
+// ② 梱包: 1つずつ。箱に入れる前に、その行の商品のシールをQRで照合する（商品の取り違えを防ぐ）。照合が合ってから「梱包した」→ 発送待ち
 function packStep(list, units, sh) {
-  return `<div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg mr-2">梱包待ち（${list.length}点）${helpIcon('売れた商品を、1つずつ梱包します。\\nシールのQRを読み取ると、その商品の行が開きます。配送業者（必須）・追跡番号（伝票）を入れて「梱包した」を押すと、発送待ちになります（③ 集荷へ）。\\n購入者を入れなければ、落札者（API）を残します。')}</h2>
-      <button class="b b-pri flex items-center gap-1" data-sh-cam>${icon('search', 18)} QRで読む</button>
-      <input class="inp !w-64" data-sh-scan-input placeholder="シールNo.（読取機・手入力してEnter）" /></div>
-    ${table(['商品', '出品先', '売れた日時', '配送業者', '追跡番号', '購入者', ''], list.map((l) => {
+  const checked = sh.checked ?? {};
+  return `<h2 class="font-bold text-lg">梱包待ち（${list.length}点）${helpIcon('売れた商品を、1つずつ梱包します。\\n箱に入れる前に、行の「QRで照合」で、手元の商品のシールを読み取ります。この行の商品と合っていれば「照合OK」になり、「梱包した」を押せます（違う商品なら止まります）。\\n配送業者（必須）・追跡番号（伝票）を入れて「梱包した」を押すと、発送待ちになります（③ 集荷へ）。購入者を入れなければ、落札者（API）を残します。')}</h2>
+    ${table(['商品', '出品先', '売れた日時', '箱に入れる前の照合', '配送業者', '追跡番号', '購入者', ''], list.map((l) => {
       const f = sh.f[l.id] ?? {};
-      return `<tr class="border-b align-top ${sh.open === l.id ? 'bg-teal-50' : ''}"><td class="!whitespace-normal min-w-[12rem]">${item(l, units)}</td><td>${siteCell(l)}</td><td>${soldCell(l)}</td>
-        <td><select class="inp !py-1 !w-36" data-sh-field="${esc(l.id)}|carrier"><option value="">配送業者</option>${CARRIERS.map((c) => `<option value="${c.key}" ${f.carrier === c.key ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></td>
+      const c = checked[l.id] ? checkPack(l, checked[l.id]) : null;
+      return `<tr class="border-b align-top ${c?.ok ? 'bg-teal-50' : c ? 'bg-rose-50' : ''}"><td class="!whitespace-normal min-w-[12rem]">${item(l, units)}</td><td>${siteCell(l)}</td><td>${soldCell(l)}</td>
+        <td>${c?.ok ? '<span class="font-bold text-teal-700">✓ 照合OK</span>' : `<button class="b b-sec !min-h-[34px] !py-1 text-sm" data-sh-check="${esc(l.id)}">QRで照合</button>${c ? `<div class="text-xs font-bold text-rose-700 mt-1">⚠ 違う商品（読み取り: ${esc(c.code)}）</div>` : ''}`}</td>
+        <td><select class="inp !py-1 !w-36" data-sh-field="${esc(l.id)}|carrier"><option value="">配送業者</option>${CARRIERS.map((x) => `<option value="${x.key}" ${f.carrier === x.key ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></td>
         <td><input class="inp !py-1 !w-40" data-sh-field="${esc(l.id)}|tracking" value="${esc(f.tracking ?? '')}" placeholder="追跡番号" /></td>
         <td><input class="inp !py-1 !w-36" data-sh-field="${esc(l.id)}|buyer" value="${esc(f.buyer ?? '')}" placeholder="${esc(l.buyer || '購入者（任意）')}" /></td>
-        <td><button class="b b-pri !min-h-[36px] !py-1" data-sh-pack="${esc(l.id)}">梱包した（発送待ちへ）</button></td></tr>`;
-    }).join(''), 7, '梱包待ちの商品はありません。')}`;
+        <td><button class="b b-pri !min-h-[36px] !py-1" data-sh-pack="${esc(l.id)}" ${c?.ok ? '' : 'disabled title="先に、QRで照合してください"'}>梱包した（発送待ちへ）</button></td></tr>`;
+    }).join(''), 8, '梱包待ちの商品はありません。')}`;
 }
 
 // ③ 集荷: 配送業者ごとに、発送待ちをまとめて渡す → 発送済み
@@ -86,7 +87,7 @@ function doneStep(list, units, thisMonday) {
       <td class="text-xs">${l.packedAt ? `梱包 ${esc(l.packedBy ?? '')}<br />` : ''}発送 ${esc(l.shippedBy ?? '')}<br />${l.notifiedAt ? `連絡 ${esc(l.notifiedBy ?? '')}` : '<span class="text-amber-700 font-bold">連絡まだ</span>'}</td></tr>`).join(''), 6, 'まだありません。')}`;
 }
 
-// rows: 自分の倉庫の buildRows／board: 出品の記録／sh: { step: 手順のタブ, open: 読み取って開いた記録のID, last, f: 記録ID → 入力中の { carrier, tracking, buyer }, site: 絞り込む出品先（空ならすべて）}
+// rows: 自分の倉庫の buildRows／board: 出品の記録／sh: { step: 手順のタブ, last, f: 記録ID → 入力中の { carrier, tracking, buyer }, site: 絞り込む出品先（空ならすべて）, checked: 記録ID → 照合で読み取ったシールNo. }
 export function shipTab(rows, board, sh, now = Date.now()) {
   const units = new Map(rows.map((r) => [r.unit.code, r.unit]));
   const site = sh.site ?? '';
@@ -108,7 +109,7 @@ export function shipTab(rows, board, sh, now = Date.now()) {
     <div><span class="text-xs text-slate-500">次の発送日</span> <b>${weekLabel(cycleFor(now).publish)}</b></div>
     <div class="text-xs text-slate-500">週のサイクル: 月曜に公開 → 日曜にオークション終了 → 月曜に発送</div>
   </div>
-  <div class="flex flex-wrap items-center gap-1"><span class="text-sm font-bold mr-1">出品先</span>${chip('', 'すべて')}${SITES.map((s) => chip(s.key, s.label)).join('')}</div>
+  <div class="flex flex-wrap items-center gap-1"><span class="text-sm font-bold mr-1">出品先</span>${chip('', 'すべて')}${SITES.filter((s) => !s.vendorShips).map((s) => chip(s.key, s.label)).join('')}<span class="text-xs text-slate-500 ml-2">アプレ・スターバイヤーズは、業者が発送まで行うので、ここには出ません</span></div>
   <div class="flex flex-wrap gap-2">${STEPS.map(tab).join('')}</div>
   ${lastMsg(sh.last)}
   <section class="rounded-xl border bg-white p-4 space-y-3">${body()}</section>`;

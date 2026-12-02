@@ -21,11 +21,11 @@ import { listTab } from './listTab.js';
 import { listingTab, reasonText } from './listingTab.js';
 import { prepTab } from './prepTab.js';
 import { shipTab } from './shipTab.js';
-import { awaitingShip, awaitingPack, packListing, pickup, notifyListing, findForPack, SHIP_REASONS } from '../src/listingShip.js';
+import { awaitingShip, packListing, pickup, notifyListing, checkPack, SHIP_REASONS } from '../src/listingShip.js';
 import { endedAuctions, mockYahooResults, applyAuctionResults } from '../src/auctionResults.js';
 import { cycleFor } from '../src/salesCycle.js';
 import {
-  LISTING_KEY, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, closeListing, todos, sheetCsv, sheetFileName, siteOf,
+  LISTING_KEY, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, closeListing, todos, sheetCsv, sheetFileName, siteOf,
 } from '../src/listingBoard.js';
 import {
   startDraft, updateDraft, addDraftPhoto, removeDraftPhoto, discardDraft, listDraft, draftOf, titleTemplate, descriptionTemplate,
@@ -58,7 +58,7 @@ let loginError = '';
 const blankPk = () => ({ id: '', toId: '', q: '', last: null, tracking: '', bName: '', bZip: '', bAddress: '', bPhone: '' }); // 送るパックの作業（開いているパック）
 const ui = { rl: { code: '', newCode: '', color: '' }, pk: blankPk(), tr: { checks: [], locs: {} }, salesScope: '', scope: staff?.warehouseId ?? 'all', scan: { raw: '' }, rc: { location: '', last: null, checks: [] }, filter: 'all', view: 'list', page: 1, pageSize: 20, q: '', period: 'day', lf: blankList(), sf: blankSell(), rt: { q: '', filter: 'all', open: '', draft: {} } };
 ui.lb = { filter: 'all', site: '', q: '' }; // 出品状況（たたき）: 一覧の絞り込み
-ui.sh = { step: 'confirm', open: '', last: null, f: {}, site: '' }; // 発送（たたき）: 手順のタブ、読み取って開いた梱包待ちの記録、入力中の配送業者・追跡番号・購入者、出品先の絞り込み
+ui.sh = { step: 'confirm', last: null, f: {}, site: '', checked: {} }; // 発送（たたき）: 手順のタブ、入力中の配送業者・追跡番号・購入者、出品先の絞り込み、箱に入れる前の照合（記録ID → 読み取ったシールNo.）
 ui.pp = { mode: 'web', open: '', cart: [], sites: [], last: null }; // 出品する（たたき）: Webに出品する／業者へ出荷、開いている準備、業者へ出荷する商品
 let dirty = false; // 入力中に届いた更新を、入力完了後に反映するためのフラグ
 
@@ -211,7 +211,7 @@ function scanCode(raw) {
 // ---- カメラでの読み取り（モック。実際のカメラは使わない）-----------------------------------
 // search: 1回読み取ったら閉じて、商品の詳細を表示する／receive: 開いたまま、続けて入庫する（自分の倉庫で入庫できる商品がなくなるまで）
 let closeCamera = null;
-function openCamera(mode) {
+function openCamera(mode, arg = '') {
   closeCamera?.();
   if (mode === 'search') {
     const units = loadUnits();
@@ -237,11 +237,13 @@ function openCamera(mode) {
     });
     return;
   }
-  if (mode === 'ship') { // 発送: 発送待ちの商品を、順に読み取る（モック）
+  if (mode === 'check') { // 発送 ② 梱包: 箱に入れる前に、その行の商品のシールを照合する（モック: 手元の商品＝その行の商品を読み取る）
+    const l = board().listings.find((x) => x.id === arg);
+    if (!l) return;
     closeCamera = openMockCamera({
-      screenId: 'WH-M07', title: '梱包する商品を読み取る', subtitle: `${myWarehouse().name}の梱包待ち`,
-      pickNext: () => { const l = awaitingPack(board(), ownRows())[0]; if (!l) { ui.sh = { ...ui.sh, last: { ok: false, text: '梱包待ちの商品がありません' } }; render(); } return l?.code ?? ''; },
-      onFound: (code) => { shScan(code); render(); },
+      screenId: 'WH-M07', title: '箱に入れる前の照合', subtitle: `${unitOf(l.code)?.name ?? l.code} のシールを読み取ります`,
+      pickNext: () => l.code,
+      onFound: (code) => { shCheck(l.id, code); render(); },
     });
     return;
   }
@@ -436,11 +438,12 @@ function ppScan(raw) {
   ui.pp = { ...ui.pp, open: r.code, last: { ok: true, text: `${r.unit.name}（${r.code}）${r.existing ? 'の準備を開きました（準備中）' : 'の準備を始めました'}` } };
 }
 const ppEdit = (f) => saveBoard(f(board()));
-// 発送 ② 梱包: 読み取った商品の、梱包待ちの行を開く（梱包のタブへ）
-function shScan(raw) {
-  const r = findForPack(board(), ownRows(), raw);
-  ui.sh = r.ok ? { ...ui.sh, step: 'pack', open: r.listing.id, last: { ok: true, text: `${r.unit.name}（${r.code}）: ${siteOf(r.listing.site).label}で売れた商品です。梱包して、配送業者・追跡番号を入れて「梱包した」を押してください` } }
-    : { ...ui.sh, last: { ok: false, text: `${r.code ? `${r.code}: ` : ''}${SHIP_REASONS[r.reason]}` } };
+// 発送 ② 梱包: 箱に入れる前の照合。読み取ったシールNo.を、その行に記録する（合っていれば「梱包した」を押せる）
+function shCheck(id, raw) {
+  const l = board().listings.find((x) => x.id === id);
+  if (!l) return;
+  const r = checkPack(l, raw);
+  ui.sh = { ...ui.sh, checked: { ...ui.sh.checked, [id]: r.code ?? '' }, last: r.ok ? { ok: true, text: `照合OK: ${unitOf(l.code)?.name ?? l.code}（${l.code}）。箱に入れて、配送業者・追跡番号を入れてください` } : { ok: false, text: `${r.code ? `${r.code}: ` : ''}${SHIP_REASONS[r.reason]}（この行は ${l.code}）` } };
 }
 // 発送 ① 落札済み・販売済みにする（手で）
 function shSold(id) {
@@ -459,11 +462,12 @@ function shFetch() {
 // 発送 ② 梱包した → 発送待ち
 function shPack(id) {
   const f = ui.sh.f[id] ?? {};
-  const r = packListing(board(), id, { ...f, by: staff.name });
+  const r = packListing(board(), id, { ...f, checkedCode: ui.sh.checked[id] ?? '', by: staff.name });
   if (!r.ok) return alert(SHIP_REASONS[r.reason]);
   saveBoard(r.board);
   const { [id]: _done, ...rest } = ui.sh.f;
-  ui.sh = { ...ui.sh, open: '', f: rest, last: { ok: true, text: '梱包しました。③ 集荷の発送待ちに移りました' } };
+  const { [id]: _c, ...checked } = ui.sh.checked;
+  ui.sh = { ...ui.sh, f: rest, checked, last: { ok: true, text: '梱包しました。③ 集荷の発送待ちに移りました' } };
 }
 // 発送 ③ 集荷に渡した（配送業者ごとにまとめて）→ 発送済み
 function shPickup(carrier) {
@@ -544,7 +548,7 @@ const ACTIONS = {
   pkShip: packShip,
   camPack: () => { openCamera('pack'); return false; },
   ppCam: () => { openCamera('prep'); return false; },
-  shCam: () => { openCamera('ship'); return false; },
+  shCheck: (v) => { openCamera('check', v); return false; },
   shPack,
   shPickup,
   shNotify,
@@ -566,6 +570,7 @@ const ACTIONS = {
   ppSheetSite: (v) => { ui.pp = { ...ui.pp, sites: [v] }; },
   ppSheetList,
   lbSold,
+  lbUnsold: (v) => { if (confirm('この商品は売れ残って、業者から倉庫に戻ってきましたか？（未出品に戻り、再出品できます）')) saveBoard(markUnsold(board(), v, { by: staff.name })); },
   lbClose,
   lbFilter: (v) => { ui.lb = { ...ui.lb, filter: v }; },
   qrClose: () => { ui.scan = { raw: '' }; },
@@ -640,12 +645,6 @@ function onField(e, isInput) {
   return true;
 }
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('[data-sh-scan-input]')) { // 発送する商品の読み取り
-    shScan(e.target.value);
-    render();
-    $('[data-sh-scan-input]')?.focus();
-    return;
-  }
   if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('[data-pp-scan-input]')) { // 出品する商品の読み取り（読取機は、読み取るとEnterを送る）
     ppScan(e.target.value);
     render();

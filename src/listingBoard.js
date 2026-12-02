@@ -16,8 +16,9 @@ export const SITES = [
   { key: 'yahoo', label: 'ヤフオク', how: 'web', api: true, noLabel: 'オークションID' },
   { key: 'rakuten', label: '楽天', how: 'web', api: true, noLabel: '商品番号' },
   { key: 'mercari', label: 'メルカリ', how: 'web' },
-  { key: 'apre', label: 'アプレ', how: 'sheet' },
-  { key: 'starbuyers', label: 'スターバイヤーズ', how: 'sheet' },
+  // vendorShips: 商品登録から販売管理・発送まで、業者が行う（売れても、自分たちで発送しない。2026-12-02）
+  { key: 'apre', label: 'アプレ', how: 'sheet', vendorShips: true },
+  { key: 'starbuyers', label: 'スターバイヤーズ', how: 'sheet', vendorShips: true },
 ];
 export const siteOf = (key) => SITES.find((s) => s.key === key);
 const isSheet = (key) => siteOf(key)?.how === 'sheet';
@@ -36,7 +37,7 @@ export function mockApiListingNo(site, seq, at) {
 // 出品の記録の状態。active: 出品中（商品を渡す出品先では、渡して出品中）／sold: 売れた／withdraw: 取り下げ待ち（ほかで売れた）／withdrawn: 取り下げ済み／
 // cancel: キャンセル連絡待ち（ほかで先に売れていた）／cancelled: キャンセル済み
 export const LISTING_STATUS = { active: '出品中', sold: '売れた', withdraw: '取り下げ待ち', withdrawn: '取り下げ済み', cancel: 'キャンセル連絡待ち', cancelled: 'キャンセル済み', unsold: '落札なし' };
-// unsold: ヤフオクのオークションが終わり、落札されなかった（APIで取得。再出品できる。2026-12-02）
+// unsold: ヤフオクのオークションが終わり、落札されなかった（APIで取得）／業者（アプレ・スターバイヤーズ）で売れ残り、倉庫に戻った。どちらも再出品できる（2026-12-02）
 
 // 商品ごとの状態（一覧の絞り込み）
 export const ITEM_STATES = {
@@ -175,6 +176,12 @@ export function markSold(board, id, { at = Date.now(), by = '', price = null, bu
   if (others.some((x) => x.status === 'sold')) return { ok: true, double: true, board: patchListing(board, id, { status: 'cancel', ...p }) };
   const listings = board.listings.map((x) => (x.id === id ? { ...x, status: 'sold', ...p } : x.code === l.code && x.status === 'active' ? { ...x, status: 'withdraw' } : x));
   return { ok: true, double: false, board: { ...board, listings } };
+}
+
+// 売れ残り・落札なし（出品中のものだけ）。未出品に戻り、再出品できる
+export function markUnsold(board, id, { at = Date.now(), by = '' } = {}) {
+  const l = board.listings.find((x) => x.id === id);
+  return l?.status === 'active' ? patchListing(board, id, { status: 'unsold', closedAt: at, closedBy: by }) : board;
 }
 
 // 片付ける: 出品中・取り下げ待ち → 取り下げ済み／キャンセル連絡待ち → キャンセル済み。それ以外は変えない

@@ -1,15 +1,15 @@
 // 売れたかの確認（発送の画面。2026-12-02）。ヤフオクは、終わったオークションの落札状況をAPIで取得する（ボタンで取得）。それ以外の出品先は、手で「売れた」にする。
 // 落札されたものは「売れた」（発送待ちへ）。落札されなかったものは「落札なし」（再出品できる）。
 // 方針の変更: 2026-12-02 の初めは「出品状況はAPIで管理しない」だったが、同じ日に「ヤフオクの落札状況はAPIで取り込む」に変えた（設計者）。
-import { markSold, isScheduled } from './listingBoard.js';
+import { markSold, markUnsold, isScheduled, siteOf } from './listingBoard.js';
 
 const mine = (rows) => new Set(rows.map((r) => r.unit.code));
 const ended = (l, today) => l.site === 'yahoo' && Boolean(l.endsOn) && l.endsOn < today; // 日曜の夜に終わるので、終了日の翌日から
 
-// 売れたかを確かめる出品: 公開中（公開待ちは除く）。終わったヤフオクのオークションを先に、公開の早い順
+// 売れたかを確かめる出品: 公開中（公開待ちは除く）。業者が販売管理・発送まで行う出品先（アプレ・スターバイヤーズ）は除く（出品状況で記録する）。終わったヤフオクのオークションを先に、公開の早い順
 export function toConfirm(board, rows, today) {
   const m = mine(rows);
-  return board.listings.filter((l) => l.status === 'active' && m.has(l.code) && !isScheduled(l, today))
+  return board.listings.filter((l) => l.status === 'active' && m.has(l.code) && !isScheduled(l, today) && !siteOf(l.site)?.vendorShips)
     .sort((a, b) => Number(ended(b, today)) - Number(ended(a, today)) || (a.startsOn ?? '').localeCompare(b.startsOn ?? '') || a.listedAt - b.listedAt || a.id.localeCompare(b.id, 'en', { numeric: true }));
 }
 // 落札状況を取得する対象: 終わったヤフオクのオークション
@@ -35,7 +35,7 @@ export function applyAuctionResults(board, results, { at = Date.now(), by = '' }
       const m = markSold(b, r.id, { at, by, price: r.price, buyer: r.winner, via: 'api' });
       if (m.ok) { b = m.board; sold += 1; }
     } else {
-      b = { ...b, listings: b.listings.map((x) => (x.id === r.id ? { ...x, status: 'unsold', closedAt: at, closedBy: by } : x)) };
+      b = markUnsold(b, r.id, { at, by });
       unsold += 1;
     }
   });

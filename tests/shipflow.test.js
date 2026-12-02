@@ -37,14 +37,19 @@ test('発送の流れ: 販売済み → 梱包（配送業者・追跡番号）�
   let b = board();
   assert.deepEqual(S.awaitingPack(b, rows()).map((l) => l.code), ['A', 'B', 'C']);
   assert.equal(S.shipStageOf(L.listingsOf(b, 'A')[0]), 'pack');
-  assert.equal(S.packListing(b, idOf(b, 'A'), { carrier: '' }).reason, 'noCarrier');
-  b = S.packListing(b, idOf(b, 'A'), { carrier: 'yamato', tracking: ' 4321-1 ', at: NOW, by: '山本 大地' }).board;
-  b = S.packListing(b, idOf(b, 'B'), { carrier: 'yamato', tracking: '4321-2', at: NOW, by: '山本 大地' }).board;
-  b = S.packListing(b, idOf(b, 'C'), { carrier: 'sagawa', tracking: '5012-3', buyer: '佐藤 様', at: NOW, by: '山本 大地' }).board;
+  assert.equal(S.packListing(b, idOf(b, 'A'), { carrier: 'yamato' }).reason, 'notChecked'); // 箱に入れる前に、QRで照合する
+  assert.equal(S.packListing(b, idOf(b, 'A'), { carrier: 'yamato', checkedCode: 'B' }).reason, 'mismatch'); // 違う商品
+  assert.equal(S.packListing(b, idOf(b, 'A'), { carrier: '', checkedCode: 'A' }).reason, 'noCarrier');
+  assert.deepEqual(S.checkPack(L.listingsOf(b, 'A')[0], ' a '), { ok: true, code: 'A' });
+  assert.deepEqual(S.checkPack(L.listingsOf(b, 'A')[0], 'B'), { ok: false, code: 'B', reason: 'mismatch' });
+  assert.equal(S.checkPack(L.listingsOf(b, 'A')[0], '').reason, 'empty');
+  b = S.packListing(b, idOf(b, 'A'), { carrier: 'yamato', tracking: ' 4321-1 ', checkedCode: 'A', at: NOW, by: '山本 大地' }).board;
+  b = S.packListing(b, idOf(b, 'B'), { carrier: 'yamato', tracking: '4321-2', checkedCode: 'B', at: NOW, by: '山本 大地' }).board;
+  b = S.packListing(b, idOf(b, 'C'), { carrier: 'sagawa', tracking: '5012-3', buyer: '佐藤 様', checkedCode: 'C', at: NOW, by: '山本 大地' }).board;
   const a = L.listingsOf(b, 'A')[0];
-  assert.deepEqual([a.packedAt, a.packedBy, a.carrier, a.tracking, a.buyer], [NOW, '山本 大地', 'yamato', '4321-1', 'winner_A']); // 購入者を入れなければ、落札者を残す
+  assert.deepEqual([a.packedAt, a.packedBy, a.carrier, a.tracking, a.buyer, a.packCheckedAt], [NOW, '山本 大地', 'yamato', '4321-1', 'winner_A', NOW]); // 購入者を入れなければ、落札者を残す
   assert.equal(L.listingsOf(b, 'C')[0].buyer, '佐藤 様');
-  assert.equal(S.packListing(b, idOf(b, 'A'), { carrier: 'yamato' }).reason, 'alreadyPacked');
+  assert.equal(S.packListing(b, idOf(b, 'A'), { carrier: 'yamato', checkedCode: 'A' }).reason, 'alreadyPacked');
   assert.deepEqual(S.awaitingPack(b, rows()), []);
   assert.deepEqual(S.awaitingPickup(b, rows()).map((l) => l.code), ['A', 'B', 'C']);
   assert.deepEqual(S.pickupGroups(b, rows()).map((g) => [g.carrier, g.listings.length]), [['yamato', 2], ['sagawa', 1]]); // 配送業者ごとに、集荷にまとめて渡す
@@ -63,15 +68,18 @@ test('発送の流れ: 販売済み → 梱包（配送業者・追跡番号）�
   assert.deepEqual(S.stageCounts(b, rows()), { pack: 0, pickup: 1, notify: 1 });
 });
 
-test('梱包する商品をQRで探す。梱包待ちの記録を返す。梱包済み・発送済み・売れていない・不明は理由つき', () => {
-  let b = board();
-  b = S.packListing(b, idOf(b, 'A'), { carrier: 'yamato', at: NOW }).board;
-  assert.equal(S.findForPack(b, rows(), ' b ').listing.code, 'B');
-  assert.equal(S.findForPack(b, rows(), 'A').reason, 'alreadyPacked');
-  assert.equal(S.findForPack(b, rows(), 'D').reason, 'notSold');
-  assert.equal(S.findForPack(b, rows(), 'ZZ').reason, 'unknown');
-  b = S.pickup(b, rows(), 'yamato', { at: NOW }).board;
-  assert.equal(S.findForPack(b, rows(), 'A').reason, 'alreadyShipped');
+test('業者（アプレ・スターバイヤーズ）は、販売管理・発送まで業者が行う。売れても、発送の流れに入らない。売れた・売れ残りは出品状況で記録', () => {
+  let b = L.listBatch(L.emptyBoard(), rows(), { codes: ['D'], sites: ['starbuyers'], at: day(10) }).board;
+  assert.equal(L.siteOf('starbuyers').vendorShips, true);
+  assert.equal(L.siteOf('yahoo').vendorShips, undefined);
+  const id = idOf(b, 'D');
+  b = L.markSold(b, id, { at: NOW }).board;
+  assert.equal(S.shipStageOf(L.listingsOf(b, 'D')[0]), null);
+  assert.deepEqual(S.awaitingPack(b, rows()), []);
+  let u = L.listBatch(L.emptyBoard(), rows(), { codes: ['D'], sites: ['apre'], at: day(10) }).board;
+  u = L.markUnsold(u, idOf(u, 'D'), { at: NOW, by: '小川 直樹' }); // 売れ残って、倉庫に戻った
+  assert.equal(L.listingsOf(u, 'D')[0].status, 'unsold');
+  assert.equal(L.itemState(L.listingsOf(u, 'D'), null, '2026-12-07').key, 'none'); // 再出品できる
 });
 
 test('見本: 古い売却は、発送連絡まで済み。最近の売却は梱包待ち', () => {
@@ -84,13 +92,16 @@ test('見本: 古い売却は、発送連絡まで済み。最近の売却は梱
 test('画面: 発送は、手順のタブ（① 売れたかの確認 → ② 梱包 → ③ 集荷 → ④ 発送連絡）で、1つずつ出す', async () => {
   const { shipTab } = await import('../warehouse/shipTab.js');
   let b = board();
-  const sh = (step) => ({ step, open: '', last: null, f: {}, site: '' });
+  const sh = (step) => ({ step, last: null, f: {}, site: '', checked: {} });
   const steps = shipTab(rows(), b, sh('confirm'), NOW);
   for (const t of ['① 売れたかの確認', '② 梱包', '③ 集荷', '④ 発送連絡', 'data-sh-step="pack"', 'ヤフオクの落札状況を取得（API）']) assert.ok(steps.includes(t), t);
   const pack = shipTab(rows(), b, sh('pack'), NOW);
-  for (const t of ['梱包待ち（3点）', 'QRで読む', 'data-sh-pack', '梱包した（発送待ちへ）']) assert.ok(pack.includes(t), t);
+  for (const t of ['梱包待ち（3点）', 'QRで照合', 'data-sh-check', 'data-sh-pack', '梱包した（発送待ちへ）']) assert.ok(pack.includes(t), t);
+  assert.ok(!pack.includes('data-sh-scan-input') && !pack.includes('data-sh-site="apre"')); // 行を探すための読み取りはない。業者は、発送の画面に出さない
+  const checked = shipTab(rows(), b, { ...sh('pack'), checked: { [idOf(b, 'A')]: 'A', [idOf(b, 'B')]: 'C' } }, NOW);
+  assert.ok(checked.includes('照合OK') && checked.includes('違う商品'));
   assert.ok(!pack.includes('ヤフオクの落札状況を取得'));
-  b = S.packListing(b, idOf(b, 'A'), { carrier: 'yamato', tracking: '4321-1', at: NOW }).board;
+  b = S.packListing(b, idOf(b, 'A'), { carrier: 'yamato', tracking: '4321-1', checkedCode: 'A', at: NOW }).board;
   const pickup = shipTab(rows(), b, sh('pickup'), NOW);
   for (const t of ['ヤマト運輸（1点）', 'data-sh-pickup="yamato"', '集荷に渡した']) assert.ok(pickup.includes(t), t);
   b = S.pickup(b, rows(), 'yamato', { at: NOW }).board;

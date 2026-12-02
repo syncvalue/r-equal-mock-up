@@ -74,7 +74,7 @@ test('手動で売れた（落札済み）にする: 発送画面から。売れ
 
 test('梱包: 購入者を入れなければ、落札者（API）を残す', () => {
   let b = A.applyAuctionResults(board(), [{ id: yahooOf(board(), 'A').id, sold: true, price: 26000, winner: 'yahoo_user_1' }], { at: NOW }).board;
-  b = S.packListing(b, yahooOf(b, 'A').id, { carrier: 'yamato', buyer: '', at: NOW }).board;
+  b = S.packListing(b, yahooOf(b, 'A').id, { carrier: 'yamato', buyer: '', checkedCode: 'A', at: NOW }).board;
   assert.equal(yahooOf(b, 'A').buyer, 'yahoo_user_1');
 });
 
@@ -82,7 +82,7 @@ test('画面: 発送に、出品先の絞り込み・売れたかの確認（API
   const { shipTab } = await import('../warehouse/shipTab.js');
   const { listingTab } = await import('../warehouse/listingTab.js');
   const b = board();
-  const sh = { step: 'confirm', open: '', last: null, f: {}, site: '' };
+  const sh = { step: 'confirm', last: null, f: {}, site: '', checked: {} };
   const html = shipTab(rows(), b, sh, NOW);
   for (const t of ['data-sh-site="yahoo"', '売れたかの確認', 'ヤフオクの落札状況を取得（API）', '終了 11/29(日)', 'data-sh-sold', '② 梱包', '③ 集荷']) assert.ok(html.includes(t), t);
   const merc = shipTab(rows(), b, { ...sh, site: 'mercari' }, NOW);

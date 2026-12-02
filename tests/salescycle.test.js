@@ -78,7 +78,7 @@ test('画面: 出品する（次の公開日・登録済み）と、発送（梱
   b = P.listDraft(b, rows(), 'A', { at: NOW, publish: '2026-12-07' }).board;
   assert.ok(prepTab(rows(), b, { ...ps, open: '' }, NOW).includes('12/7(月)に公開する商品（1点）'));
   b = L.markSold(b, L.listingsOf(b, 'A')[0].id, { at: NOW }).board;
-  const sh = shipTab(rows(), b, { step: 'pack', open: '', last: null, f: {}, site: '' }, NOW);
-  for (const t of ['梱包待ち（1点）', 'data-sh-pack', 'ヤマト運輸', 'QRで読む']) assert.ok(sh.includes(t), t);
+  const sh = shipTab(rows(), b, { step: 'pack', last: null, f: {}, site: '', checked: {} }, NOW);
+  for (const t of ['梱包待ち（1点）', 'data-sh-pack', 'ヤマト運輸', 'QRで照合']) assert.ok(sh.includes(t), t);
   for (const h of [html, sh]) assert.ok(!h.includes('undefined') && !h.includes('NaN'));
 });
