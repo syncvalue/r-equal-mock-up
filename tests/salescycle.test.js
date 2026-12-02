@@ -37,13 +37,16 @@ test('出品の登録: 出品先には非公開で登録（登録済み）。管
   const r = P.listDraft(readyDraft(L.emptyBoard(), 'A'), rows(), 'A', { at: NOW, by: '中島 里奈', publish: '2026-12-07' });
   assert.ok(r.ok);
   let ls = L.listingsOf(r.board, 'A');
-  assert.deepEqual(ls.map((l) => [l.site, l.status, l.plannedOn, l.startsOn ?? null]), [['yahoo', 'registered', '2026-12-07', null], ['rakuma', 'registered', '2026-12-07', null]]);
+  assert.deepEqual(ls.map((l) => [l.site, l.status, l.plannedOn, l.startsOn ?? null]), [['yahoo', 'registered', '2026-12-07', null], ['rakuma', 'toRegister', '2026-12-07', null]]); // ラクマ（APIなし）は、管理画面への登録待ち
   assert.ok(ls.find((l) => l.site === 'yahoo').listingNo); // 非公開の登録の時点で、ヤフオクの出品番号が返る（モック）
   const later = new Date(2026, 11, 8, 12).getTime();
   const before = L.boardRows(rows(), r.board, later).find((x) => x.unit.code === 'A');
   assert.deepEqual([before.state.key, before.days], ['scheduled', null]); // 公開日を過ぎても、出品済みにするまでは登録済みのまま
   assert.deepEqual(L.registeredList(r.board).map((x) => [x.code, x.plannedOn, x.listings.length]), [['A', '2026-12-07', 2]]);
-  const st = L.markStarted(r.board, ls.map((l) => l.id), { at: new Date(2026, 11, 7, 10).getTime(), by: '中島 里奈' });
+  assert.equal(L.markStarted(r.board, ls.map((l) => l.id), { at: NOW }).count, 1); // 登録待ち（ラクマ）は、出品済みにできない
+  const reg = L.markManualRegistered(r.board, ls[1].id, { by: '中島 里奈' }); // ラクマの管理画面に登録した
+  assert.equal(L.listingsOf(reg, 'A')[1].status, 'registered');
+  const st = L.markStarted(reg, ls.map((l) => l.id), { at: new Date(2026, 11, 7, 10).getTime(), by: '中島 里奈' });
   assert.equal(st.count, 2);
   ls = L.listingsOf(st.board, 'A');
   assert.deepEqual(ls.map((l) => [l.status, l.startsOn, l.endsOn, l.startedBy]), [['active', '2026-12-07', '2026-12-13', '中島 里奈'], ['active', '2026-12-07', '2026-12-13', '中島 里奈']]);

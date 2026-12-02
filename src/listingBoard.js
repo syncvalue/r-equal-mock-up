@@ -31,7 +31,7 @@ export function mockApiListingNo(site, seq, at) {
 
 // 出品の記録の状態。active: 出品中（商品を渡す出品先では、渡して出品中）／sold: 売れた／withdraw: 取り下げ待ち（ほかで売れた）／withdrawn: 取り下げ済み／
 // cancel: キャンセル連絡待ち（ほかで先に売れていた）／cancelled: キャンセル済み
-export const LISTING_STATUS = { registered: '登録済み（非公開）', active: '出品中', sold: '売れた', withdraw: '取り下げ待ち', withdrawn: '取り下げ済み', cancel: 'キャンセル連絡待ち', cancelled: 'キャンセル済み', unsold: '落札なし' };
+export const LISTING_STATUS = { toRegister: '登録待ち（管理画面）', registered: '登録済み（非公開）', active: '出品中', sold: '売れた', withdraw: '取り下げ待ち', withdrawn: '取り下げ済み', cancel: 'キャンセル連絡待ち', cancelled: 'キャンセル済み', unsold: '落札なし' };
 // unsold: ヤフオクのオークションが終わり、落札されなかった（APIで取得）／業者（アプレ・スターバイヤーズ）で売れ残り、倉庫に戻った。どちらも再出品できる（2026-12-02）
 
 // 商品ごとの状態（一覧の絞り込み）
@@ -91,7 +91,9 @@ export function toggleSite(sites, key) {
 // 公開前（次の月曜の公開に向けて登録済み）の出品か。today は 'YYYY-MM-DD'
 // 登録済み（非公開）: 出品先に非公開で登録した（2026-12-02）。オークションの開始は、出品先の管理画面で行い、そのあと「出品済みにする」で出品中になる。
 // （以前の記録の、公開日が先の出品中も、公開前として扱う）
-export const isScheduled = (l, today) => l.status === 'registered' || (l.status === 'active' && Boolean(l.startsOn) && l.startsOn > today);
+// 公開前: toRegister（APIのない出品先。管理画面への手での登録待ち）→ registered（登録済み・非公開）。2026-12-02
+export const PRE_STATUSES = ['toRegister', 'registered'];
+export const isScheduled = (l, today) => PRE_STATUSES.includes(l.status) || (l.status === 'active' && Boolean(l.startsOn) && l.startsOn > today);
 // 公開した日時（予約なら公開日の0時、そうでなければ出品を記録した日時）
 const startMs = (l) => (l.startsOn ? new Date(`${l.startsOn}T00:00:00`).getTime() : l.listedAt);
 
@@ -99,7 +101,7 @@ export function itemState(ls, row = null, today = dateKey(new Date())) {
   const pick = (key) => ({ key, label: ITEM_STATES[key] });
   if (ls.some((l) => ['withdraw', 'cancel'].includes(l.status))) return pick('todo');
   if (ls.some((l) => l.status === 'sold')) return pick('sold');
-  if (ls.some((l) => l.status === 'registered') && open(ls).every((l) => isScheduled(l, today))) return pick('scheduled');
+  if (ls.some((l) => PRE_STATUSES.includes(l.status)) && open(ls).every((l) => isScheduled(l, today))) return pick('scheduled');
   const o = open(ls).filter((l) => !isScheduled(l, today));
   if (o.some((l) => isSheet(l.site))) return pick('handed');
   if (o.length >= 2) return pick('multi');
@@ -109,7 +111,7 @@ export function itemState(ls, row = null, today = dateKey(new Date())) {
 
 // 出品できない理由（できるなら null）
 export function listReason(row, ls) {
-  if (ls.some((l) => l.status === 'registered')) return 'registered';
+  if (ls.some((l) => PRE_STATUSES.includes(l.status))) return 'registered';
   if (!row) return 'unknown';
   if (ls.some((l) => ['sold', 'cancel', 'cancelled'].includes(l.status))) return 'sold';
   if (open(ls).some((l) => isSheet(l.site))) return 'handed';
@@ -189,7 +191,7 @@ export function markSold(board, id, { at = Date.now(), by = '', price = null, bu
   const p = { soldAt: at, soldBy: by, soldVia: via, ...(price > 0 ? { soldPrice: price } : {}), ...(buyer ? { buyer } : {}), ...(payment ? { payment } : {}), ...(Number.isInteger(bidders) ? { bidders } : {}) };
   const others = listingsOf(board, l.code).filter((x) => x.id !== id);
   if (others.some((x) => x.status === 'sold')) return { ok: true, double: true, board: patchListing(board, id, { status: 'cancel', ...p }) };
-  const listings = board.listings.map((x) => (x.id === id ? { ...x, status: 'sold', ...p } : x.code === l.code && ['active', 'registered'].includes(x.status) ? { ...x, status: 'withdraw' } : x));
+  const listings = board.listings.map((x) => (x.id === id ? { ...x, status: 'sold', ...p } : x.code === l.code && ['active', ...PRE_STATUSES].includes(x.status) ? { ...x, status: 'withdraw' } : x));
   return { ok: true, double: false, board: { ...board, listings } };
 }
 
@@ -205,9 +207,14 @@ export function markStarted(board, ids, { at = Date.now(), by = '' } = {}) {
   });
   return { board: { ...board, listings }, count };
 }
-// 登録済み（非公開）の出品を、商品ごとに（公開予定日の早い順）
+// APIのない出品先（ラクマ・メルカリ）: 管理画面に手で非公開登録した → 登録済み（非公開）。登録待ちのものだけ変える
+export function markManualRegistered(board, id, { at = Date.now(), by = '' } = {}) {
+  const l = board.listings.find((x) => x.id === id);
+  return l?.status === 'toRegister' ? { ...board, listings: board.listings.map((x) => (x.id === id ? { ...x, status: 'registered', manualAt: at, manualBy: by } : x)) } : board;
+}
+// 登録待ち・登録済み（非公開）の出品を、商品ごとに（公開予定日の早い順）
 export function registeredList(board, codes = null) {
-  const reg = board.listings.filter((l) => l.status === 'registered' && (!codes || codes.has(l.code)));
+  const reg = board.listings.filter((l) => PRE_STATUSES.includes(l.status) && (!codes || codes.has(l.code)));
   return [...new Set(reg.map((l) => l.code))].map((code) => ({ code, listings: reg.filter((l) => l.code === code), plannedOn: reg.find((l) => l.code === code).plannedOn ?? '' }))
     .sort((a, b) => a.plannedOn.localeCompare(b.plannedOn) || a.code.localeCompare(b.code));
 }
@@ -222,7 +229,7 @@ export function markUnsold(board, id, { at = Date.now(), by = '', bidders = null
 // 片付ける: 出品中・取り下げ待ち → 取り下げ済み／キャンセル連絡待ち → キャンセル済み。それ以外は変えない
 export function closeListing(board, id, { at = Date.now(), by = '' } = {}) {
   const l = board.listings.find((x) => x.id === id);
-  const next = { registered: 'withdrawn', active: 'withdrawn', withdraw: 'withdrawn', cancel: 'cancelled' }[l?.status];
+  const next = { toRegister: 'withdrawn', registered: 'withdrawn', active: 'withdrawn', withdraw: 'withdrawn', cancel: 'cancelled' }[l?.status];
   return next ? patchListing(board, id, { status: next, closedAt: at, closedBy: by }) : board;
 }
 

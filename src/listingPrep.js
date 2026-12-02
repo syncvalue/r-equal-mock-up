@@ -34,10 +34,10 @@ export function startDraft(board, rows, raw, { at = Date.now(), by = '', pending
   if (draftOf(board, row.unit.code)) return { ok: true, board, code: row.unit.code, unit: row.unit, existing: true };
   const ls = listingsOf(board, row.unit.code);
   // 出品中（公開待ちを含む）の商品は、出品できない（2026-12-02。ほかの出品先に足すことも、ここではしない）
-  const active = ls.filter((l) => ['active', 'registered'].includes(l.status));
+  const active = ls.filter((l) => ['active', 'toRegister', 'registered'].includes(l.status));
   const names = (list) => SITES.filter((s) => list.some((l) => l.site === s.key)).map((s) => s.label).join('・');
   if (active.length) {
-    const reg = active.filter((l) => l.status === 'registered');
+    const reg = active.filter((l) => ['toRegister', 'registered'].includes(l.status));
     return { ok: false, board, code, reason: 'listed', message: reg.length ? `すでに出品先に登録済みです（非公開。${reg[0].plannedOn ? `${weekLabel(reg[0].plannedOn)}に公開予定。` : ''}${names(reg)}）` : `すでに出品中です（${names(active)}）` };
   }
   const reason = listReason(row, ls);
@@ -109,7 +109,8 @@ export function listDraft(board, rows, code, { at = Date.now(), by = '', publish
   if (!r.ok) return { ok: false, board, reason: r.rejected[0]?.reason ?? r.reason };
   const before = new Set(board.listings.map((l) => l.id));
   // 出品先には、非公開で登録する（status: registered。2026-12-02）。オークションの開始は、出品先の管理画面で行い、そのあと「出品済みにする」（markStarted）で出品中になる。publish は公開の予定日（次の月曜）
-  const sched = () => ({ status: 'registered', ...(publish ? { plannedOn: publish } : {}) });
+  // APIのある出品先は、APIで非公開に登録済み。APIのない出品先は、管理画面への手での登録待ち（toRegister）。システムが勝手に登録することはない（2026-12-02）
+  const sched = (site) => ({ status: siteOf(site)?.api ? 'registered' : 'toRegister', ...(publish ? { plannedOn: publish } : {}) });
   const listings = r.board.listings.map((l) => (before.has(l.id) ? l : { ...l, title: textOf(d, l.site).title.trim(), description: textOf(d, l.site).description.trim(), photoCount: d.photos.length, ...(d.minPrice > 0 ? { minPrice: d.minPrice } : {}), ...sched(l.site) }));
   const keep = (r.board.drafts ?? []).filter((x) => !(x.code === code && x.registeredAt)).map((x) => (x.code === code && !x.registeredAt ? { ...x, registeredAt: at, registeredBy: by } : x)); // 登録した内容として残す（前回の登録内容は、置き換える）
   return { ok: true, board: { ...r.board, listings, drafts: keep }, added: r.added, sites: d.sites };
@@ -121,7 +122,7 @@ export function demoScanCodes(rows, board, pending = []) {
   const kinds = [['ok', '出品できる'], ['listed', '出品中'], ['registered', '登録済み（非公開）'], ['cooling', 'クーリングオフ期間中'], ['notStock', '返品対応中・移動中など'], ['pending', '入庫前']];
   const kindOf = (r) => {
     const ls = listingsOf(board, r.unit.code);
-    if (ls.some((l) => l.status === 'registered')) return 'registered';
+    if (ls.some((l) => ['toRegister', 'registered'].includes(l.status))) return 'registered';
     if (ls.some((l) => l.status === 'active')) return 'listed';
     return listReason(r, ls) ?? 'ok';
   };

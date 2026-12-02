@@ -28,6 +28,7 @@ function cell(l, today, board) {
   return `${cellBody(l, today)}<div class="text-[10px] text-slate-500">${roundOf(board, l)}回目の出品</div>`;
 }
 function cellBody(l, today) {
+  if (l.status === 'toRegister') return `<div class="leading-tight"><span class="font-bold text-amber-700">◷ 登録待ち（管理画面）</span>${l.plannedOn ? `<div class="text-[11px] text-amber-800">${weekLabel(l.plannedOn)}公開予定</div>` : ''}${who(l)}</div>`;
   if (l.status === 'registered') return `<div class="leading-tight"><span class="font-bold text-sky-700">◷ 登録済み（非公開）</span> <span class="text-[11px] text-slate-500">${yen(l.price)}</span>${l.plannedOn ? `<div class="text-[11px] text-sky-800">${weekLabel(l.plannedOn)}公開予定</div>` : ''}${no(l)}${who(l)}</div>`;
   if (l.status === 'active' && l.startsOn && l.startsOn > today) return `<div class="leading-tight"><span class="font-bold text-sky-700">◷ 公開待ち</span> <span class="text-[11px] text-slate-500">${yen(l.price)}</span><div class="text-[11px] text-sky-800">${weekLabel(l.startsOn)}に公開${l.endsOn ? `〜${weekLabel(l.endsOn)}` : ''}</div>${no(l)}${who(l)}</div>`;
   const sheet = siteOf(l.site).how === 'sheet';

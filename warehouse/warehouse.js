@@ -25,7 +25,7 @@ import { shipTab } from './shipTab.js';
 import { endedAuctions, endedOpen, mockYahooResults, applyAuctionResults, recordSold, recordUnsold, SOLD_REASONS } from '../src/auctionResults.js';
 import { cycleFor } from '../src/salesCycle.js';
 import {
-  LISTING_KEY, reloadSites, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, markStarted, registeredList, closeListing, todos, sheetCsv, sheetFileName, siteOf,
+  LISTING_KEY, reloadSites, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, markStarted, markManualRegistered, registeredList, closeListing, todos, sheetCsv, sheetFileName, siteOf,
 } from '../src/listingBoard.js';
 import {
   startDraft, updateDraft, addDraftPhoto, removeDraftPhoto, discardDraft, listDraft, draftOf, titleTemplate, descriptionTemplate, textOf, registeredContent,
@@ -443,7 +443,9 @@ const ppEdit = (f) => saveBoard(f(board()));
 // 出品済みにする: 登録済み（非公開）の出品を、出品先の管理画面でオークションを開始したあとに、出品中にする
 function ppStartCodes(codes) {
   const ids = board().listings.filter((l) => codes.includes(l.code) && l.status === 'registered').map((l) => l.id);
-  if (!ids.length || !confirm(`${codes.length}点の商品は、各出品先の管理画面で、オークションを開始しましたか？（出品中になり、今週の日曜に終わります）`)) return;
+  const waiting = board().listings.filter((l) => codes.includes(l.code) && l.status === 'toRegister').length;
+  if (!ids.length) return alert('登録済み（非公開）の出品がありません。先に、管理画面に登録してください。');
+  if (!confirm(`${codes.length}点の商品は、各出品先の管理画面で、オークションを開始しましたか？（出品中になり、今週の日曜に終わります）${waiting ? `\n※ 管理画面への登録待ちの出品が${waiting}件あります（それは出品済みにしません）` : ''}`)) return;
   const r = markStarted(board(), ids, { by: staff.name });
   saveBoard(r.board);
   ui.pp = { ...ui.pp, last: { ok: true, text: `${codes.length}点（${r.count}件）を出品済みにしました` } };
@@ -475,7 +477,8 @@ function ppList(code) {
   saveBoard(r.board);
   const names = r.sites.map((k) => siteOf(k).label).join('・');
   const manual = r.sites.filter((k) => !siteOf(k)?.api).map((k) => siteOf(k)?.label).join('・');
-  ui.pp = { ...ui.pp, open: '', view: manual ? code : '', last: { ok: true, text: `${code} を、${names}に非公開で登録しました（${cycleFor().publish.slice(5).replace('-', '/')}(月)公開予定）。${manual ? `${manual}は、右の登録した内容を、管理画面にコピペして非公開で登録してください。` : ''}オークションを開始したら「出品済みにする」を押してください` } };
+  const api = r.sites.filter((k) => siteOf(k)?.api).map((k) => siteOf(k)?.label).join('・');
+  ui.pp = { ...ui.pp, open: '', view: manual ? code : '', last: { ok: true, text: `${code}（${cycleFor().publish.slice(5).replace('-', '/')}(月)公開予定）: ${api ? `${api}にAPIで非公開登録しました。` : ''}${manual ? `${manual}は、まだ登録されていません。右の内容を管理画面にコピペして非公開で登録し、「管理画面に登録した」を押してください。` : ''}` } };
 }
 function ppSheetList() {
   const { cart, sites } = ui.pp;
@@ -553,6 +556,7 @@ const ACTIONS = {
   ppGoLive: (v) => ppStartCodes([v]),
   ppGoLiveAll: () => ppStartCodes(registeredList(board(), new Set(ownRows().map((r) => r.unit.code))).map((x) => x.code)),
   ppOpenRow: (v) => ppScan(v),
+  ppManualDone: (v) => { const l = board().listings.find((x) => x.id === v); if (!l || !confirm(`${siteOf(l.site)?.label}の管理画面に、非公開で登録しましたか？`)) return; saveBoard(markManualRegistered(board(), v, { by: staff.name })); ui.pp = { ...ui.pp, last: { ok: true, text: `${siteOf(l.site)?.label}に登録済み（非公開）にしました` } }; },
   ppView: (v) => { ui.pp = { ...ui.pp, view: v, open: '' }; }, // 登録した内容を見る（コピペ用）
   ppViewClose: () => { ui.pp = { ...ui.pp, view: '' }; },
   ppSeal: (v) => { ui.pp = { ...ui.pp, seal: v }; }, // 今日出品できる商品を、シールの色で絞り込む
