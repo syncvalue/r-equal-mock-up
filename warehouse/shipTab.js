@@ -1,4 +1,4 @@
-// 落札・販売状況管理（たたき）: 出品した商品が、落札されたかを確かめて記録する画面（2026-12-02）。
+// 落札・販売状況管理: 出品した商品が、落札されたかを確かめて記録する画面（2026-12-02）。
 // 落札されたあとの梱包・発送・落札者への連絡は、各出品先の管理画面で行う。このシステムで管理するのは、落札されたという状態（落札額・落札日時）だけ。
 // ヤフオクは、終わったオークションの落札状況をAPIで取得（ストア全体）。ラクマ・メルカリは、管理画面を見て手で「落札済みにする」。
 // 業者（アプレ・スターバイヤーズ）も、ここで記録する。業者から届く売れたリスト（郵送など）を見て、同じ内容（落札額・落札日時・支払い方法）を入れる。売れ残って戻ってきたら「売れ残り」（2026-12-02）。
@@ -62,7 +62,7 @@ export function shipTab(rows, board, sh, now = Date.now()) {
   const list = bySite(confirmRows(board, rows, today, now, { onlyOpen: Boolean(sh.onlyOpen) }), site);
   const chip = (k, l) => `<button class="b b-sec !min-h-[36px] !py-1 !px-3 text-sm ${site === k ? 'on' : ''}" data-sh-site="${k}">${esc(l)}</button>`;
   const cyc = cycleFor(now);
-  return `<div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。落札されたかだけを記録します。落札後の梱包・発送・落札者への連絡は、各出品先の管理画面で行います。</div>
+  return `<div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">落札されたかだけを記録します。落札後の梱包・発送・落札者への連絡は、各出品先の管理画面で行います。</div>
   <div class="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl border bg-white px-4 py-3">
     <div><span class="text-xs text-slate-500">今週のオークション終了</span> <b class="text-lg">${weekLabel(addSun(mondayOf(today)))}</b></div>
     <div><span class="text-xs text-slate-500">次の公開</span> <b>${weekLabel(cyc.publish)}</b></div>

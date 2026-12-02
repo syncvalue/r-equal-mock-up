@@ -78,7 +78,7 @@ test('倉庫・物流の画面は、描画できる（サンプルデータ入�
   const { TABS, menuView } = await import('../warehouse/menu.js'); // 各画面へは、左側の開閉式メニューから移動する
   const menu = menuView({ tab: 'stock', badges: {}, staff: { name: '小川 直樹' }, warehouseName: '大阪倉庫' });
   assert.ok(!TABS.some((t) => t.key === 'list') && !menu.includes('販売（出品）')); // 販売（出品）は、いったん不要（2026-12-02）。メニューに出さない
-  for (const label of ['商品管理', '入庫', '倉庫間移動', '出品する（たたき）', '出品状況（たたき）', '落札・販売状況管理（たたき）', '売上管理', 'クーリングオフ返品']) assert.ok(TABS.some((t) => t.label === label) && menu.includes(label), label);
+  for (const label of ['商品管理', '入庫', '倉庫間移動', '出品する', '出品状況', '落札・販売状況管理', '売上管理', 'クーリングオフ返品']) assert.ok(TABS.some((t) => t.label === label) && menu.includes(label), label);
   assert.ok(!root.innerHTML.includes('メインメニュー')); // 初めは、メニューは閉じている
 });
 

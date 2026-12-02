@@ -1,4 +1,4 @@
-// 倉庫・物流デスク画面（ダミー・PC想定）。商品の管理、出品する・出品状況・発送（たたき）、売上管理、クーリングオフによる返品の対応。
+// 倉庫・物流デスク画面（ダミー・PC想定）。商品の管理、出品する・出品状況・発送、売上管理、クーリングオフによる返品の対応。
 // 販売（出品）のタブ（tab: 'list'）は、いったん不要で、メニューから外した（2026-12-02）。
 import { setScreenBadge, whScreenId } from '../src/screenIds.js';
 import { STOCK_KEY, WAREHOUSE_KEY, RETURN_KEY, TRANSFER_KEY } from '../src/store.js';
@@ -57,10 +57,10 @@ let staff = loadSession(); // ログイン中の倉庫担当（操作した人�
 let loginError = '';
 const blankPk = () => ({ id: '', toId: '', q: '', last: null, tracking: '', bName: '', bZip: '', bAddress: '', bPhone: '' }); // 送るパックの作業（開いているパック）
 const ui = { rl: { code: '', newCode: '', color: '' }, pk: blankPk(), tr: { checks: [], locs: {} }, salesScope: '', scope: staff?.warehouseId ?? 'all', scan: { raw: '' }, rc: { location: '', last: null, checks: [] }, filter: 'all', view: 'list', page: 1, pageSize: 20, q: '', period: 'day', lf: blankList(), sf: blankSell(), rt: { q: '', filter: 'all', open: '', draft: {} } };
-ui.lb = { filter: 'all', site: '', q: '', by: '', days: 0, category: '' }; // 出品状況（たたき）: 一覧の絞り込み
-ui.sh = { last: null, site: '', soldOpen: '', onlyOpen: false }; // 落札・販売状況管理（たたき）: 出品先の絞り込み、落札済みの入力を開いている記録、未落札だけ表示
+ui.lb = { filter: 'all', site: '', q: '', by: '', days: 0, category: '' }; // 出品状況: 一覧の絞り込み
+ui.sh = { last: null, site: '', soldOpen: '', onlyOpen: false }; // 落札・販売状況管理: 出品先の絞り込み、落札済みの入力を開いている記録、未落札だけ表示
 ui.whSel = staff?.warehouseId ?? ''; // 出品する・出品状況・発送で見る倉庫
-ui.pp = { mode: 'web', open: '', cart: [], sites: [], last: null }; // 出品する（たたき）: Webに出品する／業者へ出荷、開いている準備、業者へ出荷する商品
+ui.pp = { mode: 'web', open: '', cart: [], sites: [], last: null }; // 出品する: Webに出品する／業者へ出荷、開いている準備、業者へ出荷する商品
 let dirty = false; // 入力中に届いた更新を、入力完了後に反映するためのフラグ
 
 let master = loadMaster();
@@ -76,7 +76,7 @@ const tabBody = (full, now) => {
   if (tab === 'receive') return receiveTab(full, ui, myWarehouse(), master);
   if (tab === 'transfer') return transferTab(full, master, ui, staff, now);
   if (tab === 'list') return ownNotice + listTab({ ...own, rows: buildRows(own, now) }, ui, now, { full, master, me: staff });
-  // 出品する・出品状況・発送（たたき）は、倉庫ごと（2026-12-02）。倉庫を選んで見られる。操作できるのは、自分の倉庫だけ（商品が手元にある倉庫が、出品・発送する）
+  // 出品する・出品状況・発送は、倉庫ごと（2026-12-02）。倉庫を選んで見られる。操作できるのは、自分の倉庫だけ（商品が手元にある倉庫が、出品・発送する）
   if (['listing', 'prep', 'ship'].includes(tab)) {
     const sel = warehouseById(master, ui.whSel) ? ui.whSel : staff.warehouseId;
     const rowsSel = buildRows(scopeState(full, sel, master), now);
@@ -412,7 +412,7 @@ function doLogin() {
   if (r.ok) { staff = r.staff; saveSession(r.staff.id); ui.scope = r.staff.warehouseId; } // ログインすると、所属する倉庫が対象になる
 }
 
-// ---- 出品する・出品状況（たたき）。記録は src/listingBoard.js・src/listingPrep.js。既存の出品・売上の記録とは連動しない ----------------------
+// ---- 出品する・出品状況。記録は src/listingBoard.js・src/listingPrep.js。既存の出品・売上の記録とは連動しない ----------------------
 // 初めて開いたときは、既存の記録（出品中・委託中・売却済み）から見本を作る
 function board() {
   const b = loadBoard();
@@ -592,7 +592,7 @@ const ACTIONS = {
   logout: () => { clearSession(); staff = null; loginError = ''; menuOpen = false; },
   login: doLogin,
   period: (v) => { ui.period = v; },
-  goList: (v) => { tab = 'prep'; ui.pp = { ...ui.pp, mode: 'web' }; ppScan(v); }, // 商品管理の「出品する」: 出品する（たたき）で、準備を始める（販売（出品）のタブは、いったん不要。2026-12-02）
+  goList: (v) => { tab = 'prep'; ui.pp = { ...ui.pp, mode: 'web' }; ppScan(v); }, // 商品管理の「出品する」: 出品するで、準備を始める（販売（出品）のタブは、いったん不要。2026-12-02）
   lfChannel: (v) => { ui.lf = { ...ui.lf, channel: v }; },
   listAdd: addListing,
   reprice: (v) => ownsAll([v]) && commit(reprice(loadState(), v, moneyOf(inputBy('data-reprice-input', v)))),
@@ -626,7 +626,7 @@ const ACTIONS = {
   sample: () => {
     if (!confirm('倉庫の商品・出品・売上・返品のデータを、サンプルデータに置き換えます（鑑定士が登録した入庫待ちの商品は残ります）。よろしいですか？')) return false;
     seedSample(Date.now(), true);
-    localStorage.removeItem(LISTING_KEY); // 出品の記録（たたき）の見本も、作り直す（出品の準備も消える）
+    localStorage.removeItem(LISTING_KEY); // 出品の記録の見本も、作り直す（出品の準備も消える）
     ui.pp = { ...ui.pp, open: '', cart: [], last: null };
     ui.sf = blankSell();
     ui.lf = blankList();
