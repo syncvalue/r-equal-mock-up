@@ -134,7 +134,7 @@ test('出品できない商品を読み取ったら、理由を出して、下�
   assert.deepEqual([listed.ok, listed.reason, listed.message], [false, 'listed', 'すでに出品中です（ヤフオク・メルカリ）']);
   assert.equal(P.draftsOf(listed.board).length, 0);
   b = P.listDraft(P.addDraftPhoto(start(L.emptyBoard(), 'B').board, 'B', 'p'), rows(), 'B', { at: NOW, publish: '2026-12-07' }).board;
-  assert.equal(start(b, 'B').message, 'すでに出品の登録が済んでいます（12/7(月)に公開。ヤフオク・ラクマ）');
+  assert.equal(start(b, 'B').message, 'すでに出品先に登録済みです（非公開。12/7(月)に公開予定。ヤフオク・ラクマ）');
   const c = start(L.emptyBoard(), 'D');
   assert.equal(c.reason, 'cooling');
   assert.match(c.message, /^まだ出品できません。クーリングオフの保管中です（\d+\/\d+\(.\)から出品できます）$/);

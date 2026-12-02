@@ -31,11 +31,11 @@ export function startDraft(board, rows, raw, { at = Date.now(), by = '' } = {}) 
   if (draftOf(board, row.unit.code)) return { ok: true, board, code: row.unit.code, unit: row.unit, existing: true };
   const ls = listingsOf(board, row.unit.code);
   // 出品中（公開待ちを含む）の商品は、出品できない（2026-12-02。ほかの出品先に足すことも、ここではしない）
-  const active = ls.filter((l) => l.status === 'active');
+  const active = ls.filter((l) => ['active', 'registered'].includes(l.status));
   const names = (list) => SITES.filter((s) => list.some((l) => l.site === s.key)).map((s) => s.label).join('・');
   if (active.length) {
-    const sched = active.find((l) => l.startsOn && l.startsOn > dateKey(new Date(at)));
-    return { ok: false, board, code, reason: 'listed', message: sched ? `すでに出品の登録が済んでいます（${weekLabel(sched.startsOn)}に公開。${names(active)}）` : `すでに出品中です（${names(active)}）` };
+    const reg = active.filter((l) => l.status === 'registered');
+    return { ok: false, board, code, reason: 'listed', message: reg.length ? `すでに出品先に登録済みです（非公開。${reg[0].plannedOn ? `${weekLabel(reg[0].plannedOn)}に公開予定。` : ''}${names(reg)}）` : `すでに出品中です（${names(active)}）` };
   }
   const reason = listReason(row, ls);
   if (reason === 'cooling') return { ok: false, board, code, reason, message: `まだ出品できません。クーリングオフの保管中です（${weekLabel(addDays(row.coolEnd, 1))}から出品できます）` };
@@ -84,7 +84,7 @@ export function draftProblems(d) {
 }
 
 // 出品する。ヤフオクはAPI（出品番号が返る）、メルカリは記録だけ。タイトル・写真の枚数を、出品の記録に残す。reason: noDraft／notReady（problems つき）／listBatch の理由。
-// publish（'YYYY-MM-DD'。次の月曜）を渡すと、その日に公開する予約にする（startsOn）。オークションなので、その週の日曜に終わる（endsOn。ヤフオク・ラクマ・メルカリとも）
+// 出品先に、非公開で登録する（登録済み）。publish は公開の予定日（次の月曜）
 export function listDraft(board, rows, code, { at = Date.now(), by = '', publish = '' } = {}) {
   const d = draftOf(board, code);
   if (!d) return { ok: false, board, reason: 'noDraft' };
@@ -93,7 +93,8 @@ export function listDraft(board, rows, code, { at = Date.now(), by = '', publish
   const r = listBatch(board, rows, { codes: [code], sites: d.sites, prices: { [code]: d.price }, at, by });
   if (!r.ok) return { ok: false, board, reason: r.rejected[0]?.reason ?? r.reason };
   const before = new Set(board.listings.map((l) => l.id));
-  const sched = () => (publish ? { startsOn: publish, endsOn: addDays(publish, 6) } : {}); // ヤフオク・ラクマ・メルカリとも、オークションで出す（2026-12-02）。その週の日曜に終わる
+  // 出品先には、非公開で登録する（status: registered。2026-12-02）。オークションの開始は、出品先の管理画面で行い、そのあと「出品済みにする」（markStarted）で出品中になる。publish は公開の予定日（次の月曜）
+  const sched = () => ({ status: 'registered', ...(publish ? { plannedOn: publish } : {}) });
   const listings = r.board.listings.map((l) => (before.has(l.id) ? l : { ...l, title: d.title.trim(), photoCount: d.photos.length, ...(d.minPrice > 0 ? { minPrice: d.minPrice } : {}), ...sched(l.site) }));
   return { ok: true, board: discardDraft({ ...r.board, listings }, code), added: r.added, sites: d.sites };
 }

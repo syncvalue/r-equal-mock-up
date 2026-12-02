@@ -25,7 +25,7 @@ import { shipTab } from './shipTab.js';
 import { endedAuctions, endedOpen, mockYahooResults, applyAuctionResults, recordSold, recordUnsold, SOLD_REASONS } from '../src/auctionResults.js';
 import { cycleFor } from '../src/salesCycle.js';
 import {
-  LISTING_KEY, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, closeListing, todos, sheetCsv, sheetFileName, siteOf,
+  LISTING_KEY, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, markStarted, registeredList, closeListing, todos, sheetCsv, sheetFileName, siteOf,
 } from '../src/listingBoard.js';
 import {
   startDraft, updateDraft, addDraftPhoto, removeDraftPhoto, discardDraft, listDraft, draftOf, titleTemplate, descriptionTemplate,
@@ -439,6 +439,14 @@ function ppScan(raw) {
   ui.pp = { ...ui.pp, open: r.code, last: { ok: true, text: `${r.unit.name}（${r.code}）${r.existing ? 'の準備を開きました（準備中）' : 'の準備を始めました'}` } };
 }
 const ppEdit = (f) => saveBoard(f(board()));
+// 出品済みにする: 登録済み（非公開）の出品を、出品先の管理画面でオークションを開始したあとに、出品中にする
+function ppStartCodes(codes) {
+  const ids = board().listings.filter((l) => codes.includes(l.code) && l.status === 'registered').map((l) => l.id);
+  if (!ids.length || !confirm(`${codes.length}点の商品は、各出品先の管理画面で、オークションを開始しましたか？（出品中になり、今週の日曜に終わります）`)) return;
+  const r = markStarted(board(), ids, { by: staff.name });
+  saveBoard(r.board);
+  ui.pp = { ...ui.pp, last: { ok: true, text: `${codes.length}点（${r.count}件）を出品済みにしました` } };
+}
 // 発送 ① 落札済み・販売済みにする（手で）。落札額と落札日時を入れる（行の下に入力欄を開く）
 function shSold(id) {
   const price = moneyOf(inputBy('data-sh-sold-price', id));
@@ -465,7 +473,7 @@ function ppList(code) {
   if (!r.ok) return alert(r.reason === 'notReady' ? 'まだ、そろっていないものがあります。' : reasonText(r.reason));
   saveBoard(r.board);
   const names = r.sites.map((k) => siteOf(k).label).join('・');
-  ui.pp = { ...ui.pp, open: '', last: { ok: true, text: `${code} を、${names}の、${cycleFor().publish.slice(5).replace('-', '/')}（月）の公開に登録しました${r.sites.some((k) => siteOf(k).api) ? '（出品番号は「出品状況」に出ます）' : ''}` } };
+  ui.pp = { ...ui.pp, open: '', last: { ok: true, text: `${code} を、${names}に非公開で登録しました（${cycleFor().publish.slice(5).replace('-', '/')}(月)公開予定）。オークションを開始したら「出品済みにする」を押してください` } };
 }
 function ppSheetList() {
   const { cart, sites } = ui.pp;
@@ -540,6 +548,8 @@ const ACTIONS = {
   shSite: (v) => { ui.sh = { ...ui.sh, site: v, last: null }; },
   ppMode: (v) => { ui.pp = { ...ui.pp, mode: v, last: null }; },
   ppOpen: (v) => { ui.pp = { ...ui.pp, open: v, last: null }; },
+  ppGoLive: (v) => ppStartCodes([v]),
+  ppGoLiveAll: () => ppStartCodes(registeredList(board(), new Set(ownRows().map((r) => r.unit.code))).map((x) => x.code)),
   ppOpenRow: (v) => ppScan(v), // 今日出品できる一覧の行を押す: QRで読んだのと同じ（下書きを始めて、右で入力）
   ppStart: (v) => { tab = 'prep'; ui.pp = { ...ui.pp, mode: 'web' }; ppScan(v); }, // 出品状況の「出品する →」から
   ppDiscard: (v) => { if (confirm('この商品の出品の準備をやめます（入力したタイトル・説明文・写真は消えます）。よろしいですか？')) { ppEdit((b) => discardDraft(b, v)); ui.pp = { ...ui.pp, open: '' }; } },

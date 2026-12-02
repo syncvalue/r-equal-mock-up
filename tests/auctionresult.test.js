@@ -26,7 +26,9 @@ const list = (b, code, sites, publish) => {
   x = P.updateDraft(x, code, { site: 'rakuma' });
   sites.forEach((s) => { x = P.updateDraft(x, code, { site: s }); });
   x = P.addDraftPhoto(x, code, 'p');
-  return P.listDraft(x, rows(), code, { at: day(15), by: '小川 直樹', publish }).board;
+  const b2 = P.listDraft(x, rows(), code, { at: day(15), by: '小川 直樹', publish }).board;
+  if (publish > TODAY) return b2; // 登録済み（非公開）のまま
+  return L.markStarted(b2, L.listingsOf(b2, code).map((l) => l.id), { at: new Date(`${publish}T10:00:00`).getTime() }).board; // 公開日に、管理画面でオークションを開始して「出品済みにする」
 };
 // A: ヤフオク（11/23公開・11/29終了）＋ラクマ／B: ヤフオク（11/23公開・11/29終了）／C: メルカリ（11/23公開）／D: ヤフオク（12/7公開＝公開待ち）
 const board = () => {

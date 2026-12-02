@@ -2,7 +2,7 @@
 // Webに出品する: QRで商品を特定 → タイトル・説明文・出品用の写真・価格・出品先をそろえる → そろったら、ヤフオクへAPIで出品（メルカリは記録）。
 // 業者へ出荷: QRで続けて読み取り、アプレ・スターバイヤーズの出品リスト（CSV）を出力して、出荷した記録をつける（業者への出荷は、ヤフオクでいう出品作業にあたる。2026-12-02）。
 // 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
-import { SITES, siteOf, listingsOf, unlistedStock, roundsByCode, listingForecast } from '../src/listingBoard.js';
+import { SITES, siteOf, listingsOf, unlistedStock, roundsByCode, listingForecast, registeredList } from '../src/listingBoard.js';
 import { dateOf } from '../src/warehouse.js';
 import { CHECKS, MAX_PHOTOS, WEB_SITES, draftsOf, draftOf, draftProblems } from '../src/listingPrep.js';
 import { moneyInputHtml } from '../src/moneyInput.js';
@@ -11,7 +11,7 @@ import { yen, esc } from '../src/format.js';
 import { helpIcon } from '../src/help.js';
 import { icon } from '../src/icons.js';
 import { mdTime } from './ui.js';
-import { cycleFor, scheduledFor, weekLabel } from '../src/salesCycle.js';
+import { cycleFor, weekLabel } from '../src/salesCycle.js';
 
 const lastMsg = (last) => (last ? `<div class="text-sm rounded px-2 py-1 font-bold ${last.ok ? 'bg-teal-50 text-teal-800' : 'bg-rose-50 text-rose-700'}">${last.ok ? '✓' : '⚠'} ${esc(last.text)}</div>` : '');
 // 読み取り欄。出品を待つ在庫の数も出す。0点のときは、読み取っても何も出ないため、理由と、見本の在庫を入れるボタンを出す
@@ -62,19 +62,23 @@ function editor(d, u, board, cyc) {
       <div class="flex flex-wrap gap-1 mt-2">${WEB_SITES.map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${d.sites.includes(s.key) ? 'on' : ''}" data-pp-site="${s.key}">${d.sites.includes(s.key) ? '✓ ' : ''}${esc(s.label)}<span class="text-[10px] font-normal ml-1">${s.api ? 'API' : '手で記録'}・${(rounds[s.key] ?? 0) + 1}回目</span></button>`).join('')}</div>`)}
     <div class="rounded-lg bg-slate-50 p-3 space-y-2">
       <div class="flex flex-wrap gap-2 text-sm">${Object.entries(CHECKS).map(([k, l]) => `<span class="${miss.includes(k) ? 'text-amber-700' : 'text-teal-700'} font-bold">${miss.includes(k) ? '□' : '✓'} ${l}</span>`).join('')}</div>
-      <button class="b b-pri w-full text-lg" data-pp-list="${esc(d.code)}" ${miss.length ? 'disabled' : ''}>${miss.length ? `あと${miss.length}つ（${esc(miss.map((k) => CHECKS[k]).join('・'))}）` : `${weekLabel(cyc.publish)}の公開に登録する（${esc(d.sites.map((k) => siteOf(k).label).join('・'))}）`}</button>
-      ${api ? `<div class="text-xs text-slate-500">${esc(api)}: APIで、${weekLabel(cyc.publish)}に公開する出品として登録します（予約。オークションは ${weekLabel(cyc.end)} に終了）。出品番号と、登録した人（あなた）・日時が記録されます。</div>` : ''}
-      ${manual ? `<div class="text-xs text-slate-500">${esc(manual)}: 管理画面で出品してから押してください（出品した記録だけ残します）。</div>` : ''}
+      <button class="b b-pri w-full text-lg" data-pp-list="${esc(d.code)}" ${miss.length ? 'disabled' : ''}>${miss.length ? `あと${miss.length}つ（${esc(miss.map((k) => CHECKS[k]).join('・'))}）` : `${weekLabel(cyc.publish)}の公開に向けて登録する（非公開）（${esc(d.sites.map((k) => siteOf(k).label).join('・'))}）`}</button>
+      ${api ? `<div class="text-xs text-slate-500">${esc(api)}: APIで、非公開のまま登録します（出品番号が返ります）。</div>` : ''}
+      ${manual ? `<div class="text-xs text-slate-500">${esc(manual)}: 管理画面で、非公開のまま登録してから押してください。</div>` : ''}
+      <div class="text-xs text-slate-500">${weekLabel(cyc.publish)}に、各出品先の管理画面でオークションを開始したら、左の「登録済み・非公開」で「出品済みにする」を押します。登録した人（あなた）・日時が記録されます。</div>
     </div>
   </section>`;
 }
 
 // 次の月曜に公開する商品（登録済み）
+// 登録済み（非公開）の商品。出品先の管理画面でオークションを開始したら「出品済みにする」（商品ごと・まとめて）
 function scheduledList(board, units, cyc) {
-  const list = scheduledFor(board, cyc.publish).filter((x) => units.has(x.code));
+  const list = registeredList(board, new Set(units.keys()));
   return `<section class="rounded-xl border bg-white p-4 space-y-2">
-    <h2 class="font-bold">${weekLabel(cyc.publish)}に公開する商品（${list.length}点）${helpIcon('今週、登録した商品です。次の月曜に公開（オークション開始）されます。\n公開したあとの状況は「出品状況」で見ます。')}</h2>
-    ${list.length ? `<div class="divide-y text-sm">${list.map((x) => `<div class="py-1 flex justify-between gap-2"><span class="truncate">${esc(units.get(x.code).name)}</span><span class="text-xs text-slate-500 whitespace-nowrap">${esc(x.listings.map((l) => siteOf(l.site).label).join('・'))}／${esc(x.listings[0].by)}</span></div>`).join('')}</div>` : '<div class="text-sm text-slate-400">まだありません。</div>'}
+    <div class="flex flex-wrap items-center gap-2"><h2 class="font-bold flex-1">登録済み・非公開（${list.length}点）${helpIcon('出品先に、非公開で登録した商品です（まだオークションは始まっていません）。\n公開日（月曜）に、各出品先の管理画面でオークションを開始したら、「出品済みにする」を押します。出品中になり、その週の日曜に終わります。')}</h2>
+      ${list.length ? `<button class="b b-pri !min-h-[34px] !py-1 text-sm" data-pp-go-live-all>すべて出品済みにする（${list.length}点）</button>` : ''}</div>
+    ${list.length ? `<div class="divide-y text-sm">${list.map((x) => `<div class="py-1.5 flex items-center justify-between gap-2"><span class="min-w-0"><span class="block truncate">${esc(units.get(x.code).name)}</span><span class="block text-xs text-slate-500">${x.plannedOn ? `${weekLabel(x.plannedOn)}公開予定／` : ''}${esc(x.listings.map((l) => siteOf(l.site).label).join('・'))}／${esc(x.listings[0].by)}</span></span>
+      <button class="b b-sec !min-h-[32px] !py-0.5 !px-2 text-xs shrink-0" data-pp-go-live="${esc(x.code)}">出品済みにする</button></div>`).join('')}</div>` : '<div class="text-sm text-slate-400">まだありません。</div>'}
   </section>`;
 }
 

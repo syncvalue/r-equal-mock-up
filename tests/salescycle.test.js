@@ -33,19 +33,22 @@ test('週のサイクル: 月曜に公開（オークション開始）→ 日�
   assert.equal(C.mondayOf('2026-12-02'), '2026-11-30'); // その週の月曜（出荷日の目安）
 });
 
-test('出品の登録: 次の月曜の公開に向けて登録（予約）する。ヤフオク・ラクマ・メルカリとも、日曜に終了（オークション）。公開までは「公開待ち」', () => {
+test('出品の登録: 出品先には非公開で登録（登録済み）。管理画面でオークションを開始したら「出品済みにする」で出品中になり、その週の日曜に終わる', () => {
   const r = P.listDraft(readyDraft(L.emptyBoard(), 'A'), rows(), 'A', { at: NOW, by: '中島 里奈', publish: '2026-12-07' });
   assert.ok(r.ok);
-  const ls = L.listingsOf(r.board, 'A');
-  assert.deepEqual(ls.map((l) => [l.site, l.startsOn, l.endsOn ?? null]), [['yahoo', '2026-12-07', '2026-12-13'], ['rakuma', '2026-12-07', '2026-12-13']]);
-  assert.ok(ls.find((l) => l.site === 'yahoo').listingNo); // 予約の時点で、ヤフオクの出品番号が返る（モック）
-  const before = L.boardRows(rows(), r.board, NOW).find((x) => x.unit.code === 'A');
-  assert.equal(before.state.key, 'scheduled');
-  assert.equal(before.days, null); // 公開前は「出品から○日」を数えない
-  const after = L.boardRows(rows(), r.board, new Date(2026, 11, 8, 12).getTime()).find((x) => x.unit.code === 'A');
-  assert.equal(after.state.key, 'multi');
-  assert.equal(L.boardCounts(L.boardRows(rows(), r.board, NOW)).scheduled, 1);
-  assert.deepEqual(C.scheduledFor(r.board, '2026-12-07').map((x) => x.code), ['A']); // 次の月曜に公開する商品
+  let ls = L.listingsOf(r.board, 'A');
+  assert.deepEqual(ls.map((l) => [l.site, l.status, l.plannedOn, l.startsOn ?? null]), [['yahoo', 'registered', '2026-12-07', null], ['rakuma', 'registered', '2026-12-07', null]]);
+  assert.ok(ls.find((l) => l.site === 'yahoo').listingNo); // 非公開の登録の時点で、ヤフオクの出品番号が返る（モック）
+  const later = new Date(2026, 11, 8, 12).getTime();
+  const before = L.boardRows(rows(), r.board, later).find((x) => x.unit.code === 'A');
+  assert.deepEqual([before.state.key, before.days], ['scheduled', null]); // 公開日を過ぎても、出品済みにするまでは登録済みのまま
+  assert.deepEqual(L.registeredList(r.board).map((x) => [x.code, x.plannedOn, x.listings.length]), [['A', '2026-12-07', 2]]);
+  const st = L.markStarted(r.board, ls.map((l) => l.id), { at: new Date(2026, 11, 7, 10).getTime(), by: '中島 里奈' });
+  assert.equal(st.count, 2);
+  ls = L.listingsOf(st.board, 'A');
+  assert.deepEqual(ls.map((l) => [l.status, l.startsOn, l.endsOn, l.startedBy]), [['active', '2026-12-07', '2026-12-13', '中島 里奈'], ['active', '2026-12-07', '2026-12-13', '中島 里奈']]);
+  assert.equal(L.boardRows(rows(), st.board, later).find((x) => x.unit.code === 'A').state.key, 'multi');
+  assert.equal(L.markStarted(st.board, ls.map((l) => l.id)).count, 0); // 出品中は変えない
 });
 
 test('画面: 出品する（次の公開日・登録済み）と、発送（梱包待ち）を描画できる', async () => {
@@ -53,8 +56,8 @@ test('画面: 出品する（次の公開日・登録済み）と、発送（梱
   let b = readyDraft(L.emptyBoard(), 'A');
   const ps = { mode: 'web', open: 'A', cart: [], sites: [], last: null };
   const html = prepTab(rows(), b, ps, NOW);
-  for (const t of ['12/7(月)', '12/13(日)', '12/7(月)の公開に登録する']) assert.ok(html.includes(t), t);
+  for (const t of ['12/7(月)', '12/13(日)', '12/7(月)の公開に向けて登録する（非公開）']) assert.ok(html.includes(t), t);
   b = P.listDraft(b, rows(), 'A', { at: NOW, publish: '2026-12-07' }).board;
-  assert.ok(prepTab(rows(), b, { ...ps, open: '' }, NOW).includes('12/7(月)に公開する商品（1点）'));
+  assert.ok(prepTab(rows(), b, { ...ps, open: '' }, NOW).includes('登録済み・非公開（1点）'));
   for (const h of [html]) assert.ok(!h.includes('undefined') && !h.includes('NaN'));
 });

@@ -12,7 +12,7 @@ const STATE_CLS = {
   todo: 'bg-rose-100 text-rose-800', scheduled: 'bg-sky-100 text-sky-800', multi: 'bg-indigo-100 text-indigo-800', listed: 'bg-teal-100 text-teal-800', handed: 'bg-amber-100 text-amber-800',
   sold: 'bg-slate-200 text-slate-800', none: 'bg-white text-slate-600 border', cooling: 'bg-slate-100 text-slate-500',
 };
-const FILTERS = [['all', 'すべて'], ['todo', '要対応'], ['none', '未出品'], ['scheduled', '公開待ち'], ['listed', '出品中'], ['multi', '2か所以上'], ['handed', '業者へ出荷済み'], ['sold', '売れた'], ['cooling', '保管中']];
+const FILTERS = [['all', 'すべて'], ['todo', '要対応'], ['none', '未出品'], ['scheduled', '登録済み（非公開）'], ['listed', '出品中'], ['multi', '2か所以上'], ['handed', '業者へ出荷済み'], ['sold', '売れた'], ['cooling', '保管中']];
 const mini = 'rounded border px-1.5 py-0.5 text-[11px] font-bold leading-tight';
 const d = (ms) => md(dateOf(ms));
 // 一覧の状態の表示。2か所以上は、か所の数も出す
@@ -28,6 +28,7 @@ function cell(l, today, board) {
   return `${cellBody(l, today)}<div class="text-[10px] text-slate-500">${roundOf(board, l)}回目の出品</div>`;
 }
 function cellBody(l, today) {
+  if (l.status === 'registered') return `<div class="leading-tight"><span class="font-bold text-sky-700">◷ 登録済み（非公開）</span> <span class="text-[11px] text-slate-500">${yen(l.price)}</span>${l.plannedOn ? `<div class="text-[11px] text-sky-800">${weekLabel(l.plannedOn)}公開予定</div>` : ''}${no(l)}${who(l)}</div>`;
   if (l.status === 'active' && l.startsOn && l.startsOn > today) return `<div class="leading-tight"><span class="font-bold text-sky-700">◷ 公開待ち</span> <span class="text-[11px] text-slate-500">${yen(l.price)}</span><div class="text-[11px] text-sky-800">${weekLabel(l.startsOn)}に公開${l.endsOn ? `〜${weekLabel(l.endsOn)}` : ''}</div>${no(l)}${who(l)}</div>`;
   const sheet = siteOf(l.site).how === 'sheet';
   if (l.status === 'active') {
