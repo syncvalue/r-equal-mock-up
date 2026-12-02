@@ -1,6 +1,6 @@
 // 出品する（たたき）: 出品の作業だけの画面。
 // Webに出品する: QRで商品を特定 → タイトル・説明文・出品用の写真・価格・出品先をそろえる → そろったら、ヤフオク・楽天へAPIで出品（メルカリは記録）。
-// 業者に渡す: QRで続けて読み取り、アプレ・スターバイヤーズの出品リスト（CSV）を出力して、渡した記録をつける。
+// 業者へ出荷: QRで続けて読み取り、アプレ・スターバイヤーズの出品リスト（CSV）を出力して、出荷した記録をつける（業者への出荷は、ヤフオクでいう出品作業にあたる。2026-12-02）。
 // 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
 import { SITES, siteOf, listingsOf, unlistedStock } from '../src/listingBoard.js';
 import { CHECKS, MAX_PHOTOS, WEB_SITES, draftsOf, draftOf, draftProblems } from '../src/listingPrep.js';
@@ -10,6 +10,7 @@ import { yen, esc } from '../src/format.js';
 import { helpIcon } from '../src/help.js';
 import { icon } from '../src/icons.js';
 import { mdTime } from './ui.js';
+import { cycleFor, scheduledFor, weekLabel } from '../src/salesCycle.js';
 
 const lastMsg = (last) => (last ? `<div class="text-sm rounded px-2 py-1 font-bold ${last.ok ? 'bg-teal-50 text-teal-800' : 'bg-rose-50 text-rose-700'}">${last.ok ? '✓' : '⚠'} ${esc(last.text)}</div>` : '');
 // 読み取り欄。出品を待つ在庫の数も出す。0点のときは、読み取っても何も出ないため、理由と、見本の在庫を入れるボタンを出す
@@ -21,7 +22,7 @@ const scanBox = (ps, placeholder, waiting) => `<div class="flex gap-2"><button c
     <button class="b b-sec !min-h-[36px] !py-1 text-sm" data-sample>見本の在庫を入れる</button></div>`}`;
 
 const modeSwitch = (mode) => `<div class="inline-flex rounded-xl border bg-white p-1 gap-1">
-  ${[['web', 'Webに出品する', 'ヤフオク・楽天（API）・メルカリ'], ['sheet', '業者に渡す', 'アプレ・スターバイヤーズ']].map(([k, l, s]) => `<button class="rounded-lg px-4 py-2 text-left ${mode === k ? 'bg-teal-700 text-white' : 'hover:bg-slate-100'}" data-pp-mode="${k}"><span class="block font-bold">${l}</span><span class="text-xs ${mode === k ? 'text-teal-100' : 'text-slate-500'}">${s}</span></button>`).join('')}
+  ${[['web', 'Webに出品する', 'ヤフオク・楽天（API）・メルカリ'], ['sheet', '業者へ出荷', 'アプレ・スターバイヤーズ']].map(([k, l, s]) => `<button class="rounded-lg px-4 py-2 text-left ${mode === k ? 'bg-teal-700 text-white' : 'hover:bg-slate-100'}" data-pp-mode="${k}"><span class="block font-bold">${l}</span><span class="text-xs ${mode === k ? 'text-teal-100' : 'text-slate-500'}">${s}</span></button>`).join('')}
 </div>`;
 
 // ---- Webに出品する ------------------------------------------------------------------
@@ -40,7 +41,7 @@ function draftList(drafts, units, open) {
   </section>`;
 }
 
-function editor(d, u, board) {
+function editor(d, u, board, cyc) {
   const miss = draftProblems(d);
   const listed = listingsOf(board, d.code).filter((l) => l.status === 'active').map((l) => siteOf(l.site).label);
   const api = d.sites.filter((k) => siteOf(k).api).map((k) => siteOf(k).label).join('・');
@@ -73,14 +74,23 @@ function editor(d, u, board) {
       <div class="flex flex-wrap gap-1 mt-2">${WEB_SITES.map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${d.sites.includes(s.key) ? 'on' : ''}" data-pp-site="${s.key}">${d.sites.includes(s.key) ? '✓ ' : ''}${esc(s.label)}<span class="text-[10px] font-normal ml-1">${s.api ? 'API' : '手で記録'}</span></button>`).join('')}</div>`)}
     <div class="rounded-lg bg-slate-50 p-3 space-y-2">
       <div class="flex flex-wrap gap-2 text-sm">${Object.entries(CHECKS).map(([k, l]) => `<span class="${miss.includes(k) ? 'text-amber-700' : 'text-teal-700'} font-bold">${miss.includes(k) ? '□' : '✓'} ${l}</span>`).join('')}</div>
-      <button class="b b-pri w-full text-lg" data-pp-list="${esc(d.code)}" ${miss.length ? 'disabled' : ''}>${miss.length ? `あと${miss.length}つ（${esc(miss.map((k) => CHECKS[k]).join('・'))}）` : `${esc(d.sites.map((k) => siteOf(k).label).join('・'))}に出品する`}</button>
-      ${api ? `<div class="text-xs text-slate-500">${esc(api)}: APIで出品します。出品番号と、出品した人（あなた）・日時が記録されます。</div>` : ''}
+      <button class="b b-pri w-full text-lg" data-pp-list="${esc(d.code)}" ${miss.length ? 'disabled' : ''}>${miss.length ? `あと${miss.length}つ（${esc(miss.map((k) => CHECKS[k]).join('・'))}）` : `${weekLabel(cyc.publish)}の公開に登録する（${esc(d.sites.map((k) => siteOf(k).label).join('・'))}）`}</button>
+      ${api ? `<div class="text-xs text-slate-500">${esc(api)}: APIで、${weekLabel(cyc.publish)}に公開する出品として登録します（予約。ヤフオクのオークションは ${weekLabel(cyc.end)} に終了）。出品番号と、登録した人（あなた）・日時が記録されます。</div>` : ''}
       ${manual ? `<div class="text-xs text-slate-500">${esc(manual)}: 管理画面で出品してから押してください（出品した記録だけ残します）。</div>` : ''}
     </div>
   </section>`;
 }
 
-function webMode(rows, board, ps) {
+// 次の月曜に公開する商品（登録済み）
+function scheduledList(board, units, cyc) {
+  const list = scheduledFor(board, cyc.publish).filter((x) => units.has(x.code));
+  return `<section class="rounded-xl border bg-white p-4 space-y-2">
+    <h2 class="font-bold">${weekLabel(cyc.publish)}に公開する商品（${list.length}点）${helpIcon('今週、登録した商品です。次の月曜に公開（オークション開始）されます。\n公開したあとの状況は「出品状況」で見ます。')}</h2>
+    ${list.length ? `<div class="divide-y text-sm">${list.map((x) => `<div class="py-1 flex justify-between gap-2"><span class="truncate">${esc(units.get(x.code).name)}</span><span class="text-xs text-slate-500 whitespace-nowrap">${esc(x.listings.map((l) => siteOf(l.site).label).join('・'))}／${esc(x.listings[0].by)}</span></div>`).join('')}</div>` : '<div class="text-sm text-slate-400">まだありません。</div>'}
+  </section>`;
+}
+
+function webMode(rows, board, ps, cyc) {
   const units = new Map(rows.map((r) => [r.unit.code, r.unit]));
   const drafts = draftsOf(board).filter((d) => units.has(d.code));
   const d = ps.open && draftOf(board, ps.open);
@@ -89,22 +99,23 @@ function webMode(rows, board, ps) {
     <div class="space-y-4">
       <section class="rounded-xl border bg-white p-4 space-y-2"><h2 class="font-bold">商品を読み取る</h2>${scanBox(ps, 'シールNo.（読取機・手入力してEnter）', unlistedStock(rows, board).length)}</section>
       ${draftList(drafts, units, ps.open)}
+      ${scheduledList(board, units, cyc)}
     </div>
-    ${d && u ? editor(d, u, board) : `<section class="rounded-xl border-2 border-dashed bg-white p-10 text-center text-slate-500 space-y-3">
+    ${d && u ? editor(d, u, board, cyc) : `<section class="rounded-xl border-2 border-dashed bg-white p-10 text-center text-slate-500 space-y-3">
       <div class="text-4xl">📷</div><div class="font-bold text-lg text-slate-700">出品する商品の、シールのQRを読み取ってください</div>
-      <div class="text-sm">読み取ると、ここで、タイトル・説明文・出品用の写真・価格・出品先をそろえます。<br />そろったら、ヤフオク・楽天にAPIで出品します。</div>
+      <div class="text-sm">読み取ると、ここで、タイトル・説明文・出品用の写真・価格・出品先をそろえます。<br />そろったら、次の月曜（${weekLabel(cyc.publish)}）の公開に向けて、ヤフオク・楽天にAPIで登録します。</div>
       <button class="b b-pri" data-pp-cam>QRで読む</button></section>`}
   </div>`;
 }
 
-// ---- 業者に渡す（アプレ・スターバイヤーズ）-----------------------------------------------
+// ---- 業者へ出荷（アプレ・スターバイヤーズ）-----------------------------------------------
 function sheetMode(rows, board, ps) {
   const byCode = new Map(rows.map((r) => [r.unit.code, r]));
   const n = ps.cart.length;
   const site = ps.sites[0] ? siteOf(ps.sites[0]) : null;
   return `<section class="rounded-xl border bg-white p-4 space-y-4 max-w-3xl">
-    <h2 class="font-bold text-lg">業者に渡す${helpIcon('アプレ・スターバイヤーズは、指定の形式の出品リストと、商品を一緒に渡すと出品になります。\n商品が倉庫を出るので、Webとは同時に出せません（Webで出品中の商品は、取り下げてから渡します）。')}</h2>
-    <div class="space-y-2"><div class="text-sm font-bold">① 渡す商品を、続けて読み取る</div>${scanBox(ps, 'シールNo.（読取機・手入力してEnter）', unlistedStock(rows, board).length)}
+    <h2 class="font-bold text-lg">業者へ出荷${helpIcon('アプレ・スターバイヤーズは、指定の形式の出品リストと、商品を一緒に出荷すると出品になります（ヤフオクでいう出品作業）。\n商品が倉庫を出るので、Webとは同時に出せません（Webで出品中の商品は、取り下げてから出荷します）。')}</h2>
+    <div class="space-y-2"><div class="text-sm font-bold">① 出荷する商品を、続けて読み取る</div>${scanBox(ps, 'シールNo.（読取機・手入力してEnter）', unlistedStock(rows, board).length)}
       <div class="rounded-lg border divide-y max-h-80 overflow-y-auto">
         ${n ? ps.cart.map((c) => {
           const r = byCode.get(c.code);
@@ -114,17 +125,19 @@ function sheetMode(rows, board, ps) {
         }).join('') : '<div class="p-3 text-sm text-slate-400">まだ読み取っていません。</div>'}
       </div>
       ${n ? `<div class="flex justify-between text-xs text-slate-500"><span>${n}点</span><button class="underline" data-pp-clear>すべて外す</button></div>` : ''}</div>
-    <div class="space-y-1"><div class="text-sm font-bold">② 渡す先</div>
+    <div class="space-y-1"><div class="text-sm font-bold">② 出荷先</div>
       <div class="flex gap-1">${SITES.filter((s) => s.how === 'sheet').map((s) => `<button class="b b-sec !min-h-[40px] !py-1 !px-3 ${ps.sites.includes(s.key) ? 'on' : ''}" data-pp-sheet-site="${s.key}">${esc(s.label)}</button>`).join('')}</div></div>
-    <div class="space-y-1"><div class="text-sm font-bold">③ 出品リストを出力して、渡した記録をつける</div>
-      <button class="b b-pri w-full" data-pp-sheet-list ${n && site ? '' : 'disabled'}>${site ? `出品リスト（CSV）を出力して、${esc(site.label)}に渡した記録をつける（${n}点）` : '渡す先を選んでください'}</button>
-      <div class="text-xs text-slate-500">出力した出品リストを印刷し、商品と一緒に渡してください（列は仮。指定の形式に合わせます）。</div></div>
+    <div class="space-y-1"><div class="text-sm font-bold">③ 出品リストを出力して、出荷した記録をつける</div>
+      <button class="b b-pri w-full" data-pp-sheet-list ${n && site ? '' : 'disabled'}>${site ? `出品リスト（CSV）を出力して、${esc(site.label)}へ出荷した記録をつける（${n}点）` : '出荷先を選んでください'}</button>
+      <div class="text-xs text-slate-500">出力した出品リストを印刷し、商品と一緒に出荷してください（列は仮。指定の形式に合わせます）。</div></div>
   </section>`;
 }
 
 // rows: 自分の倉庫の buildRows／board: 出品の記録と準備／ps: { mode: web・sheet, open: 開いている準備の商品No., cart, sites, last }
-export function prepTab(rows, board, ps) {
-  return `<div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。出品したあとの確認は「出品状況」へ。ヤフオク・楽天のAPIはモックです（仮の出品番号を作ります）。</div>
-  ${modeSwitch(ps.mode)}
-  ${ps.mode === 'sheet' ? sheetMode(rows, board, ps) : webMode(rows, board, ps)}`;
+export function prepTab(rows, board, ps, now = Date.now()) {
+  const cyc = cycleFor(now);
+  return `<div class="text-xs rounded border border-indigo-200 bg-indigo-50 text-indigo-900 p-2">たたき（検討用）の画面です。出品したあとの確認は「出品状況」、売れた商品の発送は「発送」へ。ヤフオク・楽天のAPIはモックです（仮の出品番号を作ります）。</div>
+  <div class="flex flex-wrap items-center gap-x-6 gap-y-2">${modeSwitch(ps.mode)}
+    <div class="rounded-xl border bg-white px-4 py-2"><div class="text-xs text-slate-500">次の公開（オークション開始）</div><div class="font-bold text-lg">${weekLabel(cyc.publish)} <span class="text-sm font-normal text-slate-500">→ 終了 ${weekLabel(cyc.end)} → 発送 ${weekLabel(cyc.ship)}</span>${helpIcon('週のサイクル: 月曜に公開（オークション開始）→ 日曜に終了 → 次の月曜に発送。\n今週登録した商品は、次の月曜にまとめて公開されます。')}</div></div></div>
+  ${ps.mode === 'sheet' ? sheetMode(rows, board, ps) : webMode(rows, board, ps, cyc)}`;
 }

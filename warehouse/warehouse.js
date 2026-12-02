@@ -20,6 +20,9 @@ import { stockTab } from './stockTab.js';
 import { listTab } from './listTab.js';
 import { listingTab, reasonText } from './listingTab.js';
 import { prepTab } from './prepTab.js';
+import { shipTab } from './shipTab.js';
+import { awaitingShip, shipListing, findForShip, SHIP_REASONS } from '../src/listingShip.js';
+import { cycleFor } from '../src/salesCycle.js';
 import {
   LISTING_KEY, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, closeListing, todos, sheetCsv, sheetFileName, siteOf,
 } from '../src/listingBoard.js';
@@ -54,7 +57,8 @@ let loginError = '';
 const blankPk = () => ({ id: '', toId: '', q: '', last: null, tracking: '', bName: '', bZip: '', bAddress: '', bPhone: '' }); // 送るパックの作業（開いているパック）
 const ui = { rl: { code: '', newCode: '', color: '' }, pk: blankPk(), tr: { checks: [], locs: {} }, salesScope: '', scope: staff?.warehouseId ?? 'all', scan: { raw: '' }, rc: { location: '', last: null, checks: [] }, filter: 'all', view: 'list', page: 1, pageSize: 20, q: '', period: 'day', lf: blankList(), sf: blankSell(), rt: { q: '', filter: 'all', open: '', draft: {} } };
 ui.lb = { filter: 'all', site: '', q: '' }; // 出品状況（たたき）: 一覧の絞り込み
-ui.pp = { mode: 'web', open: '', cart: [], sites: [], last: null }; // 出品する（たたき）: Webに出品する／業者に渡す、開いている準備、業者に渡す商品
+ui.sh = { open: '', last: null, f: {} }; // 発送（たたき）: 読み取って開いた発送待ちの記録、入力中の配送業者・追跡番号・購入者
+ui.pp = { mode: 'web', open: '', cart: [], sites: [], last: null }; // 出品する（たたき）: Webに出品する／業者へ出荷、開いている準備、業者へ出荷する商品
 let dirty = false; // 入力中に届いた更新を、入力完了後に反映するためのフラグ
 
 let master = loadMaster();
@@ -71,7 +75,8 @@ const tabBody = (full, now) => {
   if (tab === 'transfer') return transferTab(full, master, ui, staff, now);
   if (tab === 'list') return ownNotice + listTab({ ...own, rows: buildRows(own, now) }, ui, now, { full, master, me: staff });
   if (tab === 'listing') return listingTab(buildRows(own, now), board(), ui.lb, now);
-  if (tab === 'prep') return prepTab(buildRows(own, now), board(), ui.pp);
+  if (tab === 'prep') return prepTab(buildRows(own, now), board(), ui.pp, now);
+  if (tab === 'ship') return shipTab(buildRows(own, now), board(), ui.sh, now);
   if (tab === 'sales') return salesTab(full, master, ui, staff, now);
   if (tab === 'return') return `<div class="text-xs rounded bg-slate-50 border border-slate-200 p-2">扱える依頼: あなたの倉庫（${esc(myWarehouse().name)}）の商品の分だけ${helpIcon('ここで扱えるのは、あなたの倉庫の商品の依頼だけです。依頼は、コールセンターの「クーリングオフ」タブで受電して作ります。')}</div>${returnTab(own, ui, now, { full, master })}`;
   return stockTab(data, ui);
@@ -92,7 +97,7 @@ function render() {
   const state = scopeState(full, ui.scope, master);
   const rows = buildRows(state, now);
   // メニューの項目に出す件数（入庫待ち・受け取り待ち・返品対応中）
-  const badges = { receive: full.units.filter((u) => u.status !== 'stored').length, transfer: incoming(full, staff.warehouseId).length, return: scopeState(full, staff.warehouseId, master).returns.filter((r) => returnAlerts(r).length).length, listing: ownTodos(full) }; // 出品の要対応も、自分の倉庫の分 // 返品は、自分の倉庫の未対応の件数
+  const badges = { receive: full.units.filter((u) => u.status !== 'stored').length, transfer: incoming(full, staff.warehouseId).length, return: scopeState(full, staff.warehouseId, master).returns.filter((r) => returnAlerts(r).length).length, listing: ownTodos(full), ship: awaitingShip(board(), buildRows(scopeState(full, staff.warehouseId, master))).length }; // 出品の要対応も、自分の倉庫の分 // 返品は、自分の倉庫の未対応の件数
   const menuBadge = badges.receive + badges.transfer > 0;
   // タブレットの幅でも崩れないよう、見出しは折り返し、本文が残りの高さを使う
   $('#root').innerHTML = `<div class="flex flex-col h-screen">
@@ -231,10 +236,18 @@ function openCamera(mode) {
     });
     return;
   }
-  if (mode === 'prep') { // 出品する: Webは1点読み取って準備を開く／業者に渡すは、続けて読み取る
+  if (mode === 'ship') { // 発送: 発送待ちの商品を、順に読み取る（モック）
+    closeCamera = openMockCamera({
+      screenId: 'WH-M07', title: '発送する商品を読み取る', subtitle: `${myWarehouse().name}の発送待ち`,
+      pickNext: () => { const l = awaitingShip(board(), ownRows())[0]; if (!l) { ui.sh = { ...ui.sh, last: { ok: false, text: '発送待ちの商品がありません' } }; render(); } return l?.code ?? ''; },
+      onFound: (code) => { shScan(code); render(); },
+    });
+    return;
+  }
+  if (mode === 'prep') { // 出品する: Webは1点読み取って準備を開く／業者へ出荷は、続けて読み取る
     const sheet = ui.pp.mode === 'sheet';
     closeCamera = openMockCamera({
-      screenId: 'WH-M06', title: sheet ? '読み取って、業者に渡す商品に入れる' : '出品する商品を読み取る', subtitle: `${myWarehouse().name}の在庫`, continuous: sheet,
+      screenId: 'WH-M06', title: sheet ? '読み取って、業者へ出荷する商品に入れる' : '出品する商品を読み取る', subtitle: `${myWarehouse().name}の在庫`, continuous: sheet,
       pickNext: () => { // モック: まだ出品していない在庫を、順に読み取る。なければ、画面にも理由を出す
         const code = nextScannable(sheet ? ui.pp.cart : [], ownRows(), board());
         if (!code) { ui.pp = { ...ui.pp, last: { ok: false, text: '読み取れる在庫がありません（出品を待つ在庫が0点です）' } }; render(); }
@@ -408,7 +421,7 @@ function ownTodos(full) {
   const mine = new Set(scopeState(full, staff.warehouseId, master).units.map((u) => u.code));
   return todos(board()).filter((l) => mine.has(l.code)).length;
 }
-// 出品する: 読み取った商品。Webに出品するなら準備を始めて開く、業者に渡すなら一覧に入れる
+// 出品する: 読み取った商品。Webに出品するなら準備を始めて開く、業者へ出荷なら一覧に入れる
 function ppScan(raw) {
   const fail = (r) => ({ ok: false, text: `${r.code ? `${r.code}: ` : ''}${reasonText(r.reason)}` });
   if (ui.pp.mode === 'sheet') {
@@ -422,21 +435,35 @@ function ppScan(raw) {
   ui.pp = { ...ui.pp, open: r.code, last: { ok: true, text: `${r.unit.name}（${r.code}）${r.existing ? 'の準備を開きました（準備中）' : 'の準備を始めました'}` } };
 }
 const ppEdit = (f) => saveBoard(f(board()));
+// 発送: 読み取った商品の、発送待ちの行を開く
+function shScan(raw) {
+  const r = findForShip(board(), ownRows(), raw);
+  ui.sh = r.ok ? { ...ui.sh, open: r.listing.id, last: { ok: true, text: `${r.unit.name}（${r.code}）: ${siteOf(r.listing.site).label}で売れた商品です。配送業者・追跡番号を入れて「発送した」を押してください` } }
+    : { ...ui.sh, last: { ok: false, text: `${r.code ? `${r.code}: ` : ''}${SHIP_REASONS[r.reason]}` } };
+}
+function shShip(id) {
+  const f = ui.sh.f[id] ?? {};
+  const r = shipListing(board(), id, { ...f, by: staff.name });
+  if (!r.ok) return alert(SHIP_REASONS[r.reason]);
+  saveBoard(r.board);
+  const { [id]: _done, ...rest } = ui.sh.f;
+  ui.sh = { open: '', f: rest, last: { ok: true, text: '発送しました（発送した人・日時を記録しました）' } };
+}
 function ppList(code) {
-  const r = listDraft(board(), ownRows(), code, { by: staff.name });
+  const r = listDraft(board(), ownRows(), code, { by: staff.name, publish: cycleFor().publish }); // 次の月曜の公開に向けて登録
   if (!r.ok) return alert(r.reason === 'notReady' ? 'まだ、そろっていないものがあります。' : reasonText(r.reason));
   saveBoard(r.board);
   const names = r.sites.map((k) => siteOf(k).label).join('・');
-  ui.pp = { ...ui.pp, open: '', last: { ok: true, text: `${code} を、${names}に出品しました${r.sites.some((k) => siteOf(k).api) ? '（出品番号は「出品状況」に出ます）' : ''}` } };
+  ui.pp = { ...ui.pp, open: '', last: { ok: true, text: `${code} を、${names}の、${cycleFor().publish.slice(5).replace('-', '/')}（月）の公開に登録しました${r.sites.some((k) => siteOf(k).api) ? '（出品番号は「出品状況」に出ます）' : ''}` } };
 }
 function ppSheetList() {
   const { cart, sites } = ui.pp;
   const r = listBatch(board(), ownRows(), { codes: cart.map((c) => c.code), sites, prices: Object.fromEntries(cart.map((c) => [c.code, c.price])), by: staff.name });
   const ng = r.rejected.map((x) => `${x.code}: ${reasonText(x.reason)}`).join('\n');
-  if (!r.ok) return alert(`渡した記録をつけられませんでした。\n${ng || reasonText(r.reason)}`);
+  if (!r.ok) return alert(`出荷した記録をつけられませんでした。\n${ng || reasonText(r.reason)}`);
   saveBoard(r.board);
   downloadText(sheetFileName(r.batch), sheetCsv(r.batch, loadUnits(), r.board)); // アプレ・スターバイヤーズに渡す出品リスト
-  ui.pp = { ...ui.pp, cart: [], last: { ok: true, text: `${r.batch.codes.length}点を、${siteOf(sites[0]).label}に渡した記録をつけました（出品リストを出力）` } };
+  ui.pp = { ...ui.pp, cart: [], last: { ok: true, text: `${r.batch.codes.length}点を、${siteOf(sites[0]).label}へ出荷した記録をつけました（出品リストを出力）` } };
   if (ng) alert(`次の商品は、入れられませんでした。\n${ng}`);
 }
 const ppPhotoSample = (code) => {
@@ -487,6 +514,8 @@ const ACTIONS = {
   pkShip: packShip,
   camPack: () => { openCamera('pack'); return false; },
   ppCam: () => { openCamera('prep'); return false; },
+  shCam: () => { openCamera('ship'); return false; },
+  shShip,
   ppMode: (v) => { ui.pp = { ...ui.pp, mode: v, last: null }; },
   ppOpen: (v) => { ui.pp = { ...ui.pp, open: v, last: null }; },
   ppStart: (v) => { tab = 'prep'; ui.pp = { ...ui.pp, mode: 'web' }; ppScan(v); }, // 出品状況の「出品する →」から
@@ -575,6 +604,12 @@ function onField(e, isInput) {
   return true;
 }
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('[data-sh-scan-input]')) { // 発送する商品の読み取り
+    shScan(e.target.value);
+    render();
+    $('[data-sh-scan-input]')?.focus();
+    return;
+  }
   if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('[data-pp-scan-input]')) { // 出品する商品の読み取り（読取機は、読み取るとEnterを送る）
     ppScan(e.target.value);
     render();
@@ -609,7 +644,12 @@ document.addEventListener('keydown', (e) => {
   $('[data-rc-code]')?.focus(); // 続けて読み取れるように
 });
 document.addEventListener('input', (e) => {
-  if (e.target.matches?.('[data-pp-cart-price]')) { // 業者に渡す商品の希望価格（再描画しない）
+  if (e.target.matches?.('[data-sh-field]')) { // 発送の入力（配送業者・追跡番号・購入者）。再描画しない
+    const [id, key] = e.target.dataset.shField.split('|');
+    ui.sh = { ...ui.sh, f: { ...ui.sh.f, [id]: { ...ui.sh.f[id], [key]: e.target.value } } };
+    return;
+  }
+  if (e.target.matches?.('[data-pp-cart-price]')) { // 業者へ出荷する商品の希望価格（再描画しない）
     const price = Number(formatMoneyInput(e.target)) || 0;
     ui.pp = { ...ui.pp, cart: ui.pp.cart.map((c) => (c.code === e.target.dataset.ppCartPrice ? { ...c, price } : c)) };
     return;

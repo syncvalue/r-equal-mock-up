@@ -20,6 +20,7 @@
 | [docs/SPEC.md](SPEC.md) | **仕様書の入口**（分割の説明だけ。本文は、下の2行） | 最初に1回 |
 | [docs/shared/design-philosophy.md](shared/design-philosophy.md) | **設計思想（設計者の想定）**。エンジニアへの引き継ぎ。判断の原則、画面設計の方針、守ってほしい業務上の前提、バックエンドの方針。設計者の指示を、日付つきで足していく | **開発を始める前に、最初に**。設計者が方針を指示したとき（追記） |
 | [docs/shared/actors.md](shared/actors.md) | **アクター（このシステムを使う人）と、使える機能**。11のアクター（8役割＋役員・社長・システム管理者）、区分（一般・責任者）、縦＝アクター・横＝機能の○△×の表、システムを使わない関係者・外部システム | 誰が何を使えるかを知りたいとき。役割や機能を足す・変えたとき（更新） |
+| [docs/shared/masters.md](shared/masters.md) | **マスタ一覧**。マスタ・選択肢（定数）ごとに、中身、**いまの管理（画面で管理／コードの定数／ダミー／未実装）**、**正式版の管理の案（DB／設定値／定数／外部）**。販売状況のステータス（現行システム）も | マスタ・選択肢を足す・変えるとき（更新）。正式版で、DBに持つか定数にするかを決めるとき |
 | [docs/shared/](shared/) | 機能をまたぐ共通の文書: 用語集・全体像（0章）・画面共通のルール（0.3.x・8章）・テストと開発ルール（9章）・本実装に向けた課題（10章） | 用語を使うとき（用語集）。共通ルールを確認・変更するとき |
 | [docs/features/](features/) | **機能別の仕様**（29機能。1機能＝1フォルダの `spec.md`）。業務上の前提と決定の経緯、振る舞い、モックの限界 | **触る機能のファイルだけ読む**。機能を足す・変えるとき（先に読む）。仕様を変えたら、その機能のファイルを更新 |
 | [docs/FUTURE_REQUIREMENTS.md](FUTURE_REQUIREMENTS.md) | **今後の要件**。まだコードに反映していない約束ごと。区分つき（モックで実装／正式版の要件／未定／保留） | 新しい機能を実装する前（関係する項目がないか）。「今は不要、今後の要件」と言われたとき |
@@ -42,6 +43,7 @@
 |---|---|
 | [glossary](shared/glossary.md) | 表記の統一。**使う語**と**使わない語**。人・組織・業務の言葉は、必ず、ここにそろえる（下の3つの表） |
 | [actors](shared/actors.md) | アクター（10：現場の7役割＋役員・社長・システム管理者）と、使える機能。区分（一般・責任者）。縦＝アクター・横＝機能の○△×の表 |
+| [masters](shared/masters.md) | マスタ一覧。各マスタ・選択肢の、いまの管理（モック）と、正式版の管理の案（DB・設定値・定数・外部） |
 | [design-philosophy](shared/design-philosophy.md) | 設計思想（設計者の想定）。モックの位置づけ、設計の原則、画面設計の方針、守ってほしい業務上の前提、エンジニア（とAI）が開発を始めるときに |
 | 　会社・部署・社員・役割 | 会社、部署、社員、役割、アクター、鑑定士、グループリーダー、担当鑑定士、オペレーター、配車係、査定員、査定依頼、完結、経理担当、営業サポート、倉庫担当、店舗スタッフ、マーケティング担当 |
 | 　組織・場所 | 営業所、担当エリア、出張（エリア・メンバー）、店舗、グループ、倉庫、マスタ、本社、査定部・経理部、コールセンター |
@@ -109,7 +111,8 @@
 | 5.4 | [features/warehouse-packing](features/warehouse-packing/spec.md) | パックの流れ（倉庫間移動・委託・購入者への発送。書類、CSV） |
 | 5.5 | [features/warehouse-stock](features/warehouse-stock/spec.md) | 自分の倉庫の商品だけ扱える |
 | 5.6 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 販売（出品）・売上管理 |
-| 5.6.1 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 出品する（たたき: QRで特定・タイトル・説明文・写真の準備・APIで出品／業者に渡す）・出品状況（たたき: 要対応・出品先×商品の一覧・出品作業の記録） |
+| 5.6.1 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 出品する（たたき: QRで特定・タイトル・説明文・写真の準備・次の月曜の公開に登録／業者へ出荷）・発送（たたき: 売れた商品を購入者へ）・週のサイクル・出品状況（たたき: 要対応・出品先×商品の一覧・出品作業の記録） |
+| 5.6.2 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 販売状況のステータス（現行システム。22種類。記号の意味・新システムとの対応は未決） |
 | 5.7 | [features/warehouse-cooloff](features/warehouse-cooloff/spec.md) | クーリングオフ返品（保管10日間、依頼、倉庫の回答・返送・完了、やり取り） |
 | 6 | [features/gmosign](features/gmosign/spec.md) | GMOサイン（ダミー）: 本人確認書類、契約書の印刷 |
 | 7（冒頭） | [features/master-employees](features/master-employees/spec.md) | マスタ管理の共通のルール（削除はなく有効・無効だけ） |
@@ -182,7 +185,9 @@
 | 顧客検索・電話の履歴の共有・しつこい電話の防止 | [1.9](features/tablet-customer-search/spec.md)、FUTURE_REQUIREMENTS R-[2](features/callcenter-intake/spec.md) |
 | **チラシ・反響管理**（チラシのID、どのチラシが効果的か、今日配布のチラシ） | [12章](features/marketing-flyers/spec.md)、[2.1](features/callcenter-intake/spec.md)（来電のきっかけ）、FUTURE_REQUIREMENTS R-[6](features/marketing-flyers/spec.md) |
 | **電話の仕組み**（MiiTel から自前へ。受電・架電の録音、着信時のお客様情報の表示、音声からの自動入力。クライアントへの確認事項） | FUTURE_REQUIREMENTS R-[8](features/callcenter-intake/spec.md) |
-| **出品先**（ヤフオク・楽天・メルカリ・アプレ・スターバイヤーズ）・**複数の出品先への同時出品**・取り下げ・キャンセル連絡・出品リスト・**APIでの出品・出品番号・出品作業の記録** | [5.6.1](features/warehouse-sales/spec.md)、FUTURE_REQUIREMENTS R-9、[用語集](shared/glossary.md) |
+| **出品先**（ヤフオク・楽天・メルカリ・アプレ・スターバイヤーズ）・**複数の出品先への同時出品**・取り下げ・キャンセル連絡・出品リスト・**APIでの出品・出品番号・出品作業の記録**・**週のサイクル（月曜公開・日曜終了・月曜発送）・発送（たたき）・出荷と発送の違い** | [5.6.1](features/warehouse-sales/spec.md)、FUTURE_REQUIREMENTS R-9、[用語集](shared/glossary.md) |
+| **マスタ**（どんなマスタ・選択肢があるか、DBで持つか定数か） | [マスタ一覧](shared/masters.md) |
+| **販売状況のステータス**（現行システム。アプレ出品予定・本社送り・販売完了など） | [5.6.2](features/warehouse-sales/spec.md)、[マスタ一覧](shared/masters.md) |
 | **情報の公開範囲**（他の鑑定士の情報を見せない） | FUTURE_REQUIREMENTS R-[1](features/tablet-auth-menu/spec.md) |
 | ダミーであるもの・モックの限界 | [0.4](shared/overview.md)、[10章](shared/production-gaps.md) |
 | まだ決まっていないこと・保留 | FUTURE_REQUIREMENTS（保留中の要件）、[2.7](features/visit-calendar/spec.md)・[4.2](features/accounting-expense-check/spec.md)・[10章](shared/production-gaps.md) |

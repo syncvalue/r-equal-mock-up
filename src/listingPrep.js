@@ -1,8 +1,9 @@
 // 出品する（たたき）: 出品の準備（下書き）。QRで商品を特定し、タイトル・説明文・出品用の写真・価格・出品先をそろえてから、APIで出品する。
 // 準備は board.drafts に持つ（商品1点に1つ）。出品したら、出品の記録（board.listings）に移り、準備は消える。
-// 出品先は Web（ヤフオク・楽天はAPI、メルカリは管理画面で出品して記録）だけ。業者に渡す（アプレ・スターバイヤーズ）は、別の流れ（listBatch と出品リスト）。
+// 出品先は Web（ヤフオク・楽天はAPI、メルカリは管理画面で出品して記録）だけ。業者へ出荷（アプレ・スターバイヤーズ）は、別の流れ（listBatch と出品リスト）。
 // 操作はすべて新しい board を返す。
 import { SITES, siteOf, listingsOf, listReason, priceOf, rowByCode, norm, listBatch } from './listingBoard.js';
+import { addDays } from './salesCycle.js';
 
 export const MAX_PHOTOS = 10;
 export const WEB_SITES = SITES.filter((s) => s.how === 'web');
@@ -71,8 +72,9 @@ export function draftProblems(d) {
   return out;
 }
 
-// 出品する。ヤフオク・楽天はAPI（出品番号が返る）、メルカリは記録だけ。タイトル・写真の枚数を、出品の記録に残す。reason: noDraft／notReady（problems つき）／listBatch の理由
-export function listDraft(board, rows, code, { at = Date.now(), by = '' } = {}) {
+// 出品する。ヤフオク・楽天はAPI（出品番号が返る）、メルカリは記録だけ。タイトル・写真の枚数を、出品の記録に残す。reason: noDraft／notReady（problems つき）／listBatch の理由。
+// publish（'YYYY-MM-DD'。次の月曜）を渡すと、その日に公開する予約にする（startsOn）。ヤフオクはオークションなので、その週の日曜に終わる（endsOn）
+export function listDraft(board, rows, code, { at = Date.now(), by = '', publish = '' } = {}) {
   const d = draftOf(board, code);
   if (!d) return { ok: false, board, reason: 'noDraft' };
   const problems = draftProblems(d);
@@ -80,6 +82,7 @@ export function listDraft(board, rows, code, { at = Date.now(), by = '' } = {}) 
   const r = listBatch(board, rows, { codes: [code], sites: d.sites, prices: { [code]: d.price }, at, by });
   if (!r.ok) return { ok: false, board, reason: r.rejected[0]?.reason ?? r.reason };
   const before = new Set(board.listings.map((l) => l.id));
-  const listings = r.board.listings.map((l) => (before.has(l.id) ? l : { ...l, title: d.title.trim(), photoCount: d.photos.length }));
+  const sched = (site) => (publish ? { startsOn: publish, ...(site === 'yahoo' ? { endsOn: addDays(publish, 6) } : {}) } : {});
+  const listings = r.board.listings.map((l) => (before.has(l.id) ? l : { ...l, title: d.title.trim(), photoCount: d.photos.length, ...sched(l.site) }));
   return { ok: true, board: discardDraft({ ...r.board, listings }, code), added: r.added, sites: d.sites };
 }

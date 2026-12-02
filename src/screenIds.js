@@ -124,13 +124,15 @@ export const SCREENS = [
     ['07', 'クーリングオフ返品', 'tab'],
     ['08', '出品状況（たたき）（要対応・出品の一覧・出品作業の記録）', 'tab'],
     ['09', '出品する（たたき）（Webに出品する: 読み取り・準備・APIで出品）', 'tab'],
-    ['09-1', '出品する（たたき）（業者に渡す: 出品リストの出力）', 'mode'],
+    ['09-1', '出品する（たたき）（業者へ出荷: 出品リストの出力）', 'mode'],
+    ['10', '発送（たたき）（売れた商品を購入者へ発送）', 'tab'],
     ['M01', 'メニュー', 'overlay'],
     ['M02', 'クーリングオフ依頼の詳細（やり取り・回答・返送）', 'modal'],
     ['M03', 'カメラ（商品を探す）', 'overlay'],
     ['M04', 'カメラ（読み取って入庫）', 'overlay'],
     ['M05', 'カメラ（読み取って、パックに入れる）', 'overlay'],
     ['M06', 'カメラ（出品する商品を読み取る）', 'overlay'],
+    ['M07', 'カメラ（発送する商品を読み取る）', 'overlay'],
     ['P01', '送付明細・委託明細・納品書（印刷）', 'print'],
     ['P02', '発送伝票（印刷）', 'print'],
   ]),
@@ -249,6 +251,7 @@ export function whScreenId({ staff, tab, packOpen = false, scan = false, lot = f
   if (tab === 'return') return 'WH-07';
   if (tab === 'listing') return 'WH-08';
   if (tab === 'prep') return prepSheet ? 'WH-09-1' : 'WH-09';
+  if (tab === 'ship') return 'WH-10';
   return scan ? 'WH-02-2' : lot ? 'WH-02-1' : 'WH-02';
 }
 

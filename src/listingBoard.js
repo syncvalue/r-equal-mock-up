@@ -6,6 +6,7 @@
 // 状態（board）は { listings: 出品の記録, batches: 商品を渡した記録（出品リスト）, drafts: 出品の準備（listingPrep.js）, seq: 採番 }。操作はすべて新しい board を返す。
 import { suggestPrice } from './warehouse.js';
 import { warehouseIdOf } from './warehouseMaster.js';
+import { dateKey } from './workday.js';
 
 export const LISTING_KEY = 'rq-mock-listings';
 
@@ -21,7 +22,7 @@ export const siteOf = (key) => SITES.find((s) => s.key === key);
 const isSheet = (key) => siteOf(key)?.how === 'sheet';
 // 出品のやり方。api: APIで出品した／manual: 管理画面で出品して記録した／sheet: 出品リストと商品を渡した
 export const viaOf = (key) => (siteOf(key)?.api ? 'api' : isSheet(key) ? 'sheet' : 'manual');
-export const VIA_LABEL = { api: 'API', manual: '手で記録', sheet: '渡した' };
+export const VIA_LABEL = { api: 'API', manual: '手で記録', sheet: '出荷した' };
 
 // 出品APIの代わり（モック）。出品番号を返す。ヤフオクはオークションID（英字1文字＋10桁）、楽天は商品番号（8桁）。形式は仮
 export function mockApiListingNo(site, seq, at) {
@@ -37,14 +38,14 @@ export const LISTING_STATUS = { active: '出品中', sold: '売れた', withdraw
 
 // 商品ごとの状態（一覧の絞り込み）
 export const ITEM_STATES = {
-  todo: '要対応', multi: '2か所以上に出品中', listed: '出品中', handed: '業者に渡した', sold: '売れた', none: '未出品', cooling: '保管中（クーリングオフ）',
+  todo: '要対応', scheduled: '公開待ち', multi: '2か所以上に出品中', listed: '出品中', handed: '業者へ出荷済み', sold: '売れた', none: '未出品', cooling: '保管中（クーリングオフ）',
 };
-const RANK = { todo: 0, multi: 1, listed: 2, handed: 3, sold: 4, none: 5, cooling: 6 };
+const RANK = { todo: 0, multi: 1, listed: 2, handed: 3, scheduled: 4, sold: 5, none: 6, cooling: 7 };
 
 export const REASONS = {
   empty: 'シールNo.を読み取ってください', unknown: '見つからない商品です', inCart: 'すでに、かごに入っています', cooling: 'クーリングオフの保管中です（買取から10日間は出品できません）',
-  notStock: '在庫ではありません（入庫前・移動中・返品対応中など）', sold: 'すでに売れた商品です', handed: '業者（アプレ・スターバイヤーズ）に渡している商品です',
-  listedOnWeb: 'Webで出品中です。業者に渡す前に、Webの出品を取り下げてください', noSite: '出品先を選んでください', mixSheet: 'アプレ・スターバイヤーズは商品を渡すため、1か所だけ選べます（ほかと一緒には選べません）', noItems: '商品を、かごに入れてください',
+  notStock: '在庫ではありません（入庫前・移動中・返品対応中など）', sold: 'すでに売れた商品です', handed: '業者（アプレ・スターバイヤーズ）へ出荷した商品です',
+  listedOnWeb: 'Webで出品中です。業者へ出荷する前に、Webの出品を取り下げてください', noSite: '出品先を選んでください', mixSheet: 'アプレ・スターバイヤーズは商品を出荷するため、1か所だけ選べます（ほかと一緒には選べません）', noItems: '商品を、かごに入れてください',
 };
 
 export const emptyBoard = () => ({ listings: [], batches: [], drafts: [], seq: 0 });
@@ -82,11 +83,17 @@ export function toggleSite(sites, key) {
 }
 
 // 商品ごとの状態
-export function itemState(ls, row = null) {
+// 公開前（次の月曜の公開に向けて登録済み）の出品か。today は 'YYYY-MM-DD'
+export const isScheduled = (l, today) => l.status === 'active' && Boolean(l.startsOn) && l.startsOn > today;
+// 公開した日時（予約なら公開日の0時、そうでなければ出品を記録した日時）
+const startMs = (l) => (l.startsOn ? new Date(`${l.startsOn}T00:00:00`).getTime() : l.listedAt);
+
+export function itemState(ls, row = null, today = dateKey(new Date())) {
   const pick = (key) => ({ key, label: ITEM_STATES[key] });
   if (ls.some((l) => ['withdraw', 'cancel'].includes(l.status))) return pick('todo');
   if (ls.some((l) => l.status === 'sold')) return pick('sold');
-  const o = open(ls);
+  if (open(ls).length && open(ls).every((l) => isScheduled(l, today))) return pick('scheduled');
+  const o = open(ls).filter((l) => !isScheduled(l, today));
   if (o.some((l) => isSheet(l.site))) return pick('handed');
   if (o.length >= 2) return pick('multi');
   if (o.length === 1) return pick('listed');
@@ -186,9 +193,10 @@ export function boardRows(rows, board, now = Date.now()) {
     const ls = listingsOf(board, row.unit.code);
     const cells = {};
     ls.forEach((l) => { if (!cells[l.site] || l.listedAt >= cells[l.site].listedAt) cells[l.site] = l; });
-    const o = open(ls);
-    const since = o.length ? Math.min(...o.map((l) => l.listedAt)) : null;
-    return { unit: row.unit, row, listings: ls, cells, state: itemState(ls, row), since, days: since ? Math.floor((now - since) / 86400000) : null };
+    const today = dateKey(new Date(now));
+    const o = open(ls).filter((l) => !isScheduled(l, today)); // 公開前は、出品からの日数に数えない
+    const since = o.length ? Math.min(...o.map(startMs)) : null;
+    return { unit: row.unit, row, listings: ls, cells, state: itemState(ls, row, today), since, days: since ? Math.floor((now - since) / 86400000) : null };
   }).sort((a, b) => RANK[a.state.key] - RANK[b.state.key] || (a.since ?? Infinity) - (b.since ?? Infinity) || a.unit.code.localeCompare(b.unit.code));
 }
 
@@ -197,10 +205,10 @@ export function boardCounts(list) {
   const n = (f) => list.filter(f).length;
   return {
     all: list.length, none: n((r) => r.state.key === 'none'), listed: n((r) => LISTED.includes(r.state.key)), multi: n((r) => r.state.key === 'multi'), handed: n((r) => r.state.key === 'handed'),
-    sold: n((r) => r.state.key === 'sold'), todo: n((r) => r.state.key === 'todo'), cooling: n((r) => r.state.key === 'cooling'),
+    scheduled: n((r) => r.state.key === 'scheduled'), sold: n((r) => r.state.key === 'sold'), todo: n((r) => r.state.key === 'todo'), cooling: n((r) => r.state.key === 'cooling'),
   };
 }
-// 絞り込み。filter: all／none／listed（出品中すべて）／multi／handed／sold／todo／cooling。site: その出品先に記録がある商品。q: 商品名・シールNo.・カテゴリ・出品番号
+// 絞り込み。filter: all／none／listed（出品中すべて。公開待ちは含まない）／scheduled／multi／handed／sold／todo／cooling。site: その出品先に記録がある商品。q: 商品名・シールNo.・カテゴリ・出品番号
 export function filterBoard(list, { filter = 'all', site = '', q = '' } = {}) {
   const key = String(q).replace(/\s+/g, '').toLowerCase();
   return list.filter((r) => (filter === 'all' || (filter === 'listed' ? LISTED.includes(r.state.key) : r.state.key === filter))
@@ -278,7 +286,8 @@ export function demoBoard(rows, master, now = Date.now()) {
       const site = FROM_CHANNEL[rec.channel];
       if (!site) return;
       const i = (soldIdx[wh] = (soldIdx[wh] ?? -1) + 1);
-      push({ ...base, site, status: 'sold', soldAt: rec.soldAt });
+      const shipped = now - rec.soldAt > 7 * 86400000 ? { shippedAt: Math.min(now, rec.soldAt + 86400000), shippedBy: '山本 大地', carrier: 'yamato', tracking: `4321-${String(rec.soldAt).slice(-8, -4)}-${String(rec.soldAt).slice(-4)}` } : {}; // 1週間より前に売れたものは、発送済み
+      push({ ...base, site, status: 'sold', soldAt: rec.soldAt, ...shipped });
       const other = { ...base, site: site === 'yahoo' ? 'rakuten' : 'yahoo' };
       if (i === 0) push({ ...other, status: 'withdraw' }); // ほかで売れたので、取り下げ待ち
       if (i === 1) push({ ...other, status: 'cancel', soldAt: Math.min(now, rec.soldAt + 2 * HOUR) }); // 取り下げが間に合わず、後から落札された

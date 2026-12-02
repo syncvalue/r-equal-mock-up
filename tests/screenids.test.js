@@ -52,7 +52,7 @@ test('マスタ・経理・査定部・GMOサイン・店舗・倉庫: 状態か
   for (const step of [0, 1, 2, 3, 4, 5]) seen(storeScreenId({ staff: {}, view: 'purchase', draft: { step } }));
   seen(storeScreenId({ staff: {}, view: 'board', draft: null }));
   seen(whScreenId({ staff: {}, tab: 'prep', prepSheet: true }));
-  for (const tab of ['stock', 'receive', 'transfer', 'list', 'listing', 'prep', 'sales', 'return']) for (const packOpen of [false, true]) for (const scan of [false, true]) for (const lot of [false, true]) seen(whScreenId({ staff: {}, tab, packOpen, scan, lot }));
+  for (const tab of ['stock', 'receive', 'transfer', 'list', 'listing', 'prep', 'ship', 'sales', 'return']) for (const packOpen of [false, true]) for (const scan of [false, true]) for (const lot of [false, true]) seen(whScreenId({ staff: {}, tab, packOpen, scan, lot }));
   seen(whScreenId({}));
   assert.equal(whScreenId({ staff: {}, tab: 'stock', scan: true, lot: true }), 'WH-02-2');
   assert.equal(whScreenId({ staff: {}, tab: 'transfer', packOpen: true }), 'WH-04-1');

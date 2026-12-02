@@ -5,13 +5,14 @@ import { SITES, siteOf, LISTING_STATUS, REASONS, VIA_LABEL, boardRows, boardCoun
 import { yen, esc } from '../src/format.js';
 import { helpIcon } from '../src/help.js';
 import { dateOf } from '../src/warehouse.js';
+import { weekLabel } from '../src/salesCycle.js';
 import { badge, md, mdTime } from './ui.js';
 
 const STATE_CLS = {
-  todo: 'bg-rose-100 text-rose-800', multi: 'bg-indigo-100 text-indigo-800', listed: 'bg-teal-100 text-teal-800', handed: 'bg-amber-100 text-amber-800',
+  todo: 'bg-rose-100 text-rose-800', scheduled: 'bg-sky-100 text-sky-800', multi: 'bg-indigo-100 text-indigo-800', listed: 'bg-teal-100 text-teal-800', handed: 'bg-amber-100 text-amber-800',
   sold: 'bg-slate-200 text-slate-800', none: 'bg-white text-slate-600 border', cooling: 'bg-slate-100 text-slate-500',
 };
-const FILTERS = [['all', 'すべて'], ['todo', '要対応'], ['none', '未出品'], ['listed', '出品中'], ['multi', '2か所以上'], ['handed', '業者に渡した'], ['sold', '売れた'], ['cooling', '保管中']];
+const FILTERS = [['all', 'すべて'], ['todo', '要対応'], ['none', '未出品'], ['scheduled', '公開待ち'], ['listed', '出品中'], ['multi', '2か所以上'], ['handed', '業者へ出荷済み'], ['sold', '売れた'], ['cooling', '保管中']];
 const mini = 'rounded border px-1.5 py-0.5 text-[11px] font-bold leading-tight';
 const d = (ms) => md(dateOf(ms));
 // 一覧の状態の表示。2か所以上は、か所の数も出す
@@ -22,14 +23,15 @@ const who = (l) => `<div class="text-[11px] text-slate-500" title="出品作業:
 const no = (l) => (l.listingNo ? `<div class="text-[11px] font-mono text-slate-700 select-all" title="${esc(siteOf(l.site).noLabel)}">${esc(siteOf(l.site).noLabel)} ${esc(l.listingNo)}</div>` : '');
 
 // 出品先ごとのマス
-function cell(l) {
+function cell(l, today) {
   if (!l) return '<span class="text-slate-300">−</span>';
+  if (l.status === 'active' && l.startsOn && l.startsOn > today) return `<div class="leading-tight"><span class="font-bold text-sky-700">◷ 公開待ち</span> <span class="text-[11px] text-slate-500">${yen(l.price)}</span><div class="text-[11px] text-sky-800">${weekLabel(l.startsOn)}に公開${l.endsOn ? `〜${weekLabel(l.endsOn)}` : ''}</div>${no(l)}${who(l)}</div>`;
   const sheet = siteOf(l.site).how === 'sheet';
   if (l.status === 'active') {
-    return `<div class="leading-tight"><span class="font-bold text-teal-700">● ${sheet ? '渡した' : '出品中'}</span> <span class="text-[11px] text-slate-500">${yen(l.price)}</span>${no(l)}${who(l)}
+    return `<div class="leading-tight"><span class="font-bold text-teal-700">● ${sheet ? '出荷済み' : '出品中'}</span> <span class="text-[11px] text-slate-500">${yen(l.price)}</span>${l.endsOn ? `<div class="text-[11px] text-slate-600">${l.endsOn < today ? '終了' : '終了予定'} ${weekLabel(l.endsOn)}</div>` : ''}${no(l)}${who(l)}
       <div class="mt-0.5 flex gap-1"><button class="${mini} border-teal-600 text-teal-700" data-lb-sold="${esc(l.id)}">売れた</button>${sheet ? '' : `<button class="${mini} text-slate-500" data-lb-close="${esc(l.id)}" title="出品を取り下げる">取下げ</button>`}</div></div>`;
   }
-  if (l.status === 'sold') return `<div class="leading-tight"><span class="font-bold">✓ 売れた</span> <span class="text-[11px] text-slate-500">${d(l.soldAt)}</span>${no(l)}${who(l)}</div>`;
+  if (l.status === 'sold') return `<div class="leading-tight"><span class="font-bold">✓ 売れた</span> <span class="text-[11px] text-slate-500">${d(l.soldAt)}</span><div class="text-[11px] ${l.shippedAt ? 'text-slate-500' : 'text-amber-700 font-bold'}">${l.shippedAt ? `発送済み ${d(l.shippedAt)}` : '発送待ち'}</div>${no(l)}${who(l)}</div>`;
   if (l.status === 'withdraw') return `<div class="leading-tight"><span class="font-bold text-amber-700">⚠ 取り下げ待ち</span>${no(l)}${who(l)}</div>`; // 操作は、上の要対応で
   if (l.status === 'cancel') return `<div class="leading-tight"><span class="font-bold text-rose-700">⚠ キャンセル連絡</span>${no(l)}${who(l)}</div>`;
   return `<div class="leading-tight text-slate-400 text-xs">${esc(LISTING_STATUS[l.status])}<div class="text-[11px]">${l.closedAt ? d(l.closedAt) : ''}</div>${no(l)}</div>`;
@@ -67,10 +69,10 @@ function workLogPanel(board, mine) {
 
 function siteCards(board) {
   const c = openBySite(board);
-  return `<div class="flex flex-wrap gap-2">${SITES.map((s) => `<div class="rounded-xl bg-white border px-3 py-2 min-w-[7.5rem]"><div class="text-xs text-slate-500">${esc(s.label)}${s.how === 'sheet' ? '（渡した）' : ''}</div><div class="text-xl font-bold">${c[s.key]}<span class="text-sm font-normal"> 点</span></div></div>`).join('')}</div>`;
+  return `<div class="flex flex-wrap gap-2">${SITES.map((s) => `<div class="rounded-xl bg-white border px-3 py-2 min-w-[7.5rem]"><div class="text-xs text-slate-500">${esc(s.label)}${s.how === 'sheet' ? '（出荷済み）' : ''}</div><div class="text-xl font-bold">${c[s.key]}<span class="text-sm font-normal"> 点</span></div></div>`).join('')}</div>`;
 }
 
-function boardTable(list, lb, counts) {
+function boardTable(list, lb, counts, today) {
   const chip = ([k, l]) => `<button class="b b-sec !min-h-[34px] !py-0.5 !px-3 text-sm ${lb.filter === k ? 'on' : ''}" data-lb-filter="${k}">${l} <span class="opacity-70">${counts[k]}</span></button>`;
   return `<section class="rounded-xl border bg-white p-4 space-y-3">
     <div class="flex flex-wrap items-center gap-2"><h2 class="font-bold text-lg mr-2">出品の一覧${helpIcon('商品ごとに、どの出品先に・いつから出品しているかを並べます。\n「出品から」は、最初に出品した日からの日数です。長く売れていない商品の、値下げ・出品先の追加の判断に使います。\n要対応（取り下げ・キャンセル連絡）を先に並べます。')}</h2>
@@ -84,7 +86,7 @@ function boardTable(list, lb, counts) {
           <td class="!whitespace-normal min-w-[12rem]"><div class="font-bold">${esc(r.unit.name)}</div><div class="text-xs text-slate-500"><span class="font-mono">${esc(r.unit.code)}</span>　${esc(r.unit.category)}</div></td>
           <td><span class="rounded px-2 py-0.5 text-xs font-bold whitespace-nowrap ${STATE_CLS[r.state.key]}">${esc(stateText(r))}</span>${r.state.key === 'none' ? `<div class="mt-1"><button class="${mini} border-teal-600 text-teal-700" data-pp-start="${esc(r.unit.code)}" title="「出品する」の画面で、準備を始める">出品する →</button></div>` : ''}</td>
           <td class="text-right">${yen(r.unit.price)}</td>
-          ${SITES.map((s) => `<td>${cell(r.cells[s.key])}</td>`).join('')}
+          ${SITES.map((s) => `<td>${cell(r.cells[s.key], today)}</td>`).join('')}
           <td class="text-right">${r.days == null ? '<span class="text-slate-300">−</span>' : `<b class="${r.days >= 30 ? 'text-rose-700' : ''}">${r.days}日</b>`}</td></tr>`;
       }).join('') : `<tr><td colspan="${4 + SITES.length}" class="text-slate-400 p-3">該当する商品はありません。</td></tr>`}
     </tbody></table></div>
@@ -102,7 +104,7 @@ export function listingTab(rows, board, lb, now = Date.now()) {
   ${todoPanel(todos(board).filter((l) => mine.has(l.code)), unitsByCode, board)}
   ${siteCards({ listings: board.listings.filter((l) => mine.has(l.code)) })}
   <div class="grid 2xl:grid-cols-[1fr_22rem] gap-4 items-start">
-    ${boardTable(list, lb, boardCounts(all))}
+    ${boardTable(list, lb, boardCounts(all), dateOf(now))}
     ${workLogPanel(board, mine)}
   </div>`;
 }

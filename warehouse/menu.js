@@ -10,14 +10,15 @@ export const TABS = [
   { key: 'list', icon: 'cart', label: '販売（出品）', sub: '出品・委託・売却の登録' },
   { key: 'prep', icon: 'cart', label: '出品する（たたき）', sub: 'QRで特定・タイトル・説明文・写真 → APIで出品' },
   { key: 'listing', icon: 'grid', label: '出品状況（たたき）', sub: 'どこに・いつ・誰が出品したか、売れた後の対応' },
+  { key: 'ship', icon: 'truck', label: '発送（たたき）', sub: '売れた商品を購入者へ（月曜）' },
   { key: 'sales', icon: 'chart', label: '売上管理', sub: '売上・利益（会社全体も）' },
   { key: 'return', icon: 'undo', label: 'クーリングオフ返品', sub: '依頼の一覧・やり取り・回答・返送' },
 ];
 export const tabLabel = (key) => TABS.find((t) => t.key === key)?.label ?? '';
 
-// badges: { receive: 入庫待ちの点数, transfer: 受け取り待ちの件数, listing: 出品の要対応の件数, return: 返品の未対応の件数 }
+// badges: { receive: 入庫待ちの点数, transfer: 受け取り待ちの件数, listing: 出品の要対応の件数, ship: 発送待ちの点数, return: 返品の未対応の件数 }
 export function menuView({ tab, badges, staff, warehouseName }) {
-  const badge = { receive: ['bg-amber-500', '入庫待ち'], transfer: ['bg-slate-500', '受け取り待ち'], listing: ['bg-rose-600', '要対応'], return: ['bg-rose-600', '未対応'] };
+  const badge = { receive: ['bg-amber-500', '入庫待ち'], transfer: ['bg-slate-500', '受け取り待ち'], listing: ['bg-rose-600', '要対応'], ship: ['bg-amber-500', '発送待ち'], return: ['bg-rose-600', '未対応'] };
   return `
   <div class="fixed inset-0 z-[55]">
     <button class="absolute inset-0 bg-black/50 cursor-default" data-menu-close aria-label="メニューを閉じる"></button>
