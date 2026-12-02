@@ -154,8 +154,8 @@ test('見本の出品: 既存の記録から作る。複数出品・取り下げ
 });
 
 
-test('API連携: ヤフオク・ラクマは、APIで出品し、出品番号（ヤフオクのオークションID・ラクマの商品ID）を記録する。メルカリは手で記録（出品番号なし）', () => {
-  assert.deepEqual(L.SITES.filter((s) => s.api).map((s) => s.key), ['yahoo', 'rakuma']);
+test('API連携: ヤフオクだけ、APIで出品し、出品番号（オークションID）を記録する。ラクマ・メルカリは手で記録（出品番号なし）', () => {
+  assert.deepEqual(L.SITES.filter((s) => s.api).map((s) => s.key), ['yahoo']);
   const r = list(L.emptyBoard(), ['A', 'B'], ['yahoo', 'rakuma', 'mercari']);
   const a = L.listingsOf(r.board, 'A');
   const y = a.find((l) => l.site === 'yahoo');
@@ -163,12 +163,12 @@ test('API連携: ヤフオク・ラクマは、APIで出品し、出品番号（
   const m = a.find((l) => l.site === 'mercari');
   assert.equal(y.via, 'api');
   assert.match(y.listingNo, /^[a-z]\d{10}$/);
-  assert.equal(k.via, 'api');
-  assert.match(k.listingNo, /^\d{8}$/);
+  assert.equal(k.via, 'manual'); // ラクマは手で連携（2026-12-02）
+  assert.equal(k.listingNo, undefined);
   assert.equal(m.via, 'manual');
   assert.equal(m.listingNo, undefined);
   const nos = r.board.listings.filter((l) => l.listingNo).map((l) => l.listingNo);
-  assert.equal(new Set(nos).size, 4); // 出品番号は重ならない
+  assert.equal(new Set(nos).size, 2); // 出品番号は重ならない
   assert.equal(L.listingsOf(list(L.emptyBoard(), ['A'], ['apre']).board, 'A')[0].via, 'sheet');
   assert.equal(L.siteOf('yahoo').noLabel, 'オークションID');
 });

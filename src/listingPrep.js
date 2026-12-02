@@ -1,6 +1,6 @@
 // 出品する（たたき）: 出品の準備（下書き）。QRで商品を特定し、タイトル・説明文・出品用の写真・価格・出品先をそろえてから、APIで出品する。
 // 準備は board.drafts に持つ（商品1点に1つ）。出品したら、出品の記録（board.listings）に移り、準備は消える。
-// 出品先は Web（ヤフオク・ラクマはAPI、メルカリは管理画面で出品して記録）だけ。業者へ出荷（アプレ・スターバイヤーズ）は、別の流れ（listBatch と出品リスト）。
+// 出品先は Web（ヤフオクはAPI、メルカリは管理画面で出品して記録）だけ。業者へ出荷（アプレ・スターバイヤーズ）は、別の流れ（listBatch と出品リスト）。
 // 操作はすべて新しい board を返す。
 import { SITES, siteOf, listingsOf, listReason, priceOf, rowByCode, norm, listBatch } from './listingBoard.js';
 import { addDays } from './salesCycle.js';
@@ -72,7 +72,7 @@ export function draftProblems(d) {
   return out;
 }
 
-// 出品する。ヤフオク・ラクマはAPI（出品番号が返る）、メルカリは記録だけ。タイトル・写真の枚数を、出品の記録に残す。reason: noDraft／notReady（problems つき）／listBatch の理由。
+// 出品する。ヤフオクはAPI（出品番号が返る）、メルカリは記録だけ。タイトル・写真の枚数を、出品の記録に残す。reason: noDraft／notReady（problems つき）／listBatch の理由。
 // publish（'YYYY-MM-DD'。次の月曜）を渡すと、その日に公開する予約にする（startsOn）。オークションなので、その週の日曜に終わる（endsOn。ヤフオク・ラクマ・メルカリとも）
 export function listDraft(board, rows, code, { at = Date.now(), by = '', publish = '' } = {}) {
   const d = draftOf(board, code);

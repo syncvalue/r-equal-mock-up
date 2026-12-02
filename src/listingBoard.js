@@ -14,7 +14,7 @@ export const LISTING_KEY = 'rq-mock-listings';
 export const SITES = [
   // api: 出品だけをAPIで行う（2026-12-02。出品の手間を減らすため。売れた・取り下げなどの出品状況は、APIで取り込まない）。noLabel: APIが返す出品番号の呼び方
   { key: 'yahoo', label: 'ヤフオク', how: 'web', api: true, noLabel: 'オークションID' },
-  { key: 'rakuma', label: 'ラクマ', how: 'web', api: true, noLabel: '商品ID' }, // 楽天＝ラクマ（2026-12-02）。ヤフオク・ラクマ・メルカリとも、オークション形式だけで出す
+  { key: 'rakuma', label: 'ラクマ', how: 'web' }, // 楽天＝ラクマ（2026-12-02）。ラクマは手で連携（管理画面で出品して記録。2026-12-02）。ヤフオク・ラクマ・メルカリとも、オークション形式だけで出す
   { key: 'mercari', label: 'メルカリ', how: 'web' },
   // vendorShips: 商品登録から販売管理・発送まで、業者が行う（売れても、自分たちで発送しない。2026-12-02）
   { key: 'apre', label: 'アプレ', how: 'sheet', vendorShips: true },
@@ -26,11 +26,10 @@ const isSheet = (key) => siteOf(key)?.how === 'sheet';
 export const viaOf = (key) => (siteOf(key)?.api ? 'api' : isSheet(key) ? 'sheet' : 'manual');
 export const VIA_LABEL = { api: 'API', manual: '手で記録', sheet: '出荷した' };
 
-// 出品APIの代わり（モック）。出品番号を返す。ヤフオクはオークションID（英字1文字＋10桁）、ラクマは商品番号（8桁）。形式は仮
+// 出品APIの代わり（モック）。出品番号を返す。APIで出品するのはヤフオクだけ（オークションID。英字1文字＋10桁。形式は仮）。ラクマ・メルカリは手で連携するので、出品番号は持たない
 export function mockApiListingNo(site, seq, at) {
   const h = (seq * 2654435761 + Math.floor(at / 1000)) % 8999999999;
   if (site === 'yahoo') return `${'xwbtk'[seq % 5]}${String(1000000000 + h).slice(0, 10)}`;
-  if (site === 'rakuma') return String(10000000 + ((seq * 7919 + Math.floor(at / 1000)) % 89999999));
   return undefined;
 }
 

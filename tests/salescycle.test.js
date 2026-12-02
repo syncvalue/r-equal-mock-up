@@ -39,7 +39,7 @@ test('出品の登録: 次の月曜の公開に向けて登録（予約）する
   assert.ok(r.ok);
   const ls = L.listingsOf(r.board, 'A');
   assert.deepEqual(ls.map((l) => [l.site, l.startsOn, l.endsOn ?? null]), [['yahoo', '2026-12-07', '2026-12-13'], ['rakuma', '2026-12-07', '2026-12-13']]);
-  assert.ok(ls.every((l) => l.listingNo)); // 予約の時点で、出品番号が返る（モック）
+  assert.ok(ls.find((l) => l.site === 'yahoo').listingNo); // 予約の時点で、ヤフオクの出品番号が返る（モック）
   const before = L.boardRows(rows(), r.board, NOW).find((x) => x.unit.code === 'A');
   assert.equal(before.state.key, 'scheduled');
   assert.equal(before.days, null); // 公開前は「出品から○日」を数えない

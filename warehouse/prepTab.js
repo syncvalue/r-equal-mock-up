@@ -1,5 +1,5 @@
 // 出品する（たたき）: 出品の作業だけの画面。
-// Webに出品する: QRで商品を特定 → タイトル・説明文・出品用の写真・価格・出品先をそろえる → そろったら、ヤフオク・ラクマへAPIで出品（メルカリは記録）。
+// Webに出品する: QRで商品を特定 → タイトル・説明文・出品用の写真・価格・出品先をそろえる → そろったら、ヤフオクへAPIで出品（メルカリは記録）。
 // 業者へ出荷: QRで続けて読み取り、アプレ・スターバイヤーズの出品リスト（CSV）を出力して、出荷した記録をつける（業者への出荷は、ヤフオクでいう出品作業にあたる。2026-12-02）。
 // 出品したあと（どこに出ているか・売れた後の対応・作業の記録）は、「出品状況」（listingTab.js）。ロジックは src/listingPrep.js・src/listingBoard.js。
 import { SITES, siteOf, listingsOf, unlistedStock } from '../src/listingBoard.js';
@@ -22,7 +22,7 @@ const scanBox = (ps, placeholder, waiting) => `<div class="flex gap-2"><button c
     <button class="b b-sec !min-h-[36px] !py-1 text-sm" data-sample>見本の在庫を入れる</button></div>`}`;
 
 const modeSwitch = (mode) => `<div class="inline-flex rounded-xl border bg-white p-1 gap-1">
-  ${[['web', 'Webに出品する', 'ヤフオク・ラクマ（API）・メルカリ'], ['sheet', '業者へ出荷', 'アプレ・スターバイヤーズ']].map(([k, l, s]) => `<button class="rounded-lg px-4 py-2 text-left ${mode === k ? 'bg-teal-700 text-white' : 'hover:bg-slate-100'}" data-pp-mode="${k}"><span class="block font-bold">${l}</span><span class="text-xs ${mode === k ? 'text-teal-100' : 'text-slate-500'}">${s}</span></button>`).join('')}
+  ${[['web', 'Webに出品する', 'ヤフオク（API）・ラクマ・メルカリ'], ['sheet', '業者へ出荷', 'アプレ・スターバイヤーズ']].map(([k, l, s]) => `<button class="rounded-lg px-4 py-2 text-left ${mode === k ? 'bg-teal-700 text-white' : 'hover:bg-slate-100'}" data-pp-mode="${k}"><span class="block font-bold">${l}</span><span class="text-xs ${mode === k ? 'text-teal-100' : 'text-slate-500'}">${s}</span></button>`).join('')}
 </div>`;
 
 // ---- Webに出品する ------------------------------------------------------------------
@@ -103,7 +103,7 @@ function webMode(rows, board, ps, cyc) {
     </div>
     ${d && u ? editor(d, u, board, cyc) : `<section class="rounded-xl border-2 border-dashed bg-white p-10 text-center text-slate-500 space-y-3">
       <div class="text-4xl">📷</div><div class="font-bold text-lg text-slate-700">出品する商品の、シールのQRを読み取ってください</div>
-      <div class="text-sm">読み取ると、ここで、タイトル・説明文・出品用の写真・価格・出品先をそろえます。<br />そろったら、次の月曜（${weekLabel(cyc.publish)}）の公開に向けて、ヤフオク・ラクマにAPIで登録します。</div>
+      <div class="text-sm">読み取ると、ここで、タイトル・説明文・出品用の写真・価格・出品先をそろえます。<br />そろったら、次の月曜（${weekLabel(cyc.publish)}）の公開に向けて、ヤフオクにAPIで（ラクマ・メルカリは管理画面で）登録します。</div>
       <button class="b b-pri" data-pp-cam>QRで読む</button></section>`}
   </div>`;
 }

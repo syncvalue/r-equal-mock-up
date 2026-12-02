@@ -73,8 +73,8 @@ test('出品する: そろったらAPIで出品。出品番号・タイトル・
   const r = P.listDraft(b, rows(), 'A', { at: NOW, by: '中島 里奈' });
   assert.ok(r.ok);
   const ls = L.listingsOf(r.board, 'A');
-  assert.deepEqual(ls.map((l) => [l.site, l.via, l.by, l.title, l.photoCount]), [['yahoo', 'api', '中島 里奈', 'ルイ・ヴィトン 商品A', 1], ['rakuma', 'api', '中島 里奈', 'ルイ・ヴィトン 商品A', 1]]);
-  assert.ok(ls.every((l) => l.listingNo));
+  assert.deepEqual(ls.map((l) => [l.site, l.via, l.by, l.title, l.photoCount]), [['yahoo', 'api', '中島 里奈', 'ルイ・ヴィトン 商品A', 1], ['rakuma', 'manual', '中島 里奈', 'ルイ・ヴィトン 商品A', 1]]);
+  assert.ok(ls[0].listingNo && !ls[1].listingNo); // 出品番号はヤフオク（API）だけ
   assert.equal(P.draftOf(r.board, 'A'), undefined);
   assert.equal(P.listDraft(r.board, rows(), 'A', { at: NOW }).reason, 'noDraft');
 });
