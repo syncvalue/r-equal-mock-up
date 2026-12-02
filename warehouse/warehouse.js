@@ -23,7 +23,7 @@ import { listingTab, reasonText } from './listingTab.js';
 import { prepTab } from './prepTab.js';
 import { shipTab } from './shipTab.js';
 import { awaitingShip, packListing, pickup, notifyListing, checkPack, SHIP_REASONS } from '../src/listingShip.js';
-import { endedAuctions, mockYahooResults, applyAuctionResults } from '../src/auctionResults.js';
+import { endedAuctions, mockYahooResults, applyAuctionResults, recordSold, SOLD_REASONS } from '../src/auctionResults.js';
 import { cycleFor } from '../src/salesCycle.js';
 import {
   LISTING_KEY, loadBoard, saveBoard, demoBoard, addToCart, nextScannable, listBatch, markSold, markUnsold, closeListing, todos, sheetCsv, sheetFileName, siteOf,
@@ -446,10 +446,13 @@ function shCheck(id, raw) {
   const r = checkPack(l, raw);
   ui.sh = { ...ui.sh, checked: { ...ui.sh.checked, [id]: r.code ?? '' }, last: r.ok ? { ok: true, text: `照合OK: ${unitOf(l.code)?.name ?? l.code}（${l.code}）。箱に入れて、配送業者・追跡番号を入れてください` } : { ok: false, text: `${r.code ? `${r.code}: ` : ''}${SHIP_REASONS[r.reason]}（この行は ${l.code}）` } };
 }
-// 発送 ① 落札済み・販売済みにする（手で）
+// 発送 ① 落札済み・販売済みにする（手で）。落札額と落札日時を入れる（行の下に入力欄を開く）
 function shSold(id) {
-  const r = markSold(board(), id, { by: staff.name, via: 'manual' });
-  if (!r.ok) return;
+  const price = moneyOf(inputBy('data-sh-sold-price', id));
+  const at = new Date(inputBy('data-sh-sold-at', id)?.value ?? '').getTime();
+  const r = recordSold(board(), id, { price, soldAt: at, by: staff.name });
+  if (!r.ok) return alert(SOLD_REASONS[r.reason]);
+  ui.sh = { ...ui.sh, soldOpen: '' };
   saveBoard(r.board);
   ui.sh = { ...ui.sh, last: r.double ? { ok: false, text: 'ほかの出品先で、先に売れています。購入者にキャンセルの連絡をしてください（出品状況の要対応）' } : { ok: true, text: '販売済みにしました。② 梱包に移りました' } };
 }
@@ -509,6 +512,16 @@ const ppPhotoSample = (code) => {
   ppEdit((b) => addDraftPhoto(b, code, dummyPhoto(label)));
 };
 function lbSold(id) {
+  const l = board().listings.find((x) => x.id === id);
+  if (l && siteOf(l.site)?.vendorShips) { // 業者（アプレ・スターバイヤーズ）で売れた: 売れた金額と日時を入れる
+    const price = Number(String(prompt(`${siteOf(l.site).label}で売れた金額を入れてください（円）`, '') ?? '').replace(/\D/g, ''));
+    const on = prompt('売れた日を入れてください（例: 2026-12-01）', dateOf(Date.now()));
+    if (on == null) return;
+    const s2 = recordSold(board(), id, { price, soldAt: new Date(`${on}T12:00:00`).getTime(), by: staff.name });
+    if (!s2.ok) return alert(SOLD_REASONS[s2.reason]);
+    saveBoard(s2.board);
+    return;
+  }
   const r = markSold(board(), id, { by: staff.name });
   if (!r.ok) return;
   saveBoard(r.board);
@@ -554,7 +567,9 @@ const ACTIONS = {
   shPickup,
   shNotify,
   shStep: (v) => { ui.sh = { ...ui.sh, step: v, last: null }; },
-  shSold,
+  shSold: (v) => { ui.sh = { ...ui.sh, soldOpen: v, last: null }; },
+  shSoldOk: shSold,
+  shSoldCancel: () => { ui.sh = { ...ui.sh, soldOpen: '' }; },
   shFetch,
   shSite: (v) => { ui.sh = { ...ui.sh, site: v, last: null }; },
   ppMode: (v) => { ui.pp = { ...ui.pp, mode: v, last: null }; },

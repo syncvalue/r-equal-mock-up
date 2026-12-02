@@ -1,4 +1,4 @@
-// 売れたかの確認（発送の画面。2026-12-02）。ヤフオクは、終わったオークションの落札状況をAPIで取得する（ボタンで取得）。それ以外の出品先は、手で「売れた」にする。
+// 落札状況確認（発送の画面。2026-12-02）。ヤフオクは、終わったオークションの落札状況をAPIで取得する（ボタンで取得）。それ以外の出品先は、手で「売れた」にする。
 // 落札されたものは「売れた」（発送待ちへ）。落札されなかったものは「落札なし」（再出品できる）。
 // 方針の変更: 2026-12-02 の初めは「出品状況はAPIで管理しない」だったが、同じ日に「ヤフオクの落札状況はAPIで取り込む」に変えた（設計者）。
 import { markSold, markUnsold, isScheduled, siteOf } from './listingBoard.js';
@@ -19,7 +19,8 @@ export const endedAuctions = (board, rows, today) => toConfirm(board, rows, toda
 export function mockYahooResults(listings) {
   return listings.map((l) => {
     const h = [...String(l.listingNo ?? l.id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1000003, 7);
-    return h % 3 === 0 ? { id: l.id, sold: false } : { id: l.id, sold: true, price: Math.round((l.price * (90 + (h % 40))) / 100 / 100) * 100, winner: `yahoo_${(h % 99991).toString(36)}` };
+    const soldAt = l.endsOn ? new Date(`${l.endsOn}T22:00:00`).getTime() : undefined; // 落札日時（オークションの終了。日曜の夜）
+    return h % 3 === 0 ? { id: l.id, sold: false } : { id: l.id, sold: true, price: Math.round((l.price * (90 + (h % 40))) / 100 / 100) * 100, winner: `yahoo_${(h % 99991).toString(36)}`, soldAt };
   });
 }
 
@@ -32,7 +33,7 @@ export function applyAuctionResults(board, results, { at = Date.now(), by = '' }
     const l = b.listings.find((x) => x.id === r.id);
     if (l?.status !== 'active') return;
     if (r.sold) {
-      const m = markSold(b, r.id, { at, by, price: r.price, buyer: r.winner, via: 'api' });
+      const m = markSold(b, r.id, { at: r.soldAt ?? at, by, price: r.price, buyer: r.winner, via: 'api' });
       if (m.ok) { b = m.board; sold += 1; }
     } else {
       b = markUnsold(b, r.id, { at, by });
@@ -41,3 +42,14 @@ export function applyAuctionResults(board, results, { at = Date.now(), by = '' }
   });
   return { board: b, sold, unsold };
 }
+
+// 手で、落札済み・販売済みにする。**落札額（売れた金額）と、落札日時（売れた日時）の入力が必要**（2026-12-02）。未来の日時は不可。
+// reason: noPrice／noDate／futureDate／markSold の理由
+export function recordSold(board, id, { price, soldAt, by = '', now = Date.now() } = {}) {
+  if (!(Number(price) > 0)) return { ok: false, board, reason: 'noPrice' };
+  if (!Number.isFinite(soldAt)) return { ok: false, board, reason: 'noDate' };
+  if (soldAt > now) return { ok: false, board, reason: 'futureDate' };
+  const r = markSold(board, id, { at: soldAt, by, price: Number(price), via: 'manual' });
+  return r.ok ? r : { ...r, reason: 'notOpen' };
+}
+export const SOLD_REASONS = { noPrice: '落札額（売れた金額）を入れてください', noDate: '落札日時（売れた日時）を入れてください', futureDate: '落札日時が、未来になっています', notOpen: '出品中ではありません' };

@@ -89,12 +89,12 @@ test('見本: 古い売却は、発送連絡まで済み。最近の売却は梱
   assert.ok(sold.some((l) => S.shipStageOf(l) === 'done') && sold.some((l) => S.shipStageOf(l) === 'pack'));
 });
 
-test('画面: 発送は、手順のタブ（① 売れたかの確認 → ② 梱包 → ③ 集荷 → ④ 発送連絡）で、1つずつ出す', async () => {
+test('画面: 発送は、手順のタブ（① 落札状況確認 → ② 梱包 → ③ 集荷 → ④ 発送連絡）で、1つずつ出す', async () => {
   const { shipTab } = await import('../warehouse/shipTab.js');
   let b = board();
   const sh = (step) => ({ step, last: null, f: {}, site: '', checked: {} });
   const steps = shipTab(rows(), b, sh('confirm'), NOW);
-  for (const t of ['① 売れたかの確認', '② 梱包', '③ 集荷', '④ 発送連絡', 'data-sh-step="pack"', 'ヤフオクの落札状況を取得（API）']) assert.ok(steps.includes(t), t);
+  for (const t of ['① 落札状況確認', '② 梱包', '③ 集荷', '④ 発送連絡', 'data-sh-step="pack"', 'ヤフオクの落札状況を取得（API）']) assert.ok(steps.includes(t), t);
   const pack = shipTab(rows(), b, sh('pack'), NOW);
   for (const t of ['梱包待ち（3点）', 'QRで照合', 'data-sh-check', 'data-sh-pack', '梱包した（発送待ちへ）']) assert.ok(pack.includes(t), t);
   assert.ok(!pack.includes('data-sh-scan-input') && !pack.includes('data-sh-site="apre"')); // 行を探すための読み取りはない。業者は、発送の画面に出さない

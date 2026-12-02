@@ -38,7 +38,7 @@ const board = () => {
 };
 const yahooOf = (b, code) => L.listingsOf(b, code).find((l) => l.site === 'yahoo');
 
-test('売れたかの確認: 公開中の出品（公開待ちは除く）。終わったヤフオクのオークションを先に。出品先で絞り込める', () => {
+test('落札状況確認: 公開中の出品（公開待ちは除く）。終わったヤフオクのオークションを先に。出品先で絞り込める', () => {
   const b = board();
   const c = A.toConfirm(b, rows(), TODAY);
   assert.deepEqual(c.map((l) => [l.code, l.site]), [['A', 'yahoo'], ['B', 'yahoo'], ['A', 'rakuten'], ['C', 'mercari']]);
@@ -78,13 +78,13 @@ test('梱包: 購入者を入れなければ、落札者（API）を残す', () 
   assert.equal(yahooOf(b, 'A').buyer, 'yahoo_user_1');
 });
 
-test('画面: 発送に、出品先の絞り込み・売れたかの確認（APIで取得・手動）・発送待ち・発送済み。出品状況からは「売れた」の操作を外す', async () => {
+test('画面: 発送に、出品先の絞り込み・落札状況確認（APIで取得・手動）・発送待ち・発送済み。出品状況からは「売れた」の操作を外す', async () => {
   const { shipTab } = await import('../warehouse/shipTab.js');
   const { listingTab } = await import('../warehouse/listingTab.js');
   const b = board();
   const sh = { step: 'confirm', last: null, f: {}, site: '', checked: {} };
   const html = shipTab(rows(), b, sh, NOW);
-  for (const t of ['data-sh-site="yahoo"', '売れたかの確認', 'ヤフオクの落札状況を取得（API）', '終了 11/29(日)', 'data-sh-sold', '② 梱包', '③ 集荷']) assert.ok(html.includes(t), t);
+  for (const t of ['data-sh-site="yahoo"', '落札状況確認', 'ヤフオクの落札状況を取得（API）', '終了 11/29(日)', 'data-sh-sold', '② 梱包', '③ 集荷']) assert.ok(html.includes(t), t);
   const merc = shipTab(rows(), b, { ...sh, site: 'mercari' }, NOW);
   assert.ok(!merc.includes('ヤフオクの落札状況を取得') && merc.includes('商品C') && !merc.includes('商品A'));
   const st = listingTab(rows(), b, { filter: 'all', site: '', q: '' }, NOW);
@@ -95,4 +95,17 @@ test('画面: 発送に、出品先の絞り込み・売れたかの確認（API
   const demo = L.demoBoard(W.buildRows(s, NOW), M, NOW);
   assert.ok(A.endedAuctions(demo, own, TODAY).length > 0); // 見本でも、取得を試せる
   for (const h of [html, merc, st]) assert.ok(!h.includes('undefined') && !h.includes('NaN'));
+});
+
+test('手で落札済み・販売済みにするときは、落札額と落札日時が必要。APIの落札日時は、オークションの終了（日曜の夜）', () => {
+  const b = board();
+  const id = L.listingsOf(b, 'C')[0].id;
+  assert.equal(A.recordSold(b, id, { soldAt: day(1), now: NOW }).reason, 'noPrice');
+  assert.equal(A.recordSold(b, id, { price: 30000, now: NOW }).reason, 'noDate');
+  assert.equal(A.recordSold(b, id, { price: 30000, soldAt: NOW + 86400000, now: NOW }).reason, 'futureDate');
+  const r = A.recordSold(b, id, { price: 30000, soldAt: day(1), by: '山本 大地', now: NOW });
+  const l = r.board.listings.find((x) => x.id === id);
+  assert.deepEqual([l.status, l.soldPrice, l.soldAt, l.soldBy, l.soldVia], ['sold', 30000, day(1), '山本 大地', 'manual']);
+  const res = A.mockYahooResults(A.endedAuctions(b, rows(), TODAY));
+  assert.ok(res.filter((x) => x.sold).every((x) => x.soldAt === new Date('2026-11-29T22:00:00').getTime()));
 });
