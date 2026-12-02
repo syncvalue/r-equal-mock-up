@@ -1,4 +1,4 @@
-// 落札状況確認（たたき）: 出品した商品が、落札されたかを確かめて記録する画面（2026-12-02）。
+// 落札・販売状況管理（たたき）: 出品した商品が、落札されたかを確かめて記録する画面（2026-12-02）。
 // 落札されたあとの梱包・発送・落札者への連絡は、各出品先の管理画面で行う。このシステムで管理するのは、落札されたという状態（落札額・落札日時）だけ。
 // ヤフオクは、終わったオークションの落札状況をAPIで取得（ストア全体）。ラクマ・メルカリは、管理画面を見て手で「落札済みにする」。
 // 業者（アプレ・スターバイヤーズ）も、ここで記録する。業者から届く売れたリスト（郵送など）を見て、同じ内容（落札額・落札日時・支払い方法）を入れる。売れ残って戻ってきたら「売れ残り」（2026-12-02）。
@@ -22,14 +22,14 @@ const table = (head, body, cols, empty) => `<div class="overflow-x-auto"><table 
   ${body || `<tr><td colspan="${cols}" class="text-slate-400 p-3">${empty}</td></tr>`}</tbody></table></div>`;
 
 
-// ① 落札状況確認（公開中の出品）。ヤフオクは、終わったオークションの落札状況をAPIで取得する
+// ① 落札・販売状況管理（公開中の出品）。ヤフオクは、終わったオークションの落札状況をAPIで取得する
 function confirmStep(list, units, ended, site, today, soldOpen, nowLocal, onlyOpen) {
   const showApi = site === 'yahoo'; // 出品先でヤフオクを選んだときだけ（2026-12-02）
   const openN = list.filter((l) => l.status === 'active').length;
   const status = (l) => (l.status === 'sold' ? `<span class="font-bold text-teal-700">✓ 落札済み</span>${l.soldVia === 'api' ? ' <span class="text-[10px] rounded bg-indigo-100 text-indigo-800 px-1 font-bold">API</span>' : ''}<div class="text-[11px]">${yen(l.soldPrice ?? l.price)}／${esc(mdTime(l.soldAt))}${l.payment ? `／${esc(paymentOf(l.payment)?.label ?? '')}` : ''}</div>`
     : l.status === 'unsold' ? `<span class="font-bold text-slate-500">${siteOf(l.site).vendorShips ? '売れ残り' : '落札なし'}</span><div class="text-[11px] text-slate-500">再出品できます</div>`
       : l.endsOn && l.endsOn < today ? '<span class="font-bold text-amber-800">終了・未確認</span>' : '<span class="text-slate-600">出品中</span>');
-  return `<div class="flex flex-wrap items-center gap-3"><h2 class="font-bold text-lg mr-1">落札状況確認（未落札 ${openN}点）${helpIcon('公開中の出品と、この1週間に落札済み・落札なしになったものです（公開待ちは除く）。\\nヤフオク: 日曜にオークションが終わったら「落札状況を取得」。落札されたものは「落札済み」になります（落札額・落札者つき。発送は管理画面で）。落札されなかったものは「落札なし」になり、出品する画面から再出品できます。\\nラクマ・メルカリ: 管理画面で落札されたものを見て、「落札済みにする」を押します。\nアプレ・スターバイヤーズ: 業者から届く売れたリストを見て、「落札済みにする」を押します。売れ残って戻ってきたら「売れ残り」。\\n同じ商品をほかの出品先にも出していたら、そちらは「取り下げ待ち」になります（出品状況の要対応）。')}</h2>
+  return `<div class="flex flex-wrap items-center gap-3"><h2 class="font-bold text-lg mr-1">落札・販売状況管理（未落札 ${openN}点）${helpIcon('公開中の出品と、この1週間に落札済み・落札なしになったものです（公開待ちは除く）。\\nヤフオク: 日曜にオークションが終わったら「落札状況を取得」。落札されたものは「落札済み」になります（落札額・落札者つき。発送は管理画面で）。落札されなかったものは「落札なし」になり、出品する画面から再出品できます。\\nラクマ・メルカリ: 管理画面で落札されたものを見て、「落札済みにする」を押します。\nアプレ・スターバイヤーズ: 業者から届く売れたリストを見て、「落札済みにする」を押します。売れ残って戻ってきたら「売れ残り」。\\n同じ商品をほかの出品先にも出していたら、そちらは「取り下げ待ち」になります（出品状況の要対応）。')}</h2>
       <label class="text-sm flex items-center gap-1"><input type="checkbox" data-sh-only-open ${onlyOpen ? 'checked' : ''} /> 未落札のものだけ表示</label>
       ${showApi ? `<button class="b b-pri" data-sh-fetch ${ended ? '' : 'disabled'}>ヤフオクの落札状況を取得（API）${ended ? `<span class="ml-1 text-xs font-normal">終わったオークション ${ended}点</span>` : ''}</button>` : ''}</div>
     ${table(['商品', '出品先', '公開・終了', '<span class="block text-right">価格</span>', '状態', ''], list.map((l) => {

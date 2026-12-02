@@ -29,7 +29,7 @@ function cell(l, today) {
   const sheet = siteOf(l.site).how === 'sheet';
   if (l.status === 'active') {
     return `<div class="leading-tight"><span class="font-bold text-teal-700">● ${sheet ? '出荷済み' : '出品中'}</span> <span class="text-[11px] text-slate-500">${yen(l.price)}</span>${l.endsOn ? `<div class="text-[11px] text-slate-600">${l.endsOn < today ? '終了' : '終了予定'} ${weekLabel(l.endsOn)}</div>` : ''}${no(l)}${who(l)}
-      ${sheet ? '' : `<div class="mt-0.5 flex gap-1"><button class="${mini} text-slate-500" data-lb-close="${esc(l.id)}" title="出品を取り下げる">取下げ</button></div>`}</div>`; // 売れた（落札済み）・売れ残りの記録は、落札状況確認の画面で（業者の出品も。2026-12-02）
+      ${sheet ? '' : `<div class="mt-0.5 flex gap-1"><button class="${mini} text-slate-500" data-lb-close="${esc(l.id)}" title="出品を取り下げる">取下げ</button></div>`}</div>`; // 売れた（落札済み）・売れ残りの記録は、落札・販売状況管理の画面で（業者の出品も。2026-12-02）
   }
   if (l.status === 'sold') return `<div class="leading-tight"><span class="font-bold">✓ 売れた</span> <span class="text-[11px] text-slate-500">${d(l.soldAt)}</span>${no(l)}${who(l)}</div>`;
   if (l.status === 'withdraw') return `<div class="leading-tight"><span class="font-bold text-amber-700">⚠ 取り下げ待ち</span>${no(l)}${who(l)}</div>`; // 操作は、上の要対応で

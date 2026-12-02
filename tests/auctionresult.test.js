@@ -37,7 +37,7 @@ const board = () => {
 };
 const yahooOf = (b, code) => L.listingsOf(b, code).find((l) => l.site === 'yahoo');
 
-test('落札状況確認: 公開中の出品（公開待ちは除く）。終わったヤフオクのオークションを先に。出品先で絞り込める', () => {
+test('落札・販売状況管理: 公開中の出品（公開待ちは除く）。終わったヤフオクのオークションを先に。出品先で絞り込める', () => {
   const b = board();
   const c = A.toConfirm(b, rows(), TODAY);
   assert.deepEqual(c.map((l) => [l.code, l.site]), [['A', 'yahoo'], ['A', 'rakuma'], ['B', 'yahoo'], ['C', 'mercari']]);
@@ -69,13 +69,13 @@ test('手動で売れた（落札済み）にする: 発送画面から。売れ
   assert.equal(r.board.listings.find((l) => l.id === id).soldVia, 'manual');
 });
 
-test('画面: 発送に、出品先の絞り込み・落札状況確認（APIで取得・手動）・発送待ち・発送済み。出品状況からは「売れた」の操作を外す', async () => {
+test('画面: 発送に、出品先の絞り込み・落札・販売状況管理（APIで取得・手動）・発送待ち・発送済み。出品状況からは「売れた」の操作を外す', async () => {
   const { shipTab } = await import('../warehouse/shipTab.js');
   const { listingTab } = await import('../warehouse/listingTab.js');
   const b = board();
   const sh = { last: null, site: '', soldOpen: '', onlyOpen: false };
   const html = shipTab(rows(), b, sh, NOW);
-  for (const t of ['data-sh-site="yahoo"', '落札状況確認', '終了 11/29(日)', 'data-sh-sold', 'data-sh-only-open']) assert.ok(html.includes(t), t);
+  for (const t of ['data-sh-site="yahoo"', '落札・販売状況管理', '終了 11/29(日)', 'data-sh-sold', 'data-sh-only-open']) assert.ok(html.includes(t), t);
   assert.ok(!html.includes('data-sh-fetch') && shipTab(rows(), b, { ...sh, site: 'yahoo' }, NOW).includes('ヤフオクの落札状況を取得（API）')); // 出品先でヤフオクを選んだときだけ
   const merc = shipTab(rows(), b, { ...sh, site: 'mercari' }, NOW);
   assert.ok(!merc.includes('ヤフオクの落札状況を取得') && merc.includes('商品C') && !merc.includes('商品A'));
@@ -104,7 +104,7 @@ test('手で落札済み・販売済みにするときは、落札額と落札�
   assert.ok(res.filter((x) => x.sold).every((x) => x.soldAt === new Date('2026-11-29T22:00:00').getTime()));
 });
 
-test('落札状況確認の一覧: 落札済み・落札なしも、状態を変えて残す（直近1週間）。未落札だけに絞れる。終わった未落札を先に', () => {
+test('落札・販売状況管理の一覧: 落札済み・落札なしも、状態を変えて残す（直近1週間）。未落札だけに絞れる。終わった未落札を先に', () => {
   let b = board();
   b = A.applyAuctionResults(b, [{ id: yahooOf(b, 'A').id, sold: true, price: 26000, winner: 'w', soldAt: day(3) }, { id: yahooOf(b, 'B').id, sold: false }], { at: NOW }).board;
   const all = A.confirmRows(b, rows(), TODAY, NOW);
@@ -124,7 +124,7 @@ test('見本: 出品中（公開中）の商品が、倉庫ごとに数点あり
   assert.ok(L.unlistedStock(own, demo).length >= 2); // 出品する画面で試せる在庫も残す
 });
 
-test('業者（アプレ・スターバイヤーズ）の出品も、落札状況確認で記録する。入れる内容はヤフオクなどと同じ（落札額・落札日時・支払い方法）。売れ残りは未出品に戻る', () => {
+test('業者（アプレ・スターバイヤーズ）の出品も、落札・販売状況管理で記録する。入れる内容はヤフオクなどと同じ（落札額・落札日時・支払い方法）。売れ残りは未出品に戻る', () => {
   let b = L.listBatch(L.emptyBoard(), rows(), { codes: ['A', 'B'], sites: ['starbuyers'], at: day(10) }).board;
   assert.deepEqual(A.toConfirm(b, rows(), TODAY).map((l) => [l.code, l.site]), [['A', 'starbuyers'], ['B', 'starbuyers']]);
   const id = (c) => L.listingsOf(b, c)[0].id;

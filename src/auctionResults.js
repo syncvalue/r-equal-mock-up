@@ -1,4 +1,4 @@
-// 落札状況確認（発送の画面。2026-12-02）。ヤフオクは、終わったオークションの落札状況をAPIで取得する（ボタンで取得）。それ以外の出品先は、手で「売れた」にする。
+// 落札・販売状況管理（発送の画面。2026-12-02）。ヤフオクは、終わったオークションの落札状況をAPIで取得する（ボタンで取得）。それ以外の出品先は、手で「売れた」にする。
 // 落札されたものは「売れた」（発送待ちへ）。落札されなかったものは「落札なし」（再出品できる）。
 // 方針の変更: 2026-12-02 の初めは「出品状況はAPIで管理しない」だったが、同じ日に「ヤフオクの落札状況はAPIで取り込む」に変えた（設計者）。
 import { markSold, markUnsold, isScheduled } from './listingBoard.js';
@@ -62,7 +62,7 @@ export const PAYMENT_METHODS = [
 ];
 export const paymentOf = (key) => PAYMENT_METHODS.find((p) => p.key === key) ?? null;
 
-// 落札状況確認の一覧（2026-12-02）: 公開中（未落札）に加え、**落札済み・落札なしも、状態を変えて残す**（落札・終了から1週間）。
+// 落札・販売状況管理の一覧（2026-12-02）: 公開中（未落札）に加え、**落札済み・落札なしも、状態を変えて残す**（落札・終了から1週間）。
 // onlyOpen: 未落札（出品中）だけ。並び: 終わった未落札 → 未落札 → 落札済み・落札なし（新しい順）
 export function confirmRows(board, rows, today, now = Date.now(), { onlyOpen = false } = {}) {
   const open = toConfirm(board, rows, today);

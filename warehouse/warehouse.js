@@ -58,7 +58,7 @@ let loginError = '';
 const blankPk = () => ({ id: '', toId: '', q: '', last: null, tracking: '', bName: '', bZip: '', bAddress: '', bPhone: '' }); // 送るパックの作業（開いているパック）
 const ui = { rl: { code: '', newCode: '', color: '' }, pk: blankPk(), tr: { checks: [], locs: {} }, salesScope: '', scope: staff?.warehouseId ?? 'all', scan: { raw: '' }, rc: { location: '', last: null, checks: [] }, filter: 'all', view: 'list', page: 1, pageSize: 20, q: '', period: 'day', lf: blankList(), sf: blankSell(), rt: { q: '', filter: 'all', open: '', draft: {} } };
 ui.lb = { filter: 'all', site: '', q: '' }; // 出品状況（たたき）: 一覧の絞り込み
-ui.sh = { last: null, site: '', soldOpen: '', onlyOpen: false }; // 落札状況確認（たたき）: 出品先の絞り込み、落札済みの入力を開いている記録、未落札だけ表示
+ui.sh = { last: null, site: '', soldOpen: '', onlyOpen: false }; // 落札・販売状況管理（たたき）: 出品先の絞り込み、落札済みの入力を開いている記録、未落札だけ表示
 ui.whSel = staff?.warehouseId ?? ''; // 出品する・出品状況・発送で見る倉庫
 ui.pp = { mode: 'web', open: '', cart: [], sites: [], last: null }; // 出品する（たたき）: Webに出品する／業者へ出荷、開いている準備、業者へ出荷する商品
 let dirty = false; // 入力中に届いた更新を、入力完了後に反映するためのフラグ
