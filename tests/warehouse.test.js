@@ -521,3 +521,131 @@ test('同じ契約の商品: クーリングオフ対応のとき、同じ契約
   assert.deepEqual(W.siblingsOf(rows, 'C'), []);
   assert.deepEqual(W.siblingsOf(rows, 'ZZZ'), []);
 });
+
+// ---- クーリングオフの返金（経理部の入金の確認 → 返送 → 発送の連絡 → 完了。2026-12-03）----
+const { DEFAULT_MASTER: MASTER } = await import('../src/warehouseMaster.js');
+const answered = (units, codes, { master = null, ok = true } = {}) => {
+  const r = W.requestReturn(state(units), { customerName: '山田 花子', phone: '090-1111-2222', codes, reason: 'price', at: NOW, by: '佐藤', master });
+  return { r, s: r.rets.reduce((s, x) => (ok ? W.answerInquiry(s, x.id, { ok: true, at: NOW + 1 }) : s), r.state) };
+};
+
+test('入金の確認（経理部）: 返送できると答えた依頼だけ。確かめた日時・人を記録。二度は確かめられない', () => {
+  const { r, s } = answered([unit('A', 3, { price: 12000 })], ['A']);
+  const id = r.ret.id;
+  assert.equal(W.confirmRefund(r.state, id).reason, 'notPayable'); // 倉庫の回答前（金額が決まらない）
+  assert.equal(W.confirmRefund(s, 'nope').reason, 'notPayable');
+  assert.equal(W.awaitingRefund(s.returns[0]), true);
+  const p = W.confirmRefund(s, id, { at: NOW + 2, by: '木村 真理' });
+  assert.equal(p.ok, true);
+  assert.deepEqual([p.state.returns[0].status, p.state.returns[0].paidAt, p.state.returns[0].paidBy], ['requested', NOW + 2, '木村 真理']);
+  assert.equal(W.awaitingRefund(p.state.returns[0]), false);
+  assert.equal(W.confirmRefund(p.state, id).reason, 'notPayable');
+  const ng = W.answerInquiry(r.state, id, { ok: false, note: '不可', at: NOW + 1 });
+  assert.equal(W.confirmRefund(ng, id).reason, 'notPayable'); // 対応できない依頼は、返金がない
+  assert.ok(W.historyOf(p.state, 'A').some((e) => e.label.includes('入金を確認') && e.detail.includes('12,000') && e.detail.includes('木村 真理')));
+});
+
+test('入金の確認: 同じ契約が倉庫ごとの依頼に分かれていても、まとめて入金済みにする。回答待ちの依頼が残っていれば、まだ確かめられない', () => {
+  const us = [unit('A', 3, { price: 10000, warehouseId: 'W-OSAKA', visitId: 'V1' }), unit('B', 3, { price: 5000, warehouseId: 'W-KANTO', visitId: 'V1' })];
+  const r = W.requestReturn(state(us), { customerName: '山田 花子', codes: ['A', 'B'], reason: 'price', at: NOW, master: MASTER });
+  assert.equal(r.rets.length, 2);
+  assert.equal(r.rets[0].groupId, r.rets[1].groupId);
+  const [a, b] = r.rets.map((x) => x.id);
+  const half = W.answerInquiry(r.state, a, { ok: true, at: NOW + 1 });
+  assert.equal(W.confirmRefund(half, a).reason, 'waitingAnswer');
+  const rows0 = W.refundRows(half.returns, us, NOW);
+  assert.equal(rows0.length, 1);
+  assert.deepEqual([rows0[0].waitingAnswer, rows0[0].amount, rows0[0].codes], [true, 10000, ['A']]); // 回答待ちの依頼は金額に入れない
+  const both = W.answerInquiry(half, b, { ok: true, at: NOW + 2 });
+  const p = W.confirmRefund(both, b, { at: NOW + 3, by: '木村 真理' }).state;
+  assert.deepEqual(p.returns.map((x) => x.paidAt), [NOW + 3, NOW + 3]);
+  const row = W.refundRows(p.returns, us, NOW)[0];
+  assert.deepEqual([row.paid, row.amount, row.names.length, row.waitingAnswer, row.paidBy], [true, 15000, 2, false, '木村 真理']);
+  // 取り消しも、契約ごと
+  const u = W.undoRefund(p, a);
+  assert.deepEqual(u.returns.map((x) => x.paidAt), [null, null]);
+});
+
+test('入金の確認の取り消し: 未入金に戻す。完了したものは返送済みに戻る。入金の記録がなければ変えない', () => {
+  const { r, s } = answered([unit('A', 3)], ['A']);
+  const id = r.ret.id;
+  assert.equal(W.undoRefund(s, id), s);
+  assert.equal(W.undoRefund(s, 'nope'), s);
+  let d = W.confirmRefund(s, id, { at: NOW + 2, by: '木村 真理' }).state;
+  d = W.shipReturnChecked(d, id, { tracking: '1', at: NOW + 3 }).state;
+  d = W.notifyShipped(d, id, { at: NOW + 4, by: '佐藤' }).state;
+  assert.equal(d.returns[0].status, 'done');
+  const u = W.undoRefund(d, id).returns[0];
+  assert.deepEqual([u.status, u.paidAt, u.paidBy, u.doneAt, u.doneBy], ['shipped', null, undefined, null, undefined]);
+  assert.equal(W.shippedUnpaid(u), true);
+  const back = W.undoRefund(W.confirmRefund(s, id, { at: NOW + 2 }).state, id).returns[0];
+  assert.deepEqual([back.status, back.paidAt], ['requested', null]);
+});
+
+test('返送: 返送の準備中だけ。追跡番号は必須。入金前は理由が必要で、入金前の返却（early）として記録する', () => {
+  const { r, s } = answered([unit('A', 3)], ['A']);
+  const id = r.ret.id;
+  assert.equal(W.shipReturnChecked(r.state, id, { tracking: '1' }).reason, 'notRequested'); // 回答前
+  assert.equal(W.shipReturnChecked(s, 'nope', { tracking: '1' }).reason, 'notRequested');
+  assert.equal(W.shipReturnChecked(s, id, { tracking: '  ', early: '急ぎ' }).reason, 'noTracking');
+  assert.equal(W.shipReturnChecked(s, id, { tracking: '1', early: '   ' }).reason, 'noEarlyNote');
+  const e = W.shipReturnChecked(s, id, { tracking: ' 99 ', early: ' 急ぎで必要 ', at: NOW + 5, by: '藤田 結衣' });
+  assert.equal(e.ok, true);
+  const ret = e.state.returns[0];
+  assert.deepEqual([ret.status, ret.tracking, ret.shippedBy], ['shipped', '99', '藤田 結衣']);
+  assert.deepEqual(ret.early, { note: '急ぎで必要', at: NOW + 5, by: '藤田 結衣' });
+  assert.equal(W.shipReturnChecked(e.state, id, { tracking: '2' }).reason, 'notRequested'); // 二重に返送しない
+  assert.ok(W.returnTimeline(ret).some((m) => m.kind === 'ship' && m.text.includes('入金の確認の前に返却しました') && m.text.includes('急ぎで必要')));
+  // 以前からの形（shipReturn）は、入金前なら理由なしの入金前の返却として記録する
+  assert.equal(W.shipReturn(s, id, { tracking: '1', at: NOW }).returns[0].early.note, '（理由の記録なし）');
+  const paid = W.confirmRefund(s, id, { at: NOW }).state;
+  assert.equal(W.shipReturn(paid, id, { tracking: '1', at: NOW }).returns[0].early, undefined);
+  assert.equal(W.awaitingRefund(e.state.returns[0]), true); // 返却後も、入金は待ち続ける
+  assert.ok(Object.keys(W.REFUND_REASONS).every((k) => W.REFUND_REASONS[k]));
+});
+
+test('発送の連絡（コールセンター）: 返送の後だけ、1回だけ。入金の確認・返送・発送の連絡がそろったら、順番を問わず完了（最後に済ませた人が完了者）', () => {
+  const { r, s } = answered([unit('A', 3)], ['A']);
+  const id = r.ret.id;
+  assert.equal(W.notifyShipped(s, id).reason, 'notShipped'); // 返送前
+  // 入金 → 返送 → 連絡
+  let a = W.confirmRefund(s, id, { at: NOW + 2, by: '木村 真理' }).state;
+  a = W.shipReturnChecked(a, id, { tracking: '1', at: NOW + 3, by: '藤田 結衣' }).state;
+  assert.equal(a.returns[0].status, 'shipped');
+  const n = W.notifyShipped(a, id, { at: NOW + 4, by: '佐藤' });
+  assert.equal(n.ok, true);
+  assert.deepEqual([n.state.returns[0].status, n.state.returns[0].notifiedBy, n.state.returns[0].doneAt, n.state.returns[0].doneBy], ['done', '佐藤', NOW + 4, '佐藤']);
+  assert.equal(W.notifyShipped(n.state, id).reason, 'notShipped'); // 二度は連絡しない
+  // 返送（入金前）→ 連絡 → 入金: 入金を確かめた時点で完了
+  let b = W.shipReturnChecked(s, id, { tracking: '1', early: '急ぎ', at: NOW + 2 }).state;
+  b = W.notifyShipped(b, id, { at: NOW + 3, by: '佐藤' }).state;
+  assert.equal(W.notifyShipped(b, id).reason, 'notShipped');
+  assert.equal(b.returns[0].status, 'shipped');
+  b = W.confirmRefund(b, id, { at: NOW + 9, by: '木村 真理' }).state;
+  assert.deepEqual([b.returns[0].status, b.returns[0].doneAt, b.returns[0].doneBy], ['done', NOW + 9, '木村 真理']);
+  assert.equal(W.isOpenReturn(b.returns[0]), false);
+  const t = W.returnTimeline(b.returns[0]);
+  assert.deepEqual(t.slice(-3).map((m) => m.kind), ['notify', 'paid', 'done']);
+});
+
+test('経理部の返金の一覧: 契約ごと。未入金のまま返却済み → 入金待ち → 入金済み の順。返却からの日数・理由も出す', () => {
+  const D = 86400000;
+  const req = (s, code, at, name) => W.requestReturn(s, { customerName: name, codes: [code], reason: 'price', at });
+  let s = state([unit('A', 3, { price: 10000 }), unit('B', 3, { price: 20000 }), unit('C', 3, { price: 30000 }), unit('D', 3, { price: 40000 }), unit('E', 3)]);
+  const ids = {};
+  for (const [code, at, name] of [['A', NOW - 5 * D, '甲'], ['B', NOW - 4 * D, '乙'], ['C', NOW - 6 * D, '丙'], ['D', NOW - 3 * D, '丁'], ['E', NOW - 2 * D, '戊']]) {
+    const r = req(s, code, at, name);
+    s = r.state; ids[code] = r.ret.id;
+    if (code !== 'E') s = W.answerInquiry(s, ids[code], { ok: true, at: at + 1 }); // E は回答待ち
+  }
+  s = W.shipReturnChecked(s, ids.B, { tracking: '1', early: '急ぎ', at: NOW - 3 * D }).state; // B: 入金前に返却
+  s = W.confirmRefund(s, ids.C, { at: NOW - D, by: '木村 真理' }).state; // C: 入金済み
+  s = W.confirmRefund(s, ids.D, { at: NOW - 2 * D }).state; // D: 入金済み（古い）
+  const rows = W.refundRows(s.returns, [unit('A', 3)], NOW);
+  assert.deepEqual(rows.map((r) => r.customerName), ['乙', '甲', '丙', '丁']); // E（回答待ちだけ）は出ない
+  const [b, a, c] = rows;
+  assert.deepEqual([b.early, b.earlyNote, b.earlyDays, b.paid, b.shipped], [true, '急ぎ', 3, false, true]);
+  assert.deepEqual([a.early, a.earlyDays, a.paid, a.shipped, a.amount, a.names, a.phone], [false, null, false, false, 10000, ['商品A'], '']);
+  assert.deepEqual([c.paid, c.paidBy, c.names, c.done], [true, '木村 真理', ['C'], false]); // 商品が見つからなければシールNo.
+  assert.deepEqual(W.refundRows([], [], NOW), []);
+});

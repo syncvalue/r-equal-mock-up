@@ -22,7 +22,7 @@
 | [docs/shared/actors.md](shared/actors.md) | **アクター（このシステムを使う人）と、使える機能**。11のアクター（8役割＋役員・社長・システム管理者）、区分（一般・責任者）、縦＝アクター・横＝機能の○△×の表、システムを使わない関係者・外部システム | 誰が何を使えるかを知りたいとき。役割や機能を足す・変えたとき（更新） |
 | [docs/shared/masters.md](shared/masters.md) | **マスタ一覧**。マスタ・選択肢（定数）ごとに、中身、**いまの管理（画面で管理／コードの定数／ダミー／未実装）**、**正式版の管理の案（DB／設定値／定数／外部）**。販売状況のステータス（現行システム）も | マスタ・選択肢を足す・変えるとき（更新）。正式版で、DBに持つか定数にするかを決めるとき |
 | [docs/shared/](shared/) | 機能をまたぐ共通の文書: 用語集・全体像（0章）・画面共通のルール（0.3.x・8章）・テストと開発ルール（9章）・本実装に向けた課題（10章） | 用語を使うとき（用語集）。共通ルールを確認・変更するとき |
-| [docs/features/](features/) | **機能別の仕様**（29機能。1機能＝1フォルダの `spec.md`）。業務上の前提と決定の経緯、振る舞い、モックの限界 | **触る機能のファイルだけ読む**。機能を足す・変えるとき（先に読む）。仕様を変えたら、その機能のファイルを更新 |
+| [docs/features/](features/) | **機能別の仕様**（30機能。1機能＝1フォルダの `spec.md`）。業務上の前提と決定の経緯、振る舞い、モックの限界 | **触る機能のファイルだけ読む**。機能を足す・変えるとき（先に読む）。仕様を変えたら、その機能のファイルを更新 |
 | [docs/PENDING_DOCS.md](PENDING_DOCS.md) | **未反映メモ**。モック期（速度優先）に、用語集・設計思想・README・INDEX・FUTURE_REQUIREMENTS へまだ反映していないことを、1〜2行ずつ書きためる | 依頼のたびに書き足す。「文書を反映して」と言われたら、これを元にまとめて直す |
 | [docs/FUTURE_REQUIREMENTS.md](FUTURE_REQUIREMENTS.md) | **今後の要件**。まだコードに反映していない約束ごと。区分つき（モックで実装／正式版の要件／未定／保留） | 新しい機能を実装する前（関係する項目がないか）。「今は不要、今後の要件」と言われたとき |
 | [docs/SCREEN_IDS.md](SCREEN_IDS.md) | **画面ID一覧**（約150画面）。`src/screenIds.js` の表から自動生成 | クライアントの修正依頼が、どの画面か分からないとき。画面を足すとき |
@@ -48,7 +48,7 @@
 | [design-philosophy](shared/design-philosophy.md) | 設計思想（設計者の想定）。モックの位置づけ、設計の原則、画面設計の方針、守ってほしい業務上の前提、エンジニア（とAI）が開発を始めるときに |
 | 　会社・部署・社員・役割 | 会社、部署、社員、役割、アクター、鑑定士、グループリーダー、担当鑑定士、オペレーター、配車係、査定員、査定依頼、完結、経理担当、営業サポート、倉庫担当、店舗スタッフ、マーケティング担当 |
 | 　組織・場所 | 営業所、担当エリア、出張（エリア・メンバー）、店舗、グループ、倉庫、マスタ、本社、査定部・経理部、コールセンター |
-| 　業務の言葉 | お客様、購入者、委託先、店頭買取、訪問買取、来店、来店予約、飛び込み、補充金、補充の依頼、引き出し金額、一次チェック、固定費、所持金、粗利、受付、訪問予定、顧客ID、訪問、前日確認、休み、仮確定、確定、契約、入庫、シール、クーリングオフ保管棚、高額品、見送り品、クーリングオフ、顧客ランク、鑑定士のランク、厄介度、チラシ、チラシID、配布方法、反響 |
+| 　業務の言葉 | お客様、購入者、委託先、店頭買取、訪問買取、来店、来店予約、飛び込み、補充金、補充の依頼、引き出し金額、一次チェック、固定費、所持金、粗利、受付、訪問予定、顧客ID、訪問、前日確認、休み、仮確定、確定、契約、入庫、シール、クーリングオフ保管棚、高額品、見送り品、クーリングオフ、顧客ランク、鑑定士のランク、厄介度、チラシ、チラシID、配布方法、反響、入金管理・入金済み、返金の入金の確認・入金前の返却・発送の連絡、真贋の相談・本物・偽物 |
 
 ### 0. 全体像
 
@@ -96,15 +96,19 @@
 
 | 章 | ファイル | 内容 |
 |---|---|---|
-| 3 | [features/appraisal-hq](features/appraisal-hq/spec.md) | 査定部の概要: 開閉式の左メニュー（鑑定士サポート・査定の2機能） |
+| 3 | [features/appraisal-hq](features/appraisal-hq/spec.md) | 査定部の概要: 開閉式の左メニュー（鑑定士サポート・査定・真贋の相談の3機能） |
 | 3.1 | [features/appraisal-hq](features/appraisal-hq/spec.md) | 鑑定士サポート: 担当、買取明細のリアルタイム表示、査定依頼のチャット、承認・差戻し、お知らせ送信 |
 | 3.2 | [features/appraisal-hq](features/appraisal-hq/spec.md) | **査定**: 高額品（紫・赤のシール）の登録内容を、シールのQRを読み取って確認し、確定する（郵送で届く）。鑑定士の区分（責任者・一般）による違いは正式版の要件 |
-| 4（冒頭） | [features/accounting-balance](features/accounting-balance/spec.md) | 経理部の概要（メニュー3つ、固定費はメニューから外している） |
+| 3.3 | [features/appraisal-auth-check](features/appraisal-auth-check/spec.md) | **真贋の相談**: 倉庫が「偽物では？」と査定部に相談し、査定部が買取時のやり取りを見て、本物／偽物を判断。相談中・偽物は出品できない |
+| 4（冒頭） | [features/accounting-balance](features/accounting-balance/spec.md) | 経理部の概要（メニュー5つ、固定費はメニューから外している） |
 | 4.1 | [features/accounting-balance](features/accounting-balance/spec.md) | 残高・入出金管理（入出金の帳簿、鑑定士への補充金、補充の依頼のやり取り、お客様への支払） |
 | 4.2 | [features/accounting-expense-check](features/accounting-expense-check/spec.md) | 経費精算（営業サポートの一次チェック、確認のポイント、1件ずつの確認、ボール＝誰の番か、経理部と鑑定士のチャット、鑑定士による修正） |
 | 4.3 | [features/accounting-fixed-weekly](features/accounting-fixed-weekly/spec.md) | 固定費（メニューから外している） |
 | 4.4 | [features/accounting-fixed-weekly](features/accounting-fixed-weekly/spec.md) | 週間収支 |
 | 4.5 | [features/accounting-balance](features/accounting-balance/spec.md) | 共通（サンプルデータ、閾値） |
+| 4.6 | [features/accounting-balance](features/accounting-balance/spec.md) | **入金管理**: 落札済みの商品の入金を1件ずつ入金済みに（要確認＝7日、入金元・入金日で絞り込み） |
+| 4.7 | [features/accounting-balance](features/accounting-balance/spec.md) | **クーリングオフの返金**: お客様からの返金の入金を、契約ごとに確かめる。入金前に返却した未入金を一番上に出し続ける |
+| 4.8 | [features/accounting-balance](features/accounting-balance/spec.md) | ログイン（経理担当ごと。記録者はログインした人） |
 | 5（冒頭） | [features/warehouse-stock](features/warehouse-stock/spec.md) | 倉庫・物流の概要 |
 | 5.1 | [features/warehouse-stock](features/warehouse-stock/spec.md) | ログインと倉庫マスタ |
 | 5.2 | [features/warehouse-receiving](features/warehouse-receiving/spec.md) | 入庫と、シールの色・高額品、シールの貼り替え |
@@ -114,7 +118,7 @@
 | 5.6 | [features/warehouse-sales](features/warehouse-sales/spec.md) | 販売（出品）（いったん非表示）・売上管理 |
 | 5.6.1 | [features/warehouse-listing](features/warehouse-listing/spec.md) | 出品する・出品状況・落札・販売状況管理。業務上の前提（出品先・週のサイクル・非公開登録・倉庫ごと・発送は出品先の管理画面）、**出品の記録の状態遷移図**、画面の構成 |
 | 5.6.2 | [features/warehouse-listing](features/warehouse-listing/spec.md) | 販売状況のステータス（現行システム。22種類。記号の意味・新システムとの対応は未決） |
-| 5.7 | [features/warehouse-cooloff](features/warehouse-cooloff/spec.md) | クーリングオフ返品（保管10日間、依頼、倉庫の回答・返送・完了、やり取り） |
+| 5.7 | [features/warehouse-cooloff](features/warehouse-cooloff/spec.md) | クーリングオフ返品（保管10日間、依頼、倉庫の回答、**経理部の入金の確認の後に返送**、発送の連絡、完了、**入金前の返却（例外）**、やり取り） |
 | 6 | [features/gmosign](features/gmosign/spec.md) | GMOサイン（ダミー）: 本人確認書類、契約書の印刷 |
 | 7（冒頭） | [features/master-employees](features/master-employees/spec.md) | マスタ管理の共通のルール（削除はなく有効・無効だけ） |
 | 7.1 | [features/master-employees](features/master-employees/spec.md) | 社員（役割ごとの項目、**鑑定士のランクの変更と変遷**、ログインID） |
@@ -179,7 +183,9 @@
 | **シールの色・高額品・本社への移動** | [5.2](features/warehouse-receiving/spec.md)、[用語集](shared/glossary.md) |
 | **査定**（高額品の確認・確定、鑑定士の区分による違い） | [3.2](features/appraisal-hq/spec.md)、FUTURE_REQUIREMENTS R-[5](features/appraisal-hq/spec.md)、[用語集](shared/glossary.md) |
 | パック・伝票・CSV | [5.4](features/warehouse-packing/spec.md) |
-| **クーリングオフ**（保管10日、依頼、返送） | [2.5](features/callcenter-cooloff/spec.md)、[5.7](features/warehouse-cooloff/spec.md)、[用語集](shared/glossary.md) |
+| **クーリングオフ**（保管10日、依頼、返金の入金の確認、返送、発送の連絡、入金前の返却） | [2.5](features/callcenter-cooloff/spec.md)、[5.7](features/warehouse-cooloff/spec.md)、[4.7](features/accounting-balance/spec.md)、[用語集](shared/glossary.md)、FUTURE_REQUIREMENTS R-10 |
+| **入金管理**（落札済みの入金、要確認、入金元・入金日） | [4.6](features/accounting-balance/spec.md)、FUTURE_REQUIREMENTS R-10 |
+| **真贋の相談**（偽物では？・本物・偽物・出品できない） | [3.3](features/appraisal-auth-check/spec.md)、[5.6.2](features/warehouse-listing/spec.md)、FUTURE_REQUIREMENTS R-10 |
 | **店頭買取**（クーリング・オフの対象外） | [11章](features/store-purchase/spec.md)、[用語集](shared/glossary.md) |
 | **お客様画面**（店舗のデュアルモニタ、お客様に見せる専用画面、反映）・**お客様自身の入力**（来店の受付、本人確認のOCR） | [11.6](features/store-purchase/spec.md)、FUTURE_REQUIREMENTS R-[7](features/store-purchase/spec.md) |
 | 来店予約 | [2.6](features/store-reservation/spec.md)、[11.2](features/store-purchase/spec.md) |
@@ -212,6 +218,7 @@
 | R-7 | 店舗のお客様画面: 端末のサーバー経由のひもづけ、登録した端末だけが開ける、お客様に見せてよい項目だけをサーバーが返す | 正式版の要件（モックでは実装しない） |
 | R-8 | 電話の仕組み: MiiTel から自前へ（受電・架電の録音、お客様情報の表示、音声からの自動入力）。フリーダイヤルは変えない。クライアントへの確認事項つき | 正式版の要件（モックでは実装しない） |
 | R-9 | 出品・落札: ヤフオクはAPIで非公開登録・落札状況の取得、ラクマ・メルカリは手で（決定）。確認事項: APIの利用条件・必要な情報、出品リストの実物の形式、シールの色と出品先の対応、支払い方法の選択肢、業者の売れたリストの受け方、既存の販売タブ・売上管理との統合 | 未定（一部決定） |
+| R-10 | 経理部の入金の確認と真贋の相談: 入金前の返却を誰が決めるか、督促の期限・担当、要確認の日数、入金の帳簿・売上への反映、偽物の後の扱い、営業サポートのログイン | 未定（一部決定） |
 | 保留中の要件 | 経費精算の二次チェック以降、店舗系（レジ現金・査定部連動・店舗別業績・営業時間・納入先・古物台帳・契約書様式）、配車確定の過去日のランク、訪問カレンダーの濃さの区切り | 保留 |
 
 ---
