@@ -38,15 +38,15 @@ test('倉庫のクーリングオフ画面: 一覧は、キーワードと状態
   assert.ok(html(wh, { filter: 'todo' }).includes(`data-ret-open="${r.id}"`));
 });
 
-test('倉庫のクーリングオフ画面: 詳細（モーダル）に、やり取りが時系列のチャットで並び、メッセージ送信と、回答・返送・完了の操作がある', () => {
+test('倉庫のクーリングオフ画面: 詳細（モーダル）に、やり取りが時系列のチャットで並び、メッセージ送信と、回答・返送の操作がある（完了は、経理部の入金の確認とコールセンターの発送の連絡で決まる）', () => {
   const asked = sample.returns.find((x) => x.status === 'inquiring');
   const d = detail(asked);
   for (const k of ['role="dialog"', 'data-ret-close', 'id="ret-chat"', 'data-ret-msg="' + asked.id, 'data-ret-send="' + asked.id, 'data-inq-ok="' + asked.id, 'data-inq-ng="' + asked.id, '依頼です']) assert.ok(d.includes(k), k);
   const shipped = sample.returns.find((x) => x.status === 'shipped');
   const ds = detail(shipped);
-  assert.ok(ds.includes('data-return-done="' + shipped.id) && ds.includes(shipped.tracking) && ds.includes('返送しました'));
+  assert.ok(!ds.includes('data-return-done') && ds.includes(shipped.tracking) && ds.includes('返送しました') && ds.includes('入金前に返却')); // 見本の返送済みは、入金前の返却
   const requested = sample.returns.find((x) => x.status === 'requested');
-  assert.ok(detail(requested).includes('data-ship="' + requested.id));
+  if (requested) assert.ok(detail(requested).includes('data-ship="' + requested.id) && detail(requested).includes('入金前に返却する')); // 入金前は、例外の返却だけ
   const sold = sample.returns.find((x) => x.status === 'unavailable' && x.unavailable.reason === 'sold');
   const dso = html('W-OSAKA', { open: sold.id }) + html('W-FUKUOKA', { open: sold.id }) + html('W-KANTO', { open: sold.id }) + html('W-HONSHA', { open: sold.id });
   assert.ok(dso.includes('売却済み') && dso.includes('data-ret-send=')); // 対応不可でも、やり取りは続けられる
@@ -82,9 +82,9 @@ test('コールセンターのクーリングオフ: 選んだ商品の案内（
   assert.ok(formHtml([soldContract], { visitId: soldContract.visitId, codes: [soldRow.unit.code] }, form).includes('対応不可として記録'));
 });
 
-test('コールセンターのクーリングオフ: 進捗一覧に、対応中の段階（受電 → 倉庫の回答 → 返送 → 代金の返還）と、完了・対応不可が出る', () => {
+test('コールセンターのクーリングオフ: 進捗一覧に、対応中の段階（受電 → 倉庫の回答 → 入金の確認 → 返送 → 発送の連絡）と、完了・対応不可が出る', () => {
   const p = progressHtml(sample.returns, sample.units);
-  for (const k of ['対応中', '完了・対応不可', '倉庫の回答', '代金の返還', '倉庫に問い合わせ中', '返送済み・代金の返還待ち', '完了', '対応不可', '売却済みのため']) assert.ok(p.includes(k), k);
+  for (const k of ['対応中', '完了・対応不可', '倉庫の回答', '入金の確認', '発送の連絡', '倉庫に問い合わせ中', '入金前に返却・未入金', '完了', '対応不可', '売却済みのため']) assert.ok(p.includes(k), k);
   assert.ok(!p.includes('data-ship') && !p.includes('data-inq-ok') && !p.includes('data-return-done')); // オペレーターは、回答・返送・完了の操作はできない
   const page = cooloffPage({ q: '山田', filtersInner: 'FL', resultsInner: 'R', formInner: 'F', progressInner: 'P' });
   assert.ok(page.includes('grid-rows-[minmax(0,1fr)]')); // 行が中身の高さまで伸びると、左右それぞれの縦スクロールが効かない

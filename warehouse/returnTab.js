@@ -8,20 +8,28 @@ import { helpIcon } from '../src/help.js';
 import { bubblesHtml, messageBoxHtml } from './returnChat.js';
 
 export const STATUS = {
-  inquiring: ['倉庫に問い合わせ中', 'bg-rose-100 text-rose-700'], requested: ['返送の準備中', 'bg-amber-100 text-amber-800'], shipped: ['返送済み・代金の返還待ち', 'bg-slate-100 text-slate-900'],
+  inquiring: ['倉庫に問い合わせ中', 'bg-rose-100 text-rose-700'], requested: ['返送の準備中', 'bg-amber-100 text-amber-800'], shipped: ['返送済み', 'bg-slate-100 text-slate-900'],
   done: ['完了', 'bg-teal-100 text-teal-700'], unavailable: ['対応不可', 'bg-slate-200 text-slate-700'],
 };
-const STEP_CLS = { done: 'bg-teal-600 text-white', current: 'bg-amber-400 text-slate-900', todo: 'bg-slate-200 text-slate-500', ng: 'bg-rose-600 text-white' };
+// 依頼の状態の表示（2026-12-03）。入金の確認（経理部）の前後で、分けて出す
+export const statusOf = (r) => {
+  if (r.status === 'requested' && !r.paidAt) return ['入金待ち（経理部の確認待ち）', 'bg-amber-100 text-amber-800'];
+  if (r.status === 'requested') return ['入金確認済み・返送の準備中', 'bg-amber-100 text-amber-800'];
+  if (r.status === 'shipped' && !r.paidAt) return ['入金前に返却・未入金', 'bg-rose-600 text-white'];
+  if (r.status === 'shipped') return [r.notifiedAt ? '返送済み' : '返送済み・発送の連絡待ち', 'bg-slate-100 text-slate-900'];
+  return STATUS[r.status];
+};
+const STEP_CLS = { done: 'bg-teal-600 text-white', current: 'bg-amber-400 text-slate-900', todo: 'bg-slate-200 text-slate-500', ng: 'bg-rose-600 text-white', alert: 'bg-rose-600 text-white animate-pulse' };
 const FILTERS = [['all', 'すべて'], ['todo', '未対応'], ['open', '対応中'], ['closed', '完了・対応不可']];
 
 // 進捗（受電・依頼 → 倉庫の回答 → 返送 → 代金の返還）。コールセンターの画面でも使う
-export const stepsHtml = (r) => `<ol class="flex flex-wrap items-center gap-1 text-xs">${returnSteps(r).map((x, i) => `${i ? '<li aria-hidden="true" class="text-slate-400">›</li>' : ''}<li class="rounded px-2 py-0.5 font-bold ${STEP_CLS[x.state]}">${x.state === 'done' ? '✔ ' : x.state === 'ng' ? '✕ ' : ''}${x.label}</li>`).join('')}</ol>`;
+export const stepsHtml = (r) => `<ol class="flex flex-wrap items-center gap-1 text-xs">${returnSteps(r).map((x, i) => `${i ? '<li aria-hidden="true" class="text-slate-400">›</li>' : ''}<li class="rounded px-2 py-0.5 font-bold ${STEP_CLS[x.state]}">${x.state === 'done' ? '✔ ' : x.state === 'ng' ? '✕ ' : x.state === 'alert' ? '⚠ ' : ''}${x.label}</li>`).join('')}</ol>`;
 
 const alertBadges = (r) => returnAlerts(r).map((a) => badge('bg-rose-600 text-white', `未対応: ${a}`)).join(' ');
 
 // ---- 一覧 -------------------------------------------------------------------------
 function listRow(r, unitsByCode) {
-  const [label, cls] = STATUS[r.status];
+  const [label, cls] = statusOf(r);
   const units = r.codes.map((c) => unitsByCode.get(c)).filter(Boolean);
   const todo = returnAlerts(r).length > 0;
   const last = returnTimeline(r).at(-1);
@@ -40,7 +48,7 @@ function listHtml(returns, units, rt) {
   const shown = searchReturns(returns, units, { q: rt.q, filter: rt.filter });
   const unitsByCode = new Map(units.map((u) => [u.code, u]));
   return `<section class="rounded-xl border bg-white p-4 space-y-3">
-    <h2 class="font-bold text-lg">↩ クーリングオフ返品${helpIcon('クーリングオフは、お客様の電話（専用の番号）をコールセンターが受けて、依頼を作ります。倉庫は、依頼を開いて、コールセンターとやり取りしながら、問い合わせに回答し、返送して、お客様から買取代金の返還を確認したら完了にします。\nお客様は書面を受け取った日から8日間、無条件で契約を解除できます（当社は、郵送の余裕を見て、買取から10日間は商品を販売せずに保管します）。')}</h2>
+    <h2 class="font-bold text-lg">↩ クーリングオフ返品${helpIcon('クーリングオフは、お客様の電話（専用の番号）をコールセンターが受けて、依頼を作ります。倉庫は、依頼を開いて、コールセンターとやり取りしながら、問い合わせに回答し、経理部がお客様からの入金（買取代金の返金）を確かめたら返送します。コールセンターがお客様に発送の連絡をして、完了です。\nお客様は書面を受け取った日から8日間、無条件で契約を解除できます（当社は、郵送の余裕を見て、買取から10日間は商品を販売せずに保管します）。')}</h2>
     ${counts.todo ? `<div class="rounded-lg border-2 border-rose-400 bg-rose-50 p-3 flex flex-wrap items-center gap-3"><b class="text-rose-700 text-lg">未対応の依頼が ${counts.todo} 件あります</b>${helpIcon('未対応は、回答待ち・返送待ち・コールセンターからの未返信のメッセージです。')}<button class="b b-pri !bg-rose-600" data-ret-filter="todo">未対応だけを見る</button></div>` : '<div class="rounded-lg border border-teal-300 bg-teal-50 p-2 text-sm text-teal-700 font-bold">未対応の依頼はありません</div>'}
     <div class="flex flex-wrap items-center gap-2">
       <input class="inp !w-96 max-w-full" data-ret-q placeholder="お客様名・電話番号・商品名・シールNo.・依頼番号・メモで探す" value="${esc(rt.q)}" autocomplete="off" />
@@ -56,8 +64,15 @@ function actionsHtml(r) {
       <div class="text-xs text-rose-700 font-bold">商品があって、お客様へ返送できるか回答してください。${r.expiredCodes?.length ? '期間（10日間）を過ぎた商品を含むので、返送するか個別に判断してください。' : ''}${helpIcon('上の入力欄の内容が、回答のメモとして、やり取りに残ります（「対応できない」場合は、理由の入力が必要です）。')}</div>
       <div class="flex gap-2"><button class="b b-pri" data-inq-ok="${esc(r.id)}">返送できる（準備に進む）</button><button class="b b-sec" data-inq-ng="${esc(r.id)}">対応できない</button></div></div>`;
   }
-  if (r.status === 'requested') return `<div class="flex items-end gap-2"><label class="text-xs font-bold flex-1">返送の追跡番号<input class="inp mt-1 font-normal" data-track="${esc(r.id)}" placeholder="例: 5012-3344-9871" /></label><button class="b b-pri" data-ship="${esc(r.id)}">返送済みにする</button></div>`;
-  if (r.status === 'shipped') return `<div class="flex items-center gap-3"><span class="text-xs">追跡番号 <b>${esc(r.tracking)}</b></span><button class="b b-pri" data-return-done="${esc(r.id)}">代金の返還を確認して完了</button></div>`;
+  const track = `<label class="text-xs font-bold flex-1">返送の追跡番号<input class="inp mt-1 font-normal" data-track="${esc(r.id)}" placeholder="例: 5012-3344-9871" /></label>`;
+  if (r.status === 'requested' && r.paidAt) return `<div class="text-xs text-teal-700 font-bold">経理部が、お客様からの入金を確認しました。返送してください。</div><div class="flex items-end gap-2">${track}<button class="b b-pri" data-ship="${esc(r.id)}">返送済みにする</button></div>`;
+  if (r.status === 'requested') {
+    return `<div class="rounded bg-amber-50 border border-amber-200 p-2 text-xs text-amber-900 font-bold">お客様からの入金（買取代金の返金）を、経理部が確かめるまで、返送しません。${helpIcon('通常は、入金を確かめてから返送します。お客様の事情で、入金の前に先に返す場合だけ、下の「入金前に返却する」を使います（理由が必要です）。入金前に返したものは、入金が確かめられるまで、経理部・コールセンターの画面に「未入金」として出続けます。')}</div>
+    <details class="rounded border p-2"><summary class="text-xs font-bold text-rose-700 cursor-pointer">入金前に返却する（例外）</summary>
+      <div class="space-y-2 mt-2"><label class="text-xs font-bold block">先に返す理由（必須）<input class="inp mt-1 font-normal" data-early="${esc(r.id)}" placeholder="例: お客様が急ぎで必要。入金は今週中の約束（コールセンター 佐藤さん確認）" /></label>
+      <div class="flex items-end gap-2">${track}<button class="b !bg-rose-700 text-white" data-ship="${esc(r.id)}">入金前に返却する</button></div></div></details>`;
+  }
+  if (r.status === 'shipped') return `<div class="text-xs">追跡番号 <b>${esc(r.tracking)}</b>${r.early ? `<div class="mt-1 rounded bg-rose-50 border border-rose-300 p-2 text-rose-800 font-bold">入金前に返却しました（理由: ${esc(r.early.note)}）。${r.paidAt ? '入金は確認済みです。' : 'まだ入金が確認できていません。'}</div>` : ''}<div class="text-slate-500 mt-1">完了は、経理部の入金の確認と、コールセンターの発送の連絡が済んだときです。</div></div>`;
   return '';
 }
 
@@ -67,7 +82,7 @@ function unitLine(r, u) {
 }
 
 function modalHtml(r, unitsByCode, draft) {
-  const [label, cls] = STATUS[r.status];
+  const [label, cls] = statusOf(r);
   return `<div class="fixed inset-0 z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="クーリングオフ依頼の詳細">
     <button class="absolute inset-0 bg-black/50 cursor-default" data-ret-close aria-label="閉じる"></button>
     <div class="relative bg-white rounded-xl shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col">

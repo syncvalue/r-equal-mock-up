@@ -37,7 +37,7 @@ import { createStoreTab } from './storeTab.js';
 import { tabLabel, menuView } from './menu.js';
 import { calendarHtml } from './calendarView.js';
 import { addConfirmCall, closeConfirm, confirmPending } from '../src/confirmCall.js';
-import { loadState as loadWarehouse, saveState as saveWarehouse, requestReturn, addReturnMessage, cooloffContracts, purchaseDays } from '../src/warehouse.js';
+import { loadState as loadWarehouse, saveState as saveWarehouse, requestReturn, addReturnMessage, notifyShipped, shippedUnpaid, cooloffContracts, purchaseDays } from '../src/warehouse.js';
 import { loadMaster } from '../src/warehouseMaster.js';
 import { loadCurrentTrips, tripAreas, tripAwayOf } from '../src/trips.js';
 // 出張中で、そのエリアの訪問を受けられない鑑定士（受けられない理由の出張。なければ null）
@@ -438,12 +438,15 @@ const menuBadges = () => {
   const list = loadReservations();
   const n = list.filter(isTentative).length;
   const rv = list.filter(needsReview).length;
-  const co = loadWarehouse().returns.filter((r) => r.status === 'inquiring').length;
+  const rets = loadWarehouse().returns;
+  const co = rets.filter((r) => r.status === 'inquiring').length;
+  const coNotify = rets.filter((r) => r.status === 'shipped' && !r.notifiedAt).length; // 発送の連絡（電話）待ち
+  const coUnpaid = rets.filter(shippedUnpaid).length; // 入金前に返却して、まだ入金がない
   const call = confirmPending(list, ymdOf(new Date())).length; // 今日、前日確認の連絡をする訪問のうち、まだつながっていないもの
   return {
     calendar: call ? [{ cls: 'bg-rose-600', text: `前日確認 未${call}` }] : [],
     dispatch: [...(n ? [{ cls: 'bg-amber-500', text: `仮確定 ${n}` }] : []), ...(rv ? [{ cls: 'bg-rose-600', text: `変更 ${rv}` }] : [])],
-    cooloff: co ? [{ cls: 'bg-rose-600', text: `回答待ち ${co}` }] : [],
+    cooloff: [...(co ? [{ cls: 'bg-rose-600', text: `回答待ち ${co}` }] : []), ...(coNotify ? [{ cls: 'bg-amber-500', text: `発送連絡 ${coNotify}` }] : []), ...(coUnpaid ? [{ cls: 'bg-rose-600', text: `返却済み未入金 ${coUnpaid}` }] : [])],
   };
 };
 const menuAlert = () => Object.values(menuBadges()).some((b) => b.length);
@@ -701,6 +704,12 @@ document.addEventListener('click', (e) => {
   else if ('coCreate' in d) createCooloff();
   else if (d.coChat) { coChatOpen = coChatOpen.includes(d.coChat) ? coChatOpen.filter((x) => x !== d.coChat) : [...coChatOpen, d.coChat]; renderCooloffParts(); }
   else if (d.coSend) sendCooloffMessage(d.coSend);
+  else if (d.coNotify) {
+    if (!confirm('お客様に、商品を発送したこと（追跡番号）を、電話で伝えましたか？')) return;
+    const r = notifyShipped(loadWarehouse(), d.coNotify, { by: operator });
+    if (r.ok && !saveWarehouse(r.state)) alert('保存できませんでした（容量超過）');
+    render();
+  }
   else if (d.coDay) { coDates = coDates.includes(d.coDay) ? coDates.filter((x) => x !== d.coDay) : [...coDates, d.coDay]; renderCooloffParts(); }
   else if ('coCat' in d) { coCat = d.coCat; renderCooloffParts(); }
   else if ('coClear' in d) { coQ = ''; coDates = []; coCat = ''; coSel = { visitId: '', codes: [] }; render(); }

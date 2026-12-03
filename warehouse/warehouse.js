@@ -6,7 +6,7 @@ import {
   MASTER_KEY, loadMaster, destinationProblem, receiveProblem, warehouseById, warehouseIdOf,
 } from '../src/warehouseMaster.js';
 import {
-  loadState, saveState, buildRows, relabelUnit, replacedCode, listItem, reprice, delist, recall, sell, answerInquiry, isOpenReturn, shipReturn, completeReturn, addReturnMessage, returnAlerts, suggestPrice, scopeState, dateOf,
+  loadState, saveState, buildRows, relabelUnit, replacedCode, listItem, reprice, delist, recall, sell, answerInquiry, isOpenReturn, shipReturnChecked, REFUND_REASONS, addReturnMessage, returnAlerts, suggestPrice, scopeState, dateOf,
 } from '../src/warehouse.js';
 import { loadUnits, saveUnits, receive, receiveCodes, shelfFor, resultMessage, setUnitPhoto, clearUnitPhoto } from '../src/stock.js';
 import { sealColorOfCode } from '../src/stock.js';
@@ -649,15 +649,11 @@ const ACTIONS = {
   ship: (v) => {
     if (!ownsReturn(v)) return;
     const state = loadState();
-    const next = shipReturn(state, v, { tracking: inputBy('data-track', v)?.value, by: staff.name });
-    if (next === state) return alert('追跡番号を入力してください');
-    commit(next);
-  },
-  returnDone: (v) => {
-    if (!ownsReturn(v)) return;
-    if (!confirm('お客様から買取代金の返還を確認できましたか？ 完了すると、この商品は返品済みになります。')) return;
-    const r = completeReturn(loadState(), v, Date.now(), staff.name);
-    if (!r.ok) return alert(REASON_TEXT[r.reason]);
+    const early = inputBy('data-early', v)?.value ?? '';
+    const ret = state.returns.find((r) => r.id === v);
+    if (ret && !ret.paidAt && early.trim() && !confirm('まだ入金が確認できていません。入金の前に、商品をお客様に返却します。よろしいですか？（入金が確かめられるまで、経理部・コールセンターの画面に「未入金」として出続けます）')) return false;
+    const r = shipReturnChecked(state, v, { tracking: inputBy('data-track', v)?.value, early, by: staff.name });
+    if (!r.ok) return alert(REFUND_REASONS[r.reason]);
     commit(r.state);
   },
   sample: () => {

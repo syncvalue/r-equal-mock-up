@@ -205,7 +205,8 @@ export function historyOf({ units, records, returns, transfers = [] }, code) {
     events.push({ at: r.requestedAt, label: '返品受付', detail: `${reasonOf(r.reason).label}${r.requestedBy ? `／${r.requestedBy}` : ''}` });
     if (r.inquiry?.answeredAt) events.push({ at: r.inquiry.answeredAt, label: '倉庫が回答', detail: `${r.inquiry.ok ? '返送できる' : '対応できない'}${r.inquiry.note ? `（${r.inquiry.note}）` : ''}${r.inquiry.answeredBy ? `／${r.inquiry.answeredBy}` : ''}` });
     if (r.shippedAt) events.push({ at: r.shippedAt, label: '返送', detail: `追跡番号 ${r.tracking}${r.shippedBy ? `／${r.shippedBy}` : ''}` });
-    if (r.doneAt) events.push({ at: r.doneAt, label: '返品完了', detail: `買取代金 ${yen(r.refund)} の返還を確認${r.doneBy ? `／${r.doneBy}` : ''}` });
+    if (r.paidAt) events.push({ at: r.paidAt, label: '返金の入金を確認（経理部）', detail: `買取代金 ${yen(r.refund)}${r.paidBy ? `／${r.paidBy}` : ''}` });
+    if (r.doneAt) events.push({ at: r.doneAt, label: '返品完了', detail: `買取代金 ${yen(r.refund)}` });
   });
   return events.sort((a, b) => a.at - b.at);
 }
@@ -405,15 +406,17 @@ export function returnTimeline(ret) {
   const inq = ret.inquiry;
   if (inq?.answeredAt) ev.push({ at: inq.answeredAt, side: 'warehouse', by: inq.answeredBy ?? '', kind: 'answer', text: `${inq.ok ? '返送できます。' : '対応できません。'}${inq.note ?? ''}` });
   if (ret.unavailable?.reason === 'sold') ev.push({ at: ret.unavailable.at, side: 'system', by: '', kind: 'sold', text: '売却済みのため、対応できません。' });
-  if (ret.shippedAt) ev.push({ at: ret.shippedAt, side: 'warehouse', by: ret.shippedBy ?? '', kind: 'ship', text: `返送しました。追跡番号 ${ret.tracking}` });
-  if (ret.doneAt) ev.push({ at: ret.doneAt, side: 'warehouse', by: ret.doneBy ?? '', kind: 'done', text: `お客様から買取代金（${yen(ret.refund)}）の返還を確認しました。完了です。` });
+  if (ret.paidAt) ev.push({ at: ret.paidAt, side: 'system', by: ret.paidBy ?? '', kind: 'paid', text: `経理部が、お客様からの入金（買取代金の返金）を確認しました${ret.paidBy ? `（${ret.paidBy}）` : ''}` });
+  if (ret.shippedAt) ev.push({ at: ret.shippedAt, side: 'warehouse', by: ret.shippedBy ?? '', kind: 'ship', text: `返送しました。追跡番号 ${ret.tracking}${ret.early ? `\n入金の確認の前に返却しました。理由: ${ret.early.note}` : ''}` });
+  if (ret.notifiedAt) ev.push({ at: ret.notifiedAt, side: 'callcenter', by: ret.notifiedBy ?? '', kind: 'notify', text: 'お客様に、発送の連絡（電話）をしました' });
+  if (ret.doneAt) ev.push({ at: ret.doneAt, side: 'system', by: '', kind: 'done', text: `入金の確認・返送・発送の連絡が済みました。完了です（買取代金 ${yen(ret.refund)}）。` });
   (ret.messages ?? []).forEach((m) => ev.push({ at: m.at, side: m.side, by: m.by ?? '', kind: 'message', text: m.text }));
   return ev.map((e, i) => ({ ...e, i })).sort((a, b) => a.at - b.at || a.i - b.i).map(({ i, ...e }) => e);
 }
 
 // 倉庫の未対応の目印: 回答待ち／返送待ち／コールセンターからの未返信のメッセージ（倉庫の最後の対応より新しいもの）
 export function returnAlerts(ret) {
-  const alerts = ret.status === 'inquiring' ? ['回答待ち'] : ret.status === 'requested' ? ['返送待ち'] : [];
+  const alerts = ret.status === 'inquiring' ? ['回答待ち'] : ret.status === 'requested' && ret.paidAt ? ['返送待ち'] : []; // 返送は、経理部が入金を確かめてから（2026-12-03）
   const msgs = ret.messages ?? [];
   const lastCall = Math.max(0, ...msgs.filter((m) => m.side === 'callcenter').map((m) => m.at));
   const lastWh = Math.max(0, ret.inquiry?.answeredAt ?? 0, ret.shippedAt ?? 0, ret.doneAt ?? 0, ...msgs.filter((m) => m.side === 'warehouse').map((m) => m.at));
@@ -444,30 +447,112 @@ export function answerInquiry(state, id, { ok, note = '', at = Date.now(), by = 
   return ok ? patchReturn(state, id, { status: 'requested', inquiry }) : patchReturn(state, id, { status: 'unavailable', inquiry, unavailable: { reason: 'warehouse', note: text, at, ...who('by', by) } });
 }
 
-// 進捗の段階（受電 → 倉庫の回答 → 返送 → 代金の返還）。state: done／current／todo／ng（倉庫が対応できないと答えた）
+// ---- クーリングオフの流れ（2026-12-03）--------------------------------------------------
+// ①受電（コールセンター）→ ②依頼（コールセンター。倉庫が返送できるか回答）→ ③お客様が買取代金を、所定の口座に返金 → ④**入金の確認（経理部）**
+// → ⑤返送の準備・発送（倉庫）→ ⑥お客様へ発送の連絡（コールセンター。電話）→ ⑦完了。
+// 入金の前に、先に商品を返すこともある（入金前の返却。理由を残す）。そのときは、入金を確実に確かめられるよう、経理部・コールセンターの画面に「未入金のまま返却済み」を出し続ける（取りっぱぐれを防ぐ）。
+// 完了は、入金の確認・返送・発送の連絡が、すべて済んだとき（順番は問わない。settle）。以前は「倉庫が代金の返還を確かめて完了」だった（2026-12-03 に変更）。
+
+// 進捗の段階。state: done／current／todo／ng（倉庫が対応できないと答えた）／alert（入金前に返却して、まだ入金がない）
 export function returnSteps(ret) {
-  const asked = ret.status === 'inquiring';
   const ng = ret.status === 'unavailable';
-  const rank = { inquiring: 1, requested: 2, shipped: 3, done: 4, unavailable: 1 }[ret.status] ?? 1;
-  const mark = (i) => (i < rank ? 'done' : i === rank && !ng ? 'current' : 'todo');
+  const asked = ret.status === 'inquiring';
+  if (ng || asked) return ['受電・依頼', '倉庫の回答', '入金の確認', '返送', '発送の連絡'].map((label, i) => ({ label, state: i === 0 ? 'done' : i === 1 ? (ng ? 'ng' : 'current') : 'todo' }));
+  const shipped = Boolean(ret.shippedAt);
+  const paid = Boolean(ret.paidAt);
   return [
     { label: '受電・依頼', state: 'done' },
-    { label: '倉庫の回答', state: ng ? 'ng' : asked ? 'current' : 'done' },
-    { label: '返送', state: ng ? 'todo' : mark(2) },
-    { label: '代金の返還', state: ng ? 'todo' : mark(3) },
+    { label: '倉庫の回答', state: 'done' },
+    { label: '入金の確認', state: paid ? 'done' : shipped ? 'alert' : 'current' },
+    { label: '返送', state: shipped ? 'done' : paid ? 'current' : 'todo' },
+    { label: '発送の連絡', state: ret.notifiedAt ? 'done' : shipped ? 'current' : 'todo' },
   ];
 }
 
-// 返送した（追跡番号を記録）
-export function shipReturn(state, id, { tracking, at = Date.now(), by = '' }) {
+// 入金・返送・発送の連絡が、すべて済んだら完了にする
+function settle(r) {
+  if (r.status !== 'shipped' || !r.paidAt || !r.notifiedAt) return r;
+  const last = [[r.paidAt, r.paidBy], [r.notifiedAt, r.notifiedBy], [r.shippedAt, r.shippedBy]].sort((a, b) => b[0] - a[0])[0];
+  return { ...r, status: 'done', doneAt: last[0], ...who('doneBy', last[1] ?? '') };
+}
+const patchSettle = (state, id, patch) => ({ ...state, returns: state.returns.map((r) => (r.id === id ? settle({ ...r, ...patch }) : r)) });
+
+// 入金を待っているか（倉庫が返送できると答えたあと、経理部が入金を確かめるまで）
+export const awaitingRefund = (r) => ['requested', 'shipped'].includes(r.status) && !r.paidAt;
+// 入金前に返却して、まだ入金がない（取りっぱぐれに注意）
+export const shippedUnpaid = (r) => r.status === 'shipped' && !r.paidAt;
+
+// 返送した（追跡番号を記録）。入金の確認の前なら「入金前の返却」として、理由（early）が必要。reason: noTracking／notRequested／noEarlyNote
+export function shipReturnChecked(state, id, { tracking, early = '', at = Date.now(), by = '' }) {
   const t = String(tracking ?? '').trim();
   const ret = state.returns.find((r) => r.id === id);
-  return t && ret?.status === 'requested' ? patchReturn(state, id, { status: 'shipped', tracking: t, shippedAt: at, ...who('shippedBy', by) }) : state;
+  if (ret?.status !== 'requested') return fail(state, 'notRequested');
+  if (!t) return fail(state, 'noTracking');
+  if (!ret.paidAt && !String(early).trim()) return fail(state, 'noEarlyNote');
+  const earlyRec = ret.paidAt ? {} : { early: { note: String(early).trim(), at, ...who('by', by) } };
+  return { ok: true, state: patchSettle(state, id, { status: 'shipped', tracking: t, shippedAt: at, ...who('shippedBy', by), ...earlyRec }) };
+}
+// 返送した（以前からの形。入金前なら、理由なしの「入金前の返却」として記録する）。変えられなければ、元の state
+export function shipReturn(state, id, { tracking, early = '', at = Date.now(), by = '' }) {
+  const ret = state.returns.find((r) => r.id === id);
+  const r = shipReturnChecked(state, id, { tracking, early: early || (ret?.paidAt ? '' : '（理由の記録なし）'), at, by });
+  return r.ok ? r.state : state;
 }
 
-// お客様から買取代金の返還を確認して完了。返送前には完了できない
+// 入金の確認（経理部）。お客様は契約全体の買取代金を返金するので、同じ契約（groupId）の依頼を、まとめて入金済みにする。
+// 同じ契約に、倉庫の回答待ちの依頼が残っているときは、まだ確かめられない（金額が決まらない）。reason: notPayable／waitingAnswer
+export function confirmRefund(state, id, { at = Date.now(), by = '' } = {}) {
+  const ret = state.returns.find((r) => r.id === id);
+  if (!ret || !awaitingRefund(ret)) return fail(state, 'notPayable');
+  const key = ret.groupId ?? ret.id;
+  const group = state.returns.filter((r) => (r.groupId ?? r.id) === key);
+  if (group.some((r) => r.status === 'inquiring')) return fail(state, 'waitingAnswer');
+  return { ok: true, state: { ...state, returns: state.returns.map((r) => ((r.groupId ?? r.id) === key && awaitingRefund(r) ? settle({ ...r, paidAt: at, ...who('paidBy', by) }) : r)) } };
+}
+// 入金の確認を取り消す（経理部の押し間違い。完了したものは、返送済みに戻る）
+export function undoRefund(state, id) {
+  const ret = state.returns.find((r) => r.id === id);
+  if (!ret?.paidAt) return state;
+  const key = ret.groupId ?? ret.id;
+  return { ...state, returns: state.returns.map((r) => ((r.groupId ?? r.id) === key && r.paidAt ? { ...r, paidAt: null, paidBy: undefined, ...(r.status === 'done' ? { status: 'shipped', doneAt: null, doneBy: undefined } : {}) } : r)) };
+}
+
+// お客様へ発送の連絡（コールセンター。電話）をした。返送の後だけ。reason: notShipped
+export function notifyShipped(state, id, { at = Date.now(), by = '' } = {}) {
+  const ret = state.returns.find((r) => r.id === id);
+  if (ret?.status !== 'shipped' || ret.notifiedAt) return fail(state, 'notShipped');
+  return { ok: true, state: patchSettle(state, id, { notifiedAt: at, ...who('notifiedBy', by) }) };
+}
+
+// 以前の「完了」（倉庫が代金の返還を確かめる）は、入金の確認（経理部）と発送の連絡（コールセンター）に分けた。
+// テスト・見本のために残す: 入金の確認と発送の連絡を、まとめて記録する
 export function completeReturn(state, id, at = Date.now(), by = '') {
   const ret = state.returns.find((r) => r.id === id);
   if (ret?.status !== 'shipped') return fail(state, 'notShipped');
-  return { ok: true, state: patchReturn(state, id, { status: 'done', doneAt: at, ...who('doneBy', by) }) };
+  let s = ret.paidAt ? state : confirmRefund(state, id, { at, by }).state;
+  s = notifyShipped(s, id, { at, by }).state;
+  return { ok: true, state: s };
 }
+
+// 経理部の一覧: 契約（groupId）ごとの、クーリングオフの返金。対象は、倉庫が返送できると答えた依頼がある契約。
+// 未入金のまま返却済み（取りっぱぐれに注意）→ 入金待ち → 入金済み の順
+export function refundRows(returns, units = [], now = Date.now()) {
+  const byCode = new Map(units.map((u) => [u.code, u]));
+  const groups = new Map();
+  returns.filter((r) => ['requested', 'shipped', 'done', 'inquiring'].includes(r.status)).forEach((r) => { const k = r.groupId ?? r.id; groups.set(k, [...(groups.get(k) ?? []), r]); });
+  return [...groups.entries()].map(([key, rets]) => {
+    const live = rets.filter((r) => r.status !== 'inquiring');
+    if (!live.length) return null;
+    const unpaid = live.filter((r) => !r.paidAt);
+    const early = live.filter(shippedUnpaid);
+    const firstShip = Math.min(...early.map((r) => r.shippedAt));
+    return {
+      key, id: live[0].id, customerName: live[0].customerName, phone: live[0].phone ?? '', requestedAt: live[0].requestedAt, reason: live[0].reason,
+      amount: live.reduce((n, r) => n + r.refund, 0), codes: live.flatMap((r) => r.codes), names: live.flatMap((r) => r.codes.map((c) => byCode.get(c)?.name ?? c)),
+      paid: !unpaid.length, paidAt: live.find((r) => r.paidAt)?.paidAt ?? null, paidBy: live.find((r) => r.paidAt)?.paidBy ?? '',
+      waitingAnswer: rets.some((r) => r.status === 'inquiring'), shipped: live.every((r) => r.shippedAt), early: early.length > 0,
+      earlyNote: early[0]?.early?.note ?? '', earlyDays: early.length ? Math.floor((now - firstShip) / 86400000) : null, done: live.every((r) => r.status === 'done'),
+    };
+  }).filter(Boolean).sort((a, b) => Number(b.early) - Number(a.early) || Number(a.paid) - Number(b.paid) || (a.paid ? (b.paidAt ?? 0) - (a.paidAt ?? 0) : a.requestedAt - b.requestedAt));
+}
+export const REFUND_REASONS = { notPayable: '入金を待っている依頼ではありません', waitingAnswer: '同じ契約に、倉庫の回答待ちの依頼があります（金額が決まってから確かめてください）', noTracking: '追跡番号を入力してください', notRequested: '返送の準備中ではありません', noEarlyNote: 'まだ入金が確認できていません。先に返却する場合は、理由を入力してください', notShipped: '返送の後に連絡します' };

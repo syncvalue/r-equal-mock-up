@@ -18,8 +18,10 @@ import { loadRequests, accountingTurn, postAdv, markAdvRead } from '../src/advan
 import { fixedTab, shiftMonth, fixedRows } from './fixedTab.js';
 import { weeklyTab } from './weeklyTab.js';
 import { receiptTab } from './receiptTab.js';
+import { refundTab } from './refundTab.js';
 import { loadBoard, saveBoard, demoBoard, reloadSites, LISTING_KEY } from '../src/listingBoard.js';
-import { loadState, buildRows } from '../src/warehouse.js';
+import { loadState, saveState as saveWarehouse, buildRows, refundRows, confirmRefund, undoRefund, REFUND_REASONS } from '../src/warehouse.js';
+import { RETURN_KEY } from '../src/store.js';
 import { loadMaster } from '../src/warehouseMaster.js';
 import { seedSample as seedWarehouse } from '../src/warehouseSample.js';
 import { SALE_PAY_KEY, loadSalePayments, saveSalePayments, receiptRows, receiptCounts, markReceived, undoReceived, demoPayments } from '../src/salePayment.js';
@@ -46,7 +48,7 @@ const st = {
   office: AREAS.some((a) => a.id === pref('rq-mock-acc-office', '')) ? pref('rq-mock-acc-office', '') : '', // 絞り込み中の営業所（空は全営業所）
   ledger: loadLedger(), selDay: null, selUser: null,
   led: blank.led(), pay: blank.pay(), fix: blank.fix(), returning: null, chatModal: null,
-  claimFilter: 'pending', claimUser: null, receipt: { filter: 'unpaid', site: '', from: '', to: '' }, chat: { text: '' }, calOpen: false, zoom: null, openPurchase: [], calMonth: shiftDate(today(), -1).slice(0, 7), checkDate: shiftDate(today(), -1), month: today().slice(0, 7), week: weekStart(today()),
+  claimFilter: 'pending', claimUser: null, receipt: { filter: 'unpaid', site: '', from: '', to: '' }, refund: 'unpaid', chat: { text: '' }, calOpen: false, zoom: null, openPurchase: [], calMonth: shiftDate(today(), -1).slice(0, 7), checkDate: shiftDate(today(), -1), month: today().slice(0, 7), week: weekStart(today()),
 };
 let dirty = false; // 入力中に届いた更新を、入力完了後に反映するためのフラグ
 
@@ -56,7 +58,7 @@ const officeOf = (userId) => areaById(areaOfUser(userId))?.name.replace('エリ�
 const withOffice = (u) => `${u.name}（${officeOf(u.id)}）`;
 const ctx = { st, scoped, scopedIds, officeOf, withOffice, today };
 const FILTERED_TABS = ['claims', 'balance']; // 営業所での絞り込みが効く画面（鑑定士の記録がある画面）
-const VIEWS = { balance: balanceTab, claims: claimsTab, fixed: fixedTab, weekly: weeklyTab, receipt: (c) => receiptTab(c, receipts()) };
+const VIEWS = { balance: balanceTab, claims: claimsTab, fixed: fixedTab, weekly: weeklyTab, receipt: (c) => receiptTab(c, receipts()), refund: (c) => refundTab(c, refunds()) };
 
 // ---- 入金管理: 落札済みの商品（倉庫・物流の出品の記録）。まだ記録がなければ、倉庫・物流と同じ見本を作る ----
 function saleBoard() {
@@ -73,6 +75,12 @@ function salePayments(board) {
   const demo = demoPayments(board);
   saveSalePayments(demo);
   return demo;
+}
+// クーリングオフの返金（倉庫・物流の返品の依頼から）
+function refunds() {
+  seedWarehouse();
+  const s = loadState();
+  return refundRows(s.returns, s.units);
 }
 function receipts() {
   reloadSites();
@@ -94,7 +102,8 @@ function render() {
   const balls = acctBalls(ctx);
   const advPending = accountingTurn(loadRequests(), loadChats(), scopedIds()).length; // 鑑定士からの補充の依頼（経理部の番）
   const unpaid = receiptCounts(receipts()).unpaid; // 未入金の落札済み商品
-  const badges = { balance: pending + advPending, claims: balls.length, receipt: unpaid };
+  const refundUnpaid = refunds().filter((r) => !r.paid).length; // クーリングオフの返金の未入金
+  const badges = { balance: pending + advPending, claims: balls.length, receipt: unpaid, refund: refundUnpaid };
   document.title = `${balls.length + advPending ? `(${balls.length + advPending}) ` : ''}経理部`; // タブを見るだけで、対応待ちに気づけるように
   const filter = FILTERED_TABS.includes(st.tab)
     ? `<label class="text-xs font-bold">営業所 <select class="rounded bg-white/20 text-white px-1 py-0.5 font-bold" data-office><option class="text-slate-900" value="">全営業所（${USERS.length}人）</option>${AREAS.map((a) => `<option class="text-slate-900" value="${a.id}" ${st.office === a.id ? 'selected' : ''}>${esc(a.name.replace('エリア', ''))}（${officeUsers(USERS, a.id, areaOfUser).length}人）</option>`).join('')}</select></label>` : '';
@@ -154,6 +163,18 @@ const ACTIONS = {
   ledAdd: addLedger,
   payAdd: addPay,
   payDone: (d) => markPaid(d.payDone),
+  refundFilter: (d) => { st.refund = d.refundFilter; },
+  refundDone: (d) => {
+    const r = refunds().find((x) => x.id === d.refundDone);
+    if (!r || !confirm(`${r.customerName} 様からの入金 ${r.amount.toLocaleString('ja-JP')}円 を、口座で確かめましたか？\n入金済みにします${r.shipped ? '' : '（倉庫が返送します）'}。`)) return false;
+    const x = confirmRefund(loadState(), r.id, { by: BY });
+    if (!x.ok) return alert(REFUND_REASONS[x.reason]);
+    if (!saveWarehouse(x.state)) return alert('保存できませんでした（容量超過）');
+  },
+  refundUndo: (d) => {
+    if (!confirm('入金の確認を取り消して、未入金に戻します。よろしいですか？')) return false;
+    saveWarehouse(undoRefund(loadState(), d.refundUndo));
+  },
   receiptFilter: (d) => { st.receipt = { ...st.receipt, filter: d.receiptFilter }; },
   receiptClear: () => { st.receipt = { ...st.receipt, site: '', from: '', to: '' }; },
   receiptDone: (d) => {
@@ -274,7 +295,7 @@ document.addEventListener('change', (e) => {
 // 鑑定士側（タブレット）などの更新を即時反映。入力中なら、入力欄から離れたときに反映する
 const isEditing = () => Boolean(document.activeElement?.dataset?.f);
 window.addEventListener('storage', (e) => {
-  if (![WORKDAY_KEY, DEPOSIT_KEY, CUSTOMER_PAY_KEY, LEDGER_KEY, FIXED_KEY, DAILY_CHECK_KEY, ITEM_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY, LISTING_KEY, SALE_PAY_KEY].includes(e.key)) return;
+  if (![WORKDAY_KEY, DEPOSIT_KEY, CUSTOMER_PAY_KEY, LEDGER_KEY, FIXED_KEY, DAILY_CHECK_KEY, ITEM_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY, LISTING_KEY, SALE_PAY_KEY, RETURN_KEY].includes(e.key)) return;
   if (isEditing()) dirty = true;
   else render();
 });

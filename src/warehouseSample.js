@@ -136,11 +136,13 @@ export function buildSample(now = Date.now()) {
     // 返品（クーリングオフ）: 期間内に受付 → 返送 → 完了
     (s) => W.requestReturn(s, { master: MASTER, customerName: '岡本 優', phone: '090-3456-7788', codes: [code(15)], reason: 'regret', at: at(8, 11), by: CO_OPERATOR }),
     (s) => W.answerInquiry(s, s.returns[0].id, { ok: true, note: '在庫にあります', at: at(8, 13), by: staffOfWh('W-FUKUOKA') }),
+    (s) => W.confirmRefund(s, s.returns[0].id, { at: at(7, 10), by: '経理部' }).state, // 入金の確認（経理部）→ 返送 → 発送の連絡 → 完了（2026-12-03）
     (s) => W.shipReturn(s, s.returns[0].id, { tracking: '5012-3344-9871', at: at(7, 14) }),
-    (s) => W.completeReturn(s, s.returns[0].id, at(6, 10)),
+    (s) => W.notifyShipped(s, s.returns[0].id, { at: at(6, 10), by: CO_OPERATOR }).state,
     (s) => W.requestReturn(s, { master: MASTER, customerName: '斎藤 清', phone: '080-2211-9034', codes: [code(16)], reason: 'price', memo: '他社の見積もりのほうが高かったとのこと', at: at(5, 10), by: CO_OPERATOR }),
     (s) => W.answerInquiry(s, s.returns[0].id, { ok: true, at: at(5, 13), by: staffOfWh('W-KANTO') }),
-    (s) => W.shipReturn(s, s.returns[0].id, { tracking: '5012-3344-2210', at: at(4, 15) }),
+    (s) => W.shipReturn(s, s.returns[0].id, { tracking: '5012-3344-2210', early: 'お客様が急ぎで必要とのこと（入金は今週中の約束）', at: at(4, 15) }), // 入金前の返却（まだ入金がない。取りっぱぐれの見本）
+    (s) => W.notifyShipped(s, s.returns[0].id, { at: at(4, 17), by: CO_OPERATOR }).state,
     // 倉庫間の移動: エルメス ケリーは関東倉庫に移動して受取済み、コーチ ショルダーは輸送中
     (s) => T.sendTransfer(s, MASTER, { fromId: 'W-OSAKA', toId: 'W-KANTO', codes: [code(25)], by: staffOfWh('W-OSAKA'), at: at(7) }),
     (s) => T.receiveTransfer(s, MASTER, s.transfers[0].id, { receiverWarehouseId: 'W-KANTO', location: 'A棚（バッグ・小物）', by: staffOfWh('W-KANTO'), at: at(5) }),

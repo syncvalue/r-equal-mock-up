@@ -1,11 +1,11 @@
 // コールセンター「クーリングオフ」タブの表示。クーリングオフ専用の番号を受けたオペレーターが、商品を探して状態を確認し、依頼を作って、進捗を管理する。
 import { modalBadgeHtml } from '../src/screenIds.js';
-import { RETURN_REASONS, reasonOf, isOpenReturn } from '../src/warehouse.js';
+import { RETURN_REASONS, reasonOf, isOpenReturn, shippedUnpaid } from '../src/warehouse.js';
 import { yen, esc } from '../src/format.js';
 import { helpIcon } from '../src/help.js';
 import { badge, md, mdw, mdTime } from '../warehouse/ui.js';
 import { photoOf } from '../src/image.js';
-import { STATUS, stepsHtml } from '../warehouse/returnTab.js';
+import { statusOf, stepsHtml } from '../warehouse/returnTab.js';
 import { bubblesHtml, messageBoxHtml } from '../warehouse/returnChat.js';
 
 // 依頼を作れなかった商品の理由
@@ -94,7 +94,7 @@ export function formHtml(contracts, sel, form) {
 }
 
 function requestCard(r, unitsByCode, chat) {
-  const [label, cls] = STATUS[r.status];
+  const [label, cls] = statusOf(r);
   const inq = r.inquiry;
   return `<div class="rounded-lg border bg-white p-3 space-y-1.5 text-sm">
     <div class="flex flex-wrap items-center gap-2"><b class="text-base">${esc(r.customerName)} 様</b>${badge(cls, label)}<span class="text-xs text-slate-500">受電 ${mdTime(r.requestedAt)}${r.requestedBy ? `（${esc(r.requestedBy)}）` : ''}${r.phone ? `／${esc(r.phone)}` : ''}／${esc(reasonOf(r.reason).label)}</span></div>
@@ -104,8 +104,11 @@ function requestCard(r, unitsByCode, chat) {
     ${inq?.answeredAt ? `<div class="text-xs">倉庫の回答: <b>${inq.ok ? '返送できる' : '対応できない'}</b>${inq.note ? `（${esc(inq.note)}）` : ''}／${mdTime(inq.answeredAt)}${inq.answeredBy ? `・${esc(inq.answeredBy)}` : ''}</div>` : ''}
     ${r.status === 'inquiring' ? '<div class="text-xs text-rose-700">倉庫の回答を待っています。回答が来たら、お客様に返送の予定をお伝えください。</div>' : ''}
     ${r.status === 'unavailable' ? `<div class="text-xs rounded bg-slate-50 p-2">${r.unavailable.reason === 'sold' ? '売却済みのため、対応できません。お客様にお伝えください。' : `対応できません。お客様にお伝えください。${r.unavailable.note ? `（${esc(r.unavailable.note)}）` : ''}`}</div>` : ''}
-    ${r.status === 'shipped' ? `<div class="text-xs">返送の追跡番号 <b>${esc(r.tracking)}</b>（${mdTime(r.shippedAt)}）。お客様の手元に届いたら、買取代金の返還をお願いします。</div>` : ''}
-    ${r.status === 'done' ? `<div class="text-xs text-slate-500">${mdTime(r.doneAt)} 完了（商品が戻り、返金も済みました）</div>` : ''}
+    ${r.status === 'requested' && !r.paidAt ? '<div class="text-xs text-amber-800">お客様からの入金（買取代金の返金。所定の口座）を、経理部が確かめるのを待っています。入金を確かめたら、倉庫が返送します。</div>' : ''}
+    ${r.status === 'requested' && r.paidAt ? `<div class="text-xs text-teal-700">経理部が入金を確認しました（${mdTime(r.paidAt)}）。倉庫が返送の準備をしています。</div>` : ''}
+    ${shippedUnpaid(r) ? `<div class="text-xs rounded bg-rose-50 border-2 border-rose-400 p-2 text-rose-800 font-bold">入金前に返却しました（${mdTime(r.shippedAt)}。${Math.floor((Date.now() - r.shippedAt) / 86400000)}日経過）。まだ入金が確認できていません。お客様に、入金のお願いをしてください。${r.early?.note ? `<div class="font-normal">先に返した理由: ${esc(r.early.note)}</div>` : ''}</div>` : ''}
+    ${r.status === 'shipped' ? `<div class="text-xs">返送の追跡番号 <b>${esc(r.tracking)}</b>（${mdTime(r.shippedAt)}）。${r.notifiedAt ? `お客様に発送の連絡をしました（${mdTime(r.notifiedAt)}${r.notifiedBy ? `・${esc(r.notifiedBy)}` : ''}）。` : '<b class="text-rose-700">お客様に、発送の連絡（電話）をしてください。</b>'}</div>${r.notifiedAt ? '' : `<button class="b b-pri !min-h-0 !py-1 text-sm" data-co-notify="${esc(r.id)}">発送の連絡をした（電話）</button>`}` : ''}
+    ${r.status === 'done' ? `<div class="text-xs text-slate-500">${mdTime(r.doneAt)} 完了（入金の確認・返送・発送の連絡が済みました）</div>` : ''}
     <div class="pt-1 border-t"><button class="text-xs font-bold text-teal-700 underline" data-co-chat="${esc(r.id)}" aria-expanded="${chat.open.includes(r.id)}">${chat.open.includes(r.id) ? '▼' : '▶'} 倉庫とのやり取り（${(r.messages ?? []).length}件のメッセージ）</button>
       ${chat.open.includes(r.id) ? `<div class="mt-1 space-y-2"><div class="space-y-2 max-h-60 overflow-y-auto rounded border bg-slate-50 p-2">${bubblesHtml(r)}</div>${messageBoxHtml(r.id, chat.draft[r.id], { msg: 'co-msg', send: 'co-send' })}</div>` : ''}</div>
     ${r.status !== 'unavailable' ? `<div class="text-xs">お客様から返していただく買取代金 <b>${yen(r.refund)}</b>${r.groupRefund && r.groupRefund !== r.refund ? `（同じ契約の合計 ${yen(r.groupRefund)}）` : ''}</div>` : ''}
@@ -127,7 +130,7 @@ export function cooloffPage({ q, filtersInner, resultsInner, formInner, progress
   return `<div class="grid grid-cols-[minmax(30rem,42rem)_1fr] grid-rows-[minmax(0,1fr)] gap-4 p-4 overflow-hidden h-[calc(100vh-52px)]">
     <section class="space-y-3 overflow-y-auto pr-1">
       <div class="rounded-xl border bg-white p-3 space-y-2">
-        <div class="font-bold">クーリングオフの受電${helpIcon('専用の番号に電話が入ったら、お客様の手がかりで商品を探し、写真を見ながら「これですか」と確認して、依頼を作ります。\n依頼は倉庫に届き、倉庫が回答・返送します。')}</div>
+        <div class="font-bold">クーリングオフの受電${helpIcon('専用の番号に電話が入ったら、お客様の手がかりで商品を探し、写真を見ながら「これですか」と確認して、依頼を作ります。\n依頼は倉庫に届き、倉庫が回答します。お客様には、買取代金を所定の口座に返金していただき、経理部が入金を確かめたら、倉庫が返送します。返送したら、お客様に発送の連絡（電話）をして、完了です。')}</div>
         <label class="text-xs font-bold block">お名前・電話番号・商品名・商品の種類・シールNo.${helpIcon('空白やハイフンは気にしなくて大丈夫です。')}<input class="inp mt-0.5 font-normal" data-co-q value="${esc(q)}" placeholder="例: 山田、090-1234-5678、時計、ロレックス" /></label>
       </div>
       <div id="co-filters">${filtersInner}</div>

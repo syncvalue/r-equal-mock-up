@@ -181,18 +181,30 @@ test('返品: 返送済み（追跡番号）→ 完了（代金の返還を確�
   assert.equal(W.requestReturn(done.state, { customerName: '山田 花子', codes: ['A'], reason: 'price', at: NOW }).rejected[0].reason, 'returned');
 });
 
-test('進捗: 依頼の状態ごとに、受電 → 倉庫の回答 → 返送 → 代金の返還 の段階と、いまの段階を返す', () => {
+test('進捗: 受電 → 倉庫の回答 → 入金の確認（経理部）→ 返送 → 発送の連絡。入金前に返却したら、入金の確認が警告になる（2026-12-03）', () => {
   const r = W.requestReturn(state([unit('A', 3)]), { customerName: '山田 花子', codes: ['A'], reason: 'price', at: NOW, by: '受付 太郎' });
   const label = (steps) => steps.map((x) => `${x.label}:${x.state}`).join(' ');
-  assert.equal(label(W.returnSteps(r.ret)), '受電・依頼:done 倉庫の回答:current 返送:todo 代金の返還:todo');
+  assert.equal(label(W.returnSteps(r.ret)), '受電・依頼:done 倉庫の回答:current 入金の確認:todo 返送:todo 発送の連絡:todo');
   const asked = W.answerInquiry(r.state, r.ret.id, { ok: true, at: NOW });
-  assert.equal(label(W.returnSteps(asked.returns[0])), '受電・依頼:done 倉庫の回答:done 返送:current 代金の返還:todo');
-  const shipped = W.shipReturn(asked, r.ret.id, { tracking: '1', at: NOW });
-  assert.equal(label(W.returnSteps(shipped.returns[0])), '受電・依頼:done 倉庫の回答:done 返送:done 代金の返還:current');
-  const done = W.completeReturn(shipped, r.ret.id, NOW).state;
-  assert.equal(label(W.returnSteps(done.returns[0])), '受電・依頼:done 倉庫の回答:done 返送:done 代金の返還:done');
+  assert.equal(label(W.returnSteps(asked.returns[0])), '受電・依頼:done 倉庫の回答:done 入金の確認:current 返送:todo 発送の連絡:todo');
+  assert.equal(W.shipReturnChecked(asked, r.ret.id, { tracking: '1', at: NOW }).reason, 'noEarlyNote'); // 入金前の返却は、理由が必要
+  const paid = W.confirmRefund(asked, r.ret.id, { at: NOW, by: '経理部' }).state;
+  assert.equal(label(W.returnSteps(paid.returns[0])), '受電・依頼:done 倉庫の回答:done 入金の確認:done 返送:current 発送の連絡:todo');
+  assert.deepEqual(W.returnAlerts(paid.returns[0]), ['返送待ち']);
+  const shipped = W.shipReturnChecked(paid, r.ret.id, { tracking: '1', at: NOW }).state;
+  assert.equal(shipped.returns[0].early, undefined);
+  assert.equal(label(W.returnSteps(shipped.returns[0])), '受電・依頼:done 倉庫の回答:done 入金の確認:done 返送:done 発送の連絡:current');
+  const done = W.notifyShipped(shipped, r.ret.id, { at: NOW, by: '佐藤' }).state;
+  assert.equal(done.returns[0].status, 'done');
+  const early = W.shipReturnChecked(asked, r.ret.id, { tracking: '1', early: '急ぎ', at: NOW }).state;
+  assert.equal(label(W.returnSteps(early.returns[0])), '受電・依頼:done 倉庫の回答:done 入金の確認:alert 返送:done 発送の連絡:current');
+  assert.equal(W.shippedUnpaid(early.returns[0]), true);
+  const notified = W.notifyShipped(early, r.ret.id, { at: NOW }).state;
+  assert.equal(notified.returns[0].status, 'shipped'); // 入金がないうちは、完了しない
+  assert.equal(W.refundRows(notified.returns)[0].early, true);
+  assert.equal(W.confirmRefund(notified, r.ret.id, { at: NOW + 1 }).state.returns[0].status, 'done');
   const ng = W.answerInquiry(r.state, r.ret.id, { ok: false, note: '不可', at: NOW });
-  assert.equal(label(W.returnSteps(ng.returns[0])), '受電・依頼:done 倉庫の回答:ng 返送:todo 代金の返還:todo');
+  assert.equal(label(W.returnSteps(ng.returns[0])), '受電・依頼:done 倉庫の回答:ng 入金の確認:todo 返送:todo 発送の連絡:todo');
   assert.deepEqual(['inquiring', 'requested', 'shipped'].map((x) => W.isOpenReturn({ status: x })), [true, true, true]);
   assert.deepEqual(['done', 'unavailable'].map((x) => W.isOpenReturn({ status: x })), [false, false]);
 });
@@ -210,13 +222,13 @@ test('やり取り（チャット）: 受電 → 倉庫の回答 → 返送 → 
   s = W.shipReturn(s, id, { tracking: '1234-5678', at: NOW + 4000, by: '藤田 結衣' });
   s = W.completeReturn(s, id, NOW + 5000, '小川 直樹').state;
   const t = W.returnTimeline(s.returns[0]);
-  assert.deepEqual(t.map((m) => m.side), ['callcenter', 'warehouse', 'warehouse', 'callcenter', 'warehouse', 'warehouse']);
-  assert.deepEqual(t.map((m) => m.by), ['佐藤', '藤田 結衣', '藤田 結衣', '佐藤', '藤田 結衣', '小川 直樹']);
+  assert.deepEqual(t.map((m) => m.side), ['callcenter', 'warehouse', 'warehouse', 'callcenter', 'warehouse', 'system', 'callcenter', 'system']); // 返送（入金前）→ 入金の確認 → 発送の連絡 → 完了
+  assert.deepEqual(t.map((m) => m.by), ['佐藤', '藤田 結衣', '藤田 結衣', '佐藤', '藤田 結衣', '小川 直樹', '小川 直樹', '']);
   assert.ok(t[0].text.includes('2点') && t[0].text.includes('090-1111-2222') && t[0].text.includes('返送先は自宅') && t[0].text.includes('金額に納得できない'));
   assert.equal(t[1].text, '在庫を確認します'); // 前後の空白は取る
   assert.ok(t[2].text.includes('返送できます') && t[2].text.includes('棚にあります'));
   assert.ok(t[4].text.includes('1234-5678'));
-  assert.ok(t[5].text.includes('返還を確認') && t[5].text.includes('20,000'));
+  assert.ok(t[5].text.includes('入金') && t[7].text.includes('完了') && t[7].text.includes('20,000'));
   assert.ok(t.every((m, i) => i === 0 || t[i - 1].at <= m.at));
 });
 
@@ -247,6 +259,8 @@ test('未対応の目印: 回答待ち・返送待ち・コールセンターか
   const { id, s0 } = flow();
   assert.deepEqual(W.returnAlerts(s0.returns[0]), ['回答待ち']);
   let s = W.answerInquiry(s0, id, { ok: true, at: NOW + 1 });
+  assert.deepEqual(W.returnAlerts(s.returns[0]), []); // 経理部の入金の確認待ち（倉庫がすることはない。2026-12-03）
+  s = W.confirmRefund(s, id, { at: NOW + 1 }).state;
   assert.deepEqual(W.returnAlerts(s.returns[0]), ['返送待ち']);
   s = W.shipReturn(s, id, { tracking: '1', at: NOW + 2 });
   assert.deepEqual(W.returnAlerts(s.returns[0]), []); // お客様の返金待ち（倉庫がすることはない）
@@ -260,7 +274,7 @@ test('未対応の目印: 回答待ち・返送待ち・コールセンターか
   assert.deepEqual(W.returnAlerts(ng.returns[0]), []);
   const both = W.addReturnMessage(s0, id, { side: 'callcenter', text: '急ぎです', by: '佐藤', at: NOW + 1 });
   assert.deepEqual(W.returnAlerts(both.returns[0]), ['回答待ち', '未返信のメッセージ']);
-  assert.deepEqual(W.returnAlerts(W.answerInquiry(both, id, { ok: true, at: NOW + 2 }).returns[0]), ['返送待ち']); // 回答すれば、メッセージにも応えたことになる
+  assert.deepEqual(W.returnAlerts(W.answerInquiry(both, id, { ok: true, at: NOW + 2 }).returns[0]), []); // 回答すれば、メッセージにも応えたことになる（返送は、入金の確認の後）
 });
 
 test('依頼の一覧: キーワード（お客様名・電話番号・商品名・シールNo.・理由・メモ・依頼番号）と状態で絞る。未対応を先に、新しい順', () => {

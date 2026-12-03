@@ -158,6 +158,7 @@ export const SCREENS = [
     ['03', '週間収支', 'tab'],
     ['04', '固定費（メニューには出ない）', 'tab'],
     ['05', '入金管理', 'tab'],
+    ['06', 'クーリングオフの返金', 'tab'],
     ['M01', 'メニュー', 'overlay'],
     ['M02', '鑑定士とのやり取り（経費・補充）', 'modal'],
     ['M03', '画像の拡大（領収書・写真）', 'modal'],
@@ -219,7 +220,7 @@ export function ccScreenId({ tab, bodyStage, editId, done, mapAddress, cvMode } 
 export const masterScreenId = (tab) => ({ employees: 'MST-01', departments: 'MST-02', offices: 'MST-03', trips: 'MST-04', stores: 'MST-05', warehouses: 'MST-06', vendors: 'MST-07', sites: 'MST-08' })[tab] ?? 'MST-01';
 // マーケティング部。tab=dashboard|flyers|calendar|response。詳細は、モーダル（MKT-M02・M03）なので、ページのIDは変わらない
 export const mktScreenId = ({ staff = true, tab } = {}) => (!staff ? 'MKT-04' : tab === 'dashboard' ? 'MKT-05' : tab === 'calendar' ? 'MKT-03' : tab === 'response' ? 'MKT-02' : 'MKT-01');
-export const accountingScreenId = (tab) => ({ claims: 'ACC-01', balance: 'ACC-02', weekly: 'ACC-03', fixed: 'ACC-04', receipt: 'ACC-05' })[tab] ?? 'ACC-01';
+export const accountingScreenId = (tab) => ({ claims: 'ACC-01', balance: 'ACC-02', weekly: 'ACC-03', fixed: 'ACC-04', receipt: 'ACC-05', refund: 'ACC-06' })[tab] ?? 'ACC-01';
 
 // 鑑定士タブレット（state: user・auth.screen・view・phase・step・sched.tab・outcome・showStaff）
 export function tabletScreenId(s) {
