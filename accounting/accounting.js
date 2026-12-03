@@ -30,9 +30,14 @@ import { initTheme, themeToggleHtml } from '../src/theme.js';
 import { initHelp } from '../src/help.js';
 import { formatMoneyInput } from '../src/moneyInput.js';
 import { esc } from '../src/format.js';
+import { loadEmployees, accountantsOf } from '../src/employees.js';
+import { login, loadSession, saveSession, clearSession } from '../src/accountingSession.js';
+import { loginView } from './loginView.js';
 
 const $ = (s) => document.querySelector(s);
-const BY = '経理部';
+let BY = '経理部'; // 操作した人（ログインした経理担当の名前。2026-12-03）
+let me = loadSession(loadEmployees()); // ログインしている経理担当（なければ、ログイン画面）
+let loginError = '';
 const pref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const today = () => dateKey();
 
@@ -89,6 +94,9 @@ function receipts() {
 }
 
 function render() {
+  me = me ? loadSession(loadEmployees()) : null; // 無効になった人は、ログアウトになる
+  if (!me) { document.title = '経理部'; $('#root').innerHTML = loginView(loginError, accountantsOf(loadEmployees())); setScreenBadge(accountingScreenId(st.tab, false)); return; }
+  BY = me.name;
   if (st.chatModal) { // 開いているやり取りは、読んだことにする
     const chats = loadChats();
     const m = st.chatModal;
@@ -113,7 +121,7 @@ function render() {
       <span class="font-bold text-xl">経理部</span><span class="text-teal-700">›</span><span class="font-bold">${tabLabel(st.tab)}</span>
       ${advPending && st.tab !== 'balance' ? `<button class="ml-2 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-900 text-sm font-bold px-3 py-1 animate-pulse" data-tab="balance">補充の依頼 ${advPending}件</button>` : ''}
       ${balls.length ? `<button class="ml-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold px-3 py-1 animate-pulse" data-ball-jump="${balls[0].date}|${balls[0].userId}" title="${esc(balls[0].why)}">対応待ち ${balls.length}件</button>` : ''}</div>
-    <div class="text-sm flex flex-wrap items-center gap-x-3 gap-y-1">${filter}<button class="text-xs underline text-white/70" data-sample>サンプルデータを入れ直す</button> ${themeToggleHtml()}</div>
+    <div class="text-sm flex flex-wrap items-center gap-x-3 gap-y-1">${filter}<button class="text-xs underline text-white/70" data-sample>サンプルデータを入れ直す</button> <span class="font-bold">${esc(me.name)}</span> ${themeToggleHtml()} <button class="text-xs underline text-white/80" data-logout>ログアウト</button></div>
   </header>
   <main class="p-4 space-y-4 overflow-y-auto flex-1 min-h-0">${VIEWS[st.tab](ctx)}</main>${st.menuOpen ? menuView({ tab: st.tab, badges }) : ''}${st.chatModal ? chatModalView(ctx) : ''}${st.zoom ? zoomView(st.zoom) : ''}</div>`;
   setScreenBadge(accountingScreenId(st.tab)); // 画面の隅の、画面ID
@@ -151,7 +159,15 @@ const review = (fn) => saveChecks(fn(loadChecks()));
 // 差戻し・チェック済みの記録を、その鑑定士とのやり取りに残す
 const event = (userId, kind, text) => saveChats(post(loadChats(), userId, st.checkDate, { from: 'accounting', by: BY, kind, text }));
 
+function doLogin() {
+  const r = login($('[data-login-id]')?.value, $('[data-login-pw]')?.value, loadEmployees());
+  loginError = r.ok ? '' : r.error;
+  if (r.ok) { saveSession(r.staff.id); me = r.staff; }
+}
+
 const ACTIONS = {
+  login: doLogin,
+  logout: () => { clearSession(); me = null; st.menuOpen = false; st.chatModal = null; },
   tab: (d) => { st.tab = d.tab; st.menuOpen = false; st.calOpen = false; },
   menuOpen: () => { st.menuOpen = true; },
   menuClose: () => { st.menuOpen = false; },
@@ -270,6 +286,7 @@ function onField(e, isInput) {
   return true;
 }
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches?.('[data-login-id], [data-login-pw]')) { doLogin(); render(); return; }
   if (e.key === 'Escape' && (st.zoom || st.chatModal)) { if (st.zoom) st.zoom = null; else st.chatModal = null; render(); return; }
   // チャットの入力欄では、Enterで送る（日本語入力の変換中は、送らない）
   if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('[data-f="chat.text"]')) { e.preventDefault(); if (ACTIONS.chatModalSend() !== false) render(); }

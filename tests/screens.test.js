@@ -16,9 +16,13 @@ test('査定部の画面は、描画できる。入金・日報のボタンは�
   assert.ok(!root.innerHTML.includes('入金') && !root.innerHTML.includes('日報'));
 });
 
-test('経理部の画面は、描画できる（サンプルデータ入り）', async () => {
+test('経理部の画面は、描画できる（サンプルデータ入り。経理担当でログインした状態）', async () => {
   root.innerHTML = '';
+  const prev = globalThis.sessionStorage;
+  globalThis.sessionStorage = { getItem: (k) => (k === 'rq-mock-accounting-session' ? 'ac01' : null), setItem() {}, removeItem() {} }; // 経理担当（見本の ac01）でログイン済み
   await import('../accounting/accounting.js');
+  globalThis.sessionStorage = prev;
+  assert.ok(root.innerHTML.includes('木村 真理') && root.innerHTML.includes('data-logout'));
   assert.ok(root.innerHTML.includes('経理部') && root.innerHTML.includes('経費精算') && root.innerHTML.includes('前日繰越金') && root.innerHTML.includes('現金の照合') && root.innerHTML.includes('チェック済みにする'));
 });
 
