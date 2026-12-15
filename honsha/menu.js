@@ -1,12 +1,13 @@
 // 左側の開閉式メニュー（経理部・鑑定士のタブレット・倉庫・物流と同じ。☰ で開き、項目を選ぶか、外側・✕で閉じる）
 import { modalBadgeHtml } from '../src/screenIds.js';
 import { icon } from '../src/icons.js';
+import { isHidden } from '../src/outOfScope.js';
 
 export const TABS = [
   { key: 'support', icon: 'chat', label: '鑑定士サポート', sub: '今日の予定・訪問状況、買取明細、査定依頼への回答、承認' },
   { key: 'appraisal', icon: 'search', label: '査定', sub: '高額品（紫・赤のシール）の登録内容を確認して確定' },
   { key: 'auth', icon: 'chat', label: '真贋の相談', sub: '倉庫からの「偽物では？」の相談。買取時のやり取りを見て、本物か偽物かを決める' },
-];
+].filter((t) => !isHidden(t.key === 'auth' ? 'authConsult' : t.key)); // 真贋の相談は、見積もり外のため非表示（outOfScope.js）
 export const tabLabel = (key) => TABS.find((t) => t.key === key)?.label ?? '';
 
 // badges: { support: 鑑定士への返信待ち（査定員の番）の査定依頼の件数, appraisal: 査定待ちの商品の件数, auth: 倉庫への返信待ち（査定部の番）の真贋の相談の件数 }

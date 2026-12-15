@@ -1,13 +1,14 @@
 // 左側の開閉式メニュー（鑑定士のタブレット・倉庫・物流と同じ。☰ で開き、項目を選ぶか、外側・✕で閉じる）
 import { modalBadgeHtml } from '../src/screenIds.js';
 import { icon } from '../src/icons.js';
+import { isHidden } from '../src/outOfScope.js';
 export const TABS = [
   { key: 'claims', icon: 'receipt', label: '経費精算', sub: '営業サポートの一次チェック（日ごと・鑑定士ごと）' },
   { key: 'balance', icon: 'bank', label: '残高・入出金管理', sub: '鑑定士の補充金・支払・入金・日次残高' },
   { key: 'receipt', icon: 'yen', label: '入金管理', sub: '落札済みの商品の入金を、1件ずつ確かめる' },
   { key: 'refund', icon: 'receipt', label: 'クーリングオフの返金', sub: 'お客様からの返金の入金を確かめる（確かめたら倉庫が返送）' },
   { key: 'weekly', icon: 'chart', label: '週間収支', sub: '週の入出金・粗利・固定費・残高' },
-];
+].filter((t) => !isHidden(t.key)); // 入金管理（receipt）は、見積もり外のため非表示（outOfScope.js）
 export const tabLabel = (key) => TABS.find((t) => t.key === key)?.label ?? '';
 
 // badges: { balance: 対応待ち（振込待ちのお客様への支払＋鑑定士からの補充の依頼）の件数, claims: 経理部の対応待ち（ボールを持っている）の件数, receipt: 未入金の件数, refund: クーリングオフの返金の未入金の件数 }

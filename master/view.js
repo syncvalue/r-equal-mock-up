@@ -9,6 +9,7 @@ import { storesPanelHtml } from './storesPanel.js';
 import { salesSitesPanelHtml } from './salesSitesPanel.js';
 import { helpIcon } from '../src/help.js';
 import { warehousesPanelHtml, vendorsPanelHtml } from './warehousesPanel.js';
+import { isHidden } from '../src/outOfScope.js';
 
 export const MASTERS = [
   { key: 'employees', icon: 'users', label: '社員', sub: '鑑定士・オペレーター・査定員・倉庫担当・店舗スタッフなど' },
@@ -19,7 +20,7 @@ export const MASTERS = [
   { key: 'warehouses', icon: 'factory', label: '倉庫', sub: '倉庫・保管場所・高額品の判定' },
   { key: 'vendors', icon: 'link', label: '委託先', sub: '業者オークションなど' },
   { key: 'sites', icon: 'cart', label: '出品先', sub: 'ヤフオク・ラクマ・メルカリ・アプレなど' },
-];
+].filter((m) => !isHidden(m.key === 'sites' ? 'listingSites' : m.key)); // 出品先は、見積もり外のため非表示（outOfScope.js）
 export const masterLabel = (key) => MASTERS.find((m) => m.key === key)?.label ?? '';
 
 // 左側の開閉式メニュー（倉庫・物流、鑑定士のタブレットと同じ。☰ で開き、項目を選ぶか、外側・✕で閉じる）
