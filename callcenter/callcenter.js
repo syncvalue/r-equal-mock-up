@@ -493,7 +493,7 @@ function render() {
       <span class="font-bold text-xl">コールセンター</span><span class="text-teal-700">›</span><span class="font-bold">${tabLabel(tab)}</span></div>
     <div class="text-sm flex items-center gap-3">
       <label class="text-xs text-white/80">オペレーター <select class="rounded bg-white/20 text-white px-1 py-0.5 font-bold" data-operator>${ops.map((o) => `<option class="text-slate-900" ${o === operator ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>
-      ${tab === 'new' && !editId ? `<button class="demo-only" data-demo="toggle">音声入力${demoOpen ? 'を閉じる' : ''}</button>` : ''}
+      <!-- 音声入力（デモ）のボタンは、見積もり外のため非表示（FUTURE_REQUIREMENTS R-11）。コードは残してある -->
       <a class="demo-only" href="/tablet/" target="_blank" rel="noopener">鑑定士アプリ</a>
       <button class="demo-only" data-reset>データ初期化</button>${themeToggleHtml()}</div>
   </header>
@@ -964,7 +964,7 @@ function applyDeepLink() {
   try {
     const q = new URLSearchParams(location.search);
     if (['calendar', 'dispatch', 'cooloff', 'store'].includes(q.get('tab'))) tab = q.get('tab');
-    if (q.get('demo') === '1' && tab === 'new') demoOpen = true;
+    // ?demo=1（音声入力デモ）は、見積もり外のため無効（R-11）
     if (['all', ...AREAS.map((a) => a.id)].includes(q.get('area'))) boardArea = q.get('area');
     const day = Number(q.get('day'));
     if (q.has('day') && Number.isInteger(day) && day >= 0 && day <= 30) dispDate = addDays(day);
