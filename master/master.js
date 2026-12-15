@@ -13,7 +13,7 @@ import { MASTER_KEY, loadMaster, saveMaster, saveWarehouse, saveVendor, setVendo
 import { loadState, holdingByWarehouse } from '../src/warehouse.js';
 import { initTheme, themeToggleHtml } from '../src/theme.js';
 import { initHelp } from '../src/help.js';
-import { masterHtml, REASON_TEXT, MASTERS } from './view.js';
+import { masterHtml, REASON_TEXT } from './view.js';
 import { listHtml, blankForm, formFromEmployee } from './employeesPanel.js';
 import { blankDepartment, formFromDepartment } from './departmentsPanel.js';
 import { blankOffice, formFromOffice } from './officesPanel.js';
@@ -35,7 +35,7 @@ let sites = loadSites(); // 出品先
 const salesIds = USERS.map((u) => u.id);
 let trips = loadCurrentTrips();
 let menuOpen = false; // 左側のメニューの開閉
-let tab = MASTERS.map((m) => m.key).includes(pref('rq-mock-master-tab', '')) ? pref('rq-mock-master-tab', '') : 'employees';
+let tab = ['employees', 'departments', 'offices', 'trips', 'stores', 'warehouses', 'vendors', 'sites'].includes(pref('rq-mock-master-tab', '')) ? pref('rq-mock-master-tab', '') : 'employees';
 let ui = { employees: { role: '', q: '', status: '', departmentId: '', form: null }, departments: { md: blankDepartment() }, offices: { mo: blankOffice() }, trips: { mt: blankTrip() }, stores: { ms: blankStore() }, warehouses: { mw: blankWh(), hv: null }, vendors: { mv: blankVendor() }, sites: { mss: blankSite() } };
 const setUi = (name, patch) => { ui = { ...ui, [name]: { ...ui[name], ...patch } }; };
 

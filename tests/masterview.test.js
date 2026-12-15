@@ -22,13 +22,13 @@ const ctx = (tab, over = {}) => ({
   ui: { employees: { role: '', q: '', status: '', departmentId: '', form: null }, departments: { md: { id: '', name: '' } }, offices: { mo: blankOffice() }, trips: { mt: { id: '', name: '', prefs: '', start: '', end: '', memberIds: [] } }, stores: { ms: blankStore() }, warehouses: { mw: blankWh, hv: null }, vendors: { mv: blankVd } }, stores: DEFAULT_STORES, storeStaffCount: { 'S-NAMBA': 2, 'S-SHINJUKU': 1 }, ...over,
 });
 
-test('マスタの切り替え: 左側の開閉式メニュー。初めは閉じていて、☰で開く。社員・部署・営業所・出張・店舗・倉庫・委託先の7つ（出品先は見積もり外で非表示）で、選んだものが強調される', () => {
-  assert.deepEqual(MASTERS.map((m) => m.key), ['employees', 'departments', 'offices', 'trips', 'stores', 'warehouses', 'vendors']);
+test('マスタの切り替え: 左側の開閉式メニュー。初めは閉じていて、☰で開く。社員・部署・営業所・出張・店舗・倉庫・委託先の7つで、選んだものが強調される', () => {
+  assert.deepEqual(MASTERS.map((m) => m.key), ['employees', 'departments', 'offices', 'trips', 'stores', 'warehouses', 'vendors', 'sites']);
   const closed = masterHtml(ctx('offices'));
   assert.ok(closed.includes('data-menu-open') && !closed.includes('data-master=') && !closed.includes('メインメニュー'));
   assert.ok(/マスタ管理 › 営業所|マスタ管理\s*<\/span><span[^>]*>›<\/span><span[^>]*>営業所/.test(closed)); // いま開いているマスタが、見出しに出る
   const html = masterHtml(ctx('offices', { menuOpen: true }));
-  assert.equal((html.match(/data-master="/g) || []).length, 7);
+  assert.equal((html.match(/data-master="/g) || []).length, 8); // 出品先（2026-12-02）を足して8つ
   assert.match(html, /bg-teal-700[^"]*"[^>]*data-master="offices"/);
   assert.ok(html.includes('メインメニュー') && html.includes('data-menu-close'));
 });
