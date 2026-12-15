@@ -149,6 +149,7 @@ export function menuView(s) {
           ${m.key === 'return' && pendingCount(s) ? `<span class="text-xs font-bold rounded-full bg-amber-500 px-2 py-0.5">入庫待ち ${pendingCount(s)}</span>` : ''}
         </button>`).join('')}
       </div>
+      <div class="px-5 pt-3 md:hidden"><button class="demo-only" data-action="reset-all">データ初期化</button></div>
       <div class="px-5 py-3 border-t border-white/10 flex items-center justify-between gap-2"><span class="text-xs text-slate-400">${esc(userById(s.user).name)}（${roleLabel(userById(s.user))}）</span>
         <button class="rounded-lg border border-white/30 px-3 py-1.5 text-sm font-bold hover:bg-white/10" data-action="logout">ログアウト</button></div>
     </nav>
@@ -174,27 +175,32 @@ export function placeholderView(s) {
 
 export function headerView(s) {
   const st = STATUS(s);
+  const alertPills = `
+        ${s.undrawn > 0 && s.view !== 'visit' && s.view !== 'expense' ? `<button class="rounded-full bg-amber-400 hover:bg-amber-300 text-slate-900 text-sm font-bold px-3 py-1 animate-pulse" data-action="nav" data-value="expense">補充金 未引き出し ${yen(s.undrawn)}</button>` : ''}
+        ${s.balls?.length && s.view !== 'visit' ? `<button class="rounded-full bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold px-3 py-1 animate-pulse" data-action="rv-open" data-date="${s.balls[0].date}" title="${esc(s.balls[0].why)}">経費の対応待ち ${s.balls.length}件</button>` : ''}
+  `;
   return `
   <header class="shrink-0 bg-slate-900 text-white">
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 sm:px-4 py-1">
       <div class="flex items-center gap-2 min-w-0">
         <button class="relative w-10 h-10 -ml-2 rounded-xl text-2xl leading-none hover:bg-white/10 active:bg-white/20" data-action="open-menu" aria-label="メニューを開く">☰${menuBadge(s)}</button>
-        <span class="font-bold text-lg hidden sm:inline">出張買取</span>
-        ${s.view !== 'visit' ? `<span class="text-slate-300 hidden sm:inline">›</span><span class="font-bold truncate">${esc(viewTitle(s))}</span>` : ''}
+        <span class="font-bold text-lg hidden md:inline">出張買取</span>
+        ${s.view !== 'visit' ? `<span class="text-slate-300 hidden md:inline">›</span><span class="font-bold truncate">${esc(viewTitle(s))}</span>` : ''}
         <span class="${st.cls} rounded-full px-3 py-0.5 font-bold text-sm whitespace-nowrap">${st.label}</span>
       </div>
-      <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm ml-auto">
-        <button class="demo-only" data-action="reset-all">データ初期化</button>
+      <div class="flex items-center justify-end gap-x-2 md:gap-x-3 text-sm ml-auto">
+        <button class="demo-only hidden md:inline-block" data-action="reset-all">データ初期化</button>
         ${themeToggleHtml()}
-        ${s.undrawn > 0 && s.view !== 'visit' && s.view !== 'expense' ? `<button class="rounded-full bg-amber-400 hover:bg-amber-300 text-slate-900 text-sm font-bold px-3 py-1 animate-pulse" data-action="nav" data-value="expense">補充金 未引き出し ${yen(s.undrawn)}</button>` : ''}
-        ${s.balls?.length && s.view !== 'visit' ? `<button class="rounded-full bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold px-3 py-1 animate-pulse" data-action="rv-open" data-date="${s.balls[0].date}" title="${esc(s.balls[0].why)}">経費の対応待ち ${s.balls.length}件</button>` : ''}
         ${recordBadge(s)}
         ${isCustomerFacing(s) ? '' : commentBadge(s)}
-        ${s.visitStartedAt && !s.visitEndedAt ? `<span class="text-slate-300">開始 ${fmtTime(s.visitStartedAt).slice(0, 5)}</span>
-        <span class="text-lg font-mono font-bold" id="timer">${fmtElapsed(s.visitStartedAt)}</span>` : ''}
+        ${s.visitStartedAt && !s.visitEndedAt ? `<span class="text-slate-300 hidden md:inline">開始 ${fmtTime(s.visitStartedAt).slice(0, 5)}</span>
+        <span class="text-base md:text-lg font-mono font-bold" id="timer">${fmtElapsed(s.visitStartedAt)}</span>` : ''}
       </div>
+      ${alertPills.trim() ? `<div class="w-full flex flex-wrap items-center gap-2 md:w-auto">${alertPills}</div>` : ''}
     </div>
-    ${s.view !== 'visit' ? '' : `<ol class="flex bg-slate-800 text-xs">
+    ${s.view !== 'visit' ? '' : `<div class="md:hidden bg-slate-800 px-3 pt-1 pb-1.5"><div class="flex items-baseline justify-between text-sm"><b class="text-teal-300">${s.step + 1}. ${STEPS[s.step]}</b><span class="text-xs text-slate-400">${s.step + 1} / ${STEPS.length}</span></div>
+      <div class="flex gap-1 mt-1">${STEPS.map((n, i) => `<span class="h-1.5 flex-1 rounded-full ${i <= s.step ? 'bg-teal-500' : 'bg-slate-600'}"></span>`).join('')}</div></div>
+    <ol class="hidden md:flex bg-slate-800 text-xs">
       ${STEPS.map((n, i) => `<li class="flex-1 text-center py-1 ${i === s.step ? 'bg-teal-600 font-bold' : i < s.step ? 'text-teal-700' : 'text-slate-400'}">${i + 1}. ${n}</li>`).join('')}
     </ol>`}
   </header>`;
@@ -663,7 +669,7 @@ function evalModalView(s) {
 // 録音の状態（ヘッダー）。了承を得たら開始でき、録音中は時間が進む。停止すると、システムに登録される
 function recordBadge(s) {
   if (!s.visitStartedAt || s.visitEndedAt || s.outcome) return '';
-  if (s.rec) return `<span class="rounded-full bg-rose-600 text-white text-sm font-bold px-3 py-1 flex items-center gap-1.5"><span class="animate-pulse">●</span>録音中 <span class="font-mono" id="rec-timer">${fmtElapsed(s.rec.startedAt)}</span></span>`;
+  if (s.rec) return `<span class="rounded-full bg-rose-600 text-white text-sm font-bold px-3 py-1 flex items-center gap-1.5"><span class="animate-pulse">●</span><span class="hidden md:inline">録音中</span> <span class="font-mono" id="rec-timer">${fmtElapsed(s.rec.startedAt)}</span></span>`;
   if (recordingsOf(loadRecordings(), s.visitId).length || !recordingReady(s.briefing)) return '';
   return '<button class="rounded-full bg-white text-rose-700 text-sm font-bold px-3 py-1 hover:bg-rose-50" data-action="rec-start">録音を開始</button>';
 }
