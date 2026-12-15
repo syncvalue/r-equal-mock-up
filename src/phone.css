@@ -1,0 +1,18 @@
+/* スマホ（鑑定士の端末）向けの調整。幅 767px 以下、または横持ち（高さ 500px 以下）のとき。
+   iPad のような広い画面では、何も変えない。左右に並べる部品を縦に積む指定は、各画面の stack: （tablet/index.html で定義）。
+   ここでは、縦に積んで高さが足りなくなる分を、画面全体のスクロールで受ける。 */
+@media (max-width: 767px), (max-height: 500px) {
+  #app { padding-bottom: env(safe-area-inset-bottom); }
+  header { padding-top: env(safe-area-inset-top); }
+  /* 本体（メニューの下）は、画面全体を縦にスクロールする。各画面の高さは、中身に合わせる */
+  main { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+  main > * { height: auto !important; min-height: 100%; }
+  /* 高さを中身に任せると潰れる部品に、最低の高さを与える */
+  .phone-map { min-height: 60dvh; }
+  [data-scroll="cal"] { max-height: 60dvh; }
+  /* 指で押しやすい大きさ。入力欄は 16px 未満だと、iPhone が拡大表示してしまう */
+  .field, select, textarea, input:not([type="checkbox"]):not([type="radio"]) { font-size: max(16px, calc(1rem * var(--tk, 1))); }
+  /* モーダルは、ほぼ全面に */
+  .fixed.inset-0.z-40 { padding: 0; align-items: flex-end; }
+  .fixed.inset-0.z-40 > div { max-height: 94dvh; border-bottom-left-radius: 0; border-bottom-right-radius: 0; width: 100%; max-width: none; }
+}

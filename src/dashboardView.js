@@ -55,7 +55,7 @@ function memberTable(s, members, range, now) {
     .map((u) => ({ u, st: stats([u], range, now), pr: monthProgress([u], now) }))
     .sort((a, b) => b.st.amount - a.st.amount);
   return `
-  <div class="card !p-0 overflow-hidden">
+  <div class="card !p-0 overflow-x-auto">
     <table class="w-full text-sm"><thead class="bg-slate-100 text-slate-700"><tr>
       <th class="p-2 text-left">順位</th><th class="text-left">メンバー</th><th class="text-right">訪問</th><th class="text-right">契約</th><th class="text-right">再訪</th><th class="text-right">成約率</th><th class="text-right">買取金額</th><th class="text-right">粗利</th><th class="w-48 text-left pl-3">今月の目標達成</th></tr></thead>
       <tbody>${rows.map(({ u, st, pr }, i) => `
@@ -167,14 +167,14 @@ export function dashboardView(s) {
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div><h2 class="text-2xl font-bold">業績ダッシュボード</h2>
         <p class="text-sm text-slate-500">${esc(subject)} ／ ${range.start.getMonth() + 1}/${range.start.getDate()}${range.start.getTime() === range.end.getTime() ? '' : `〜${range.end.getMonth() + 1}/${range.end.getDate()}`}</p></div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <button class="btn btn-secondary !min-h-[40px] !py-1 !px-3 text-sm whitespace-nowrap" data-action="dash-reports">日報を見る</button>
-        <div class="flex gap-1 w-64">${PERIODS.map(([k, l]) => `<button class="flex-1 py-2 rounded-lg font-bold ${s.dash.period === k ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'}" data-action="dash-period" data-value="${k}">${l}</button>`).join('')}</div></div>
+        <div class="flex gap-1 w-full sm:w-64">${PERIODS.map(([k, l]) => `<button class="flex-1 py-2 rounded-lg font-bold ${s.dash.period === k ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'}" data-action="dash-period" data-value="${k}">${l}</button>`).join('')}</div></div>
     </div>
 
     <div class="flex flex-wrap items-center gap-3">
       ${leader
-        ? `<div class="flex gap-1 w-80">${tab('me', '自分')}${tab('group', 'グループ全体')}</div>`
+        ? `<div class="flex gap-1 w-full sm:w-80">${tab('me', '自分')}${tab('group', 'グループ全体')}</div>`
         : '<span class="text-sm rounded-lg bg-slate-100 text-slate-700 px-3 py-1.5">あなたの業績のみ表示されます</span>'}
       ${scope === 'member' ? '<button class="text-teal-700 font-bold underline" data-action="dash-scope" data-value="group">← グループ全体に戻る</button>' : ''}
       <details class="ml-auto text-xs text-slate-500" ${s.dash.demoOpen ? 'open' : ''}><summary class="demo-only cursor-pointer" data-action="dash-demo">表示するロール</summary><div class="mt-1 flex flex-wrap items-center justify-end gap-2">
@@ -232,7 +232,7 @@ export function dashVisitsModal(s) {
       <span class="rounded-lg bg-teal-100 text-teal-700 px-3 py-1">成約 <b>${count('won')}</b></span>
       <span class="rounded-lg bg-slate-200 text-slate-700 px-3 py-1">不成約 <b>${count('lost')}</b></span>
       <span class="rounded-lg bg-amber-100 text-amber-800 px-3 py-1">業績対象外 <b>${excluded}</b>（不在・日程変更）</span>${helpIcon('不在・日程変更は訪問実績に数え、訪問数・成約率には含みません。')}</div>
-    ${recs.length ? `<div class="rounded-xl border overflow-hidden"><table class="w-full text-sm">
+    ${recs.length ? `<div class="rounded-xl border overflow-x-auto"><table class="w-full text-sm">
       <thead class="bg-slate-100 text-slate-700"><tr><th class="p-2 text-left">日時</th>${showWho ? '<th class="text-left">鑑定士</th>' : ''}<th class="text-left">お客様</th><th class="text-left">商材</th><th class="text-left">結果</th><th class="text-right pr-3">買取金額</th></tr></thead>
       <tbody>${recs.map((r) => `<tr class="border-t align-top">
         <td class="p-2 whitespace-nowrap">${r.date.getMonth() + 1}/${r.date.getDate()} ${r.time}</td>${showWho ? `<td class="whitespace-nowrap">${esc(userById(r.userId).name)}</td>` : ''}
@@ -320,11 +320,11 @@ export function dashReportsModal(s) {
   if (!user) {
     const rows = users.map((u) => ({ u, st: stats3(listFor(u)) }));
     return { title: `日報　${period}${helpIcon('メンバーを選ぶと、期間中の日報を見られます。')}`, body: `
-      <div class="rounded-xl border overflow-hidden"><table class="w-full text-sm"><thead class="bg-slate-100 text-slate-700"><tr><th class="p-2 text-left">メンバー</th><th class="text-right">日報</th><th class="text-right">訪問</th><th class="text-right">成約</th><th class="text-right">買取金額</th><th class="text-right pr-3">差異のあった日</th></tr></thead>
+      <div class="rounded-xl border overflow-x-auto"><table class="w-full text-sm"><thead class="bg-slate-100 text-slate-700"><tr><th class="p-2 text-left">メンバー</th><th class="text-right">日報</th><th class="text-right">訪問</th><th class="text-right">成約</th><th class="text-right">買取金額</th><th class="text-right pr-3">差異のあった日</th></tr></thead>
         <tbody>${rows.map(({ u, st }) => `<tr class="border-t cursor-pointer hover:bg-slate-50" data-action="dash-rep-user" data-id="${u.id}"><td class="p-2 font-bold">${esc(u.name)}</td><td class="text-right">${st.days}日</td><td class="text-right">${st.visits}</td><td class="text-right">${st.won}</td><td class="text-right font-bold">${yen(st.amount)}</td><td class="text-right pr-3 ${st.diffDays ? 'text-rose-700 font-bold' : 'text-slate-400'}">${st.diffDays ? `${st.diffDays}日` : 'なし'}</td></tr>`).join('')}</tbody></table></div>` };
   }
   const list = listFor(user);
   return { title: `${esc(user.name)}の日報　${period}${helpIcon('行をタップすると、その日の日報を表示します。')}`, body: `${back}
-    ${list.length ? `<div class="rounded-xl border overflow-hidden"><table class="w-full text-sm"><thead class="bg-slate-100 text-slate-700"><tr><th class="p-2 text-left">日付</th><th class="text-right">訪問</th><th class="text-right">成約</th><th class="text-right">買取金額</th><th class="text-right">経費</th><th class="text-right pr-3">現金の過不足</th></tr></thead>
+    ${list.length ? `<div class="rounded-xl border overflow-x-auto"><table class="w-full text-sm"><thead class="bg-slate-100 text-slate-700"><tr><th class="p-2 text-left">日付</th><th class="text-right">訪問</th><th class="text-right">成約</th><th class="text-right">買取金額</th><th class="text-right">経費</th><th class="text-right pr-3">現金の過不足</th></tr></thead>
       <tbody>${list.map((r) => { const st = stats3([r]); return `<tr class="border-t cursor-pointer hover:bg-slate-50" data-action="dash-rep-day" data-date="${ymd(r.date)}"><td class="p-2 font-bold whitespace-nowrap">${dLabel(r.date)}${r.closed ? '' : ' <span class="text-xs rounded bg-amber-100 text-amber-800 px-1.5">集計中</span>'}</td><td class="text-right">${st.visits}</td><td class="text-right">${st.won}</td><td class="text-right font-bold">${yen(st.amount)}</td><td class="text-right">${yen(r.expenseTotal)}</td><td class="text-right pr-3 font-bold ${!r.closed ? 'text-slate-400' : r.diff ? 'text-rose-700' : 'text-teal-700'}">${r.closed ? signedYen(r.diff) : '-'}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="text-slate-400 text-center py-8">この期間の日報はありません</p>'}` };
 }

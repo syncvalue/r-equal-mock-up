@@ -68,7 +68,7 @@
 
 | 章 | ファイル | 内容 |
 |---|---|---|
-| 1（冒頭） | [features/tablet-auth-menu](features/tablet-auth-menu/spec.md) | 鑑定士タブレットの章（iPad Pro の縦・横に合わせた、現場で使う画面） |
+| 1（冒頭） | [features/tablet-auth-menu](features/tablet-auth-menu/spec.md) | 鑑定士タブレットの章（スマートフォンの縦持ちを前提にした、現場で使う画面。タブレットでも使える） |
 | 1.1 | [features/tablet-auth-menu](features/tablet-auth-menu/spec.md) | ログイン（ID・パスワード・SMS認証・パスワード再設定。初期画面の切り替え） |
 | 1.2 | [features/tablet-auth-menu](features/tablet-auth-menu/spec.md) | メインメニュー（項目、始業・終業の活性・非活性） |
 | 1.3 | [features/tablet-workday-expense](features/tablet-workday-expense/spec.md) | 始業・終業と経費（前日繰越金、補充の依頼、所持金、補充金と引き出し金額、経費、レシート、終業の現金の枚数入力、訪問できなかった場合） |

@@ -16,6 +16,6 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 @keyframes menuSlide { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 .menu-slide { animation: menuSlide .18s ease-out; }
 
-/* 文字サイズ: 業務画面は小さめ、お客様に見せる画面（.cust）は高齢者を考慮して大きめ。タブレット（iPad Pro 11〜12.9インチ）の縦・横どちらでも使う */
+/* 文字サイズ: 業務画面は小さめ、お客様に見せる画面（.cust）は高齢者を考慮して大きめ。鑑定士の端末はスマートフォン（縦持ち）が前提。タブレットの縦・横でも使える（src/phone.css） */
 body { --tk: .875; font-variant-numeric: tabular-nums; } /* 数字は桁をそろえる */
 .cust { --tk: 1.12; }

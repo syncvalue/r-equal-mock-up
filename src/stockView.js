@@ -98,7 +98,7 @@ function actionCard(s, mine) {
   const todo = pendingOf(inScope(mine, s.stock.scope));
   const last = s.stock.last;
   return `
-  <div class="card !p-4 w-[24rem] shrink-0 portrait:w-full portrait:flex-none portrait:max-h-[50%] flex flex-col gap-3 min-h-0 overflow-y-auto" data-scroll="stockR">
+  <div class="card !p-4 w-[24rem] shrink-0 stack:w-full stack:flex-none stack:max-h-[50%] flex flex-col gap-3 min-h-0 overflow-y-auto" data-scroll="stockR">
     <h3 class="font-bold text-lg">入庫する${helpIcon('シールの色が紫・赤の高額品も、ここでは、ほかの商品と同じように倉庫に入庫します。\nそのあと、倉庫の担当が、倉庫間移動で本社へ移します。')}</h3>
     <button class="btn btn-primary w-full text-xl !py-5" data-action="stock-scan" ${todo.length ? '' : 'disabled'}>QRを読み取って入庫</button>
     <p class="text-xs text-slate-500 -mt-2">対象：${s.stock.scope === 'all' ? 'すべての日付' : dateLabel(s.stock.scope)}の入庫待ち ${todo.length} 点</p>
@@ -116,5 +116,5 @@ function actionCard(s, mine) {
 
 export function stockView(s) {
   const mine = byUser(s.units ?? [], s.user);
-  return `<section class="${SEC} flex gap-3 portrait:flex-col">${actionCard(s, mine)}${listCard(s, mine)}</section>`;
+  return `<section class="${SEC} flex gap-3 stack:flex-col">${actionCard(s, mine)}${listCard(s, mine)}</section>`;
 }

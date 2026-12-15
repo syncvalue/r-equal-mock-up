@@ -35,7 +35,7 @@ const startButton = (s) => {
   return `<button class="btn btn-primary w-full text-xl !py-3" data-action="wd-start" ${ready ? '' : 'disabled'}>${ready ? '始業する（点検結果を記録）' : startHint(s, carryoverFor(s.user).amount)}</button>`;
 };
 // 縦画面では、上から順に（繰越金 → お知らせ → 点検）進められるよう、始業ボタンを画面の一番下に置く
-export const wdStartBottomView = (s) => (s.phase === 'before' ? `<div class="hidden portrait:block">${startButton(s)}</div>` : '');
+export const wdStartBottomView = (s) => (s.phase === 'before' ? `<div class="hidden stack:block">${startButton(s)}</div>` : '');
 
 // 入力のたびに差し替える部分（差異の表示と、確定ボタン）
 export function wdLiveView(s) {
@@ -43,7 +43,7 @@ export function wdLiveView(s) {
     const carry = carryoverFor(s.user).amount;
     return `
     ${s.startForm.countedSet ? diffBox(s.startForm.counted - carry, '前日からの繰越金') : ''}
-    <div class="portrait:hidden">${startButton(s)}</div>`;
+    <div class="stack:hidden">${startButton(s)}</div>`;
   }
   const day = s.day;
   const ready = closeReady(s.closeForm, day, s.user, isVisiting(s));
@@ -74,10 +74,10 @@ function messagesCard(s) {
   const read = new Set(loadReadIds(s.user));
   const unread = list.filter((m) => !read.has(m.id)).length;
   return `
-  <div class="card !p-4 flex-[2] portrait:flex-none flex flex-col gap-2 min-h-0">
+  <div class="card !p-4 flex-[2] stack:flex-none flex flex-col gap-2 min-h-0">
     <div class="flex items-center justify-between"><h2 class="text-lg font-bold">本社からのお知らせ・注意事項</h2>
       ${unread ? `<span class="text-xs font-bold rounded-full bg-rose-600 text-white px-2 py-0.5">未読 ${unread}</span>` : '<span class="text-xs text-teal-700 font-bold">すべて確認済み</span>'}</div>
-    <div class="space-y-1.5 overflow-y-auto min-h-0 flex-1 portrait:flex-none portrait:max-h-64" data-scroll="wdMsgs">
+    <div class="space-y-1.5 overflow-y-auto min-h-0 flex-1 stack:flex-none stack:max-h-64" data-scroll="wdMsgs">
       ${list.map((m) => `<button class="w-full text-left rounded-xl border-2 px-3 py-2 ${m.important ? 'border-rose-300' : 'border-slate-200'} ${read.has(m.id) ? '' : 'bg-amber-50'}" data-action="msg-open" data-id="${m.id}">
         <span class="flex items-center gap-2"><span class="text-xs font-bold rounded px-1.5 py-0.5 shrink-0 ${m.important ? 'bg-rose-600 text-white' : 'bg-slate-200 text-slate-700'}">${m.important ? '重要' : 'お知らせ'}</span>
           <span class="font-bold flex-1 min-w-0 truncate">${esc(m.title)}</span>${read.has(m.id) ? '' : '<span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>'}</span>
@@ -93,8 +93,8 @@ function startScreen(s) {
   const form = { ...s.startForm, name: 'start' };
   const left = START_CHECKS.filter((c) => !form.checks[c.key]).length;
   return `
-  <section class="${SEC} flex gap-3 portrait:flex-col portrait:overflow-y-auto" data-scroll="wdStartPage">
-    <div class="card !p-4 w-[28rem] shrink-0 portrait:w-full portrait:flex-none flex flex-col gap-3 min-h-0 overflow-y-auto portrait:overflow-visible" data-scroll="wdStartL">
+  <section class="${SEC} flex gap-3 stack:flex-col stack:overflow-y-auto" data-scroll="wdStartPage">
+    <div class="card !p-4 w-[28rem] shrink-0 stack:w-full stack:flex-none flex flex-col gap-3 min-h-0 overflow-y-auto stack:overflow-visible" data-scroll="wdStartL">
       <div><div class="text-sm text-slate-500">${dateLabel(dateKey())}</div>
         <h2 class="text-2xl font-bold">始業</h2>
         <p class="text-sm text-slate-700">${esc(u.name)} さん、おはようございます。${helpIcon('点検を済ませると現地買取を始められます。')}</p></div>
@@ -108,16 +108,16 @@ function startScreen(s) {
       </div>
       <div id="wd-live" class="space-y-2">${wdLiveView(s)}</div>
     </div>
-    <div class="flex-1 min-w-0 flex flex-col gap-3 min-h-0 portrait:flex-none">
+    <div class="flex-1 min-w-0 flex flex-col gap-3 min-h-0 stack:flex-none">
     ${messagesCard(s)}
-    <div class="card !p-4 flex-[3] portrait:flex-none flex flex-col gap-2 min-h-0">
+    <div class="card !p-4 flex-[3] stack:flex-none flex flex-col gap-2 min-h-0">
       <div class="flex items-center justify-between"><h2 class="text-lg font-bold">✓ 始業点検</h2>
         <span class="font-bold ${left ? 'text-amber-800' : 'text-teal-700'}">${START_CHECKS.length - left} / ${START_CHECKS.length}</span></div>
-      <div class="space-y-1.5 overflow-y-auto min-h-0 flex-1 portrait:flex-none portrait:overflow-visible" data-scroll="wdChecks">${START_CHECKS.map((c) => checkRow(form, c, false)).join('')}</div>
+      <div class="space-y-1.5 overflow-y-auto min-h-0 flex-1 stack:flex-none stack:overflow-visible" data-scroll="wdChecks">${START_CHECKS.map((c) => checkRow(form, c, false)).join('')}</div>
       <div class="flex justify-end gap-3 text-xs text-slate-400"><button class="demo-only" data-action="wd-demo-start">すべてチェックして繰越金を一致させる</button></div>
     </div>
     </div>
-    <div id="wd-start-bottom" class="portrait:flex-none">${wdStartBottomView(s)}</div>
+    <div id="wd-start-bottom" class="stack:flex-none">${wdStartBottomView(s)}</div>
   </section>`;
 }
 
@@ -230,9 +230,9 @@ function closeScreen(s) {
   const form = { ...s.closeForm, name: 'close' };
   const left = END_CHECKS.filter((c) => !form.checks[c.key]).length;
   return `
-  <section class="${SEC} flex gap-3 portrait:flex-col">
+  <section class="${SEC} flex gap-3 stack:flex-col">
     ${reportCard(s, day)}
-    <div class="card !p-4 w-[28rem] shrink-0 portrait:w-full portrait:flex-none portrait:max-h-[55%] flex flex-col gap-3 min-h-0 overflow-y-auto" data-scroll="wdCloseR">
+    <div class="card !p-4 w-[28rem] shrink-0 stack:w-full stack:flex-none stack:max-h-[55%] flex flex-col gap-3 min-h-0 overflow-y-auto" data-scroll="wdCloseR">
       <h2 class="text-xl font-bold">終業手続き</h2>
       ${isVisiting(s) ? '<div class="rounded-xl bg-amber-50 border-2 border-amber-400 p-2 text-sm text-amber-800 font-bold">訪問中です。終了してから終業してください。</div>' : ''}
       <div class="rounded-xl border-2 p-3 space-y-2">
@@ -265,7 +265,7 @@ export function workdayView(s) {
 }
 
 // ---- 経費管理 ---------------------------------------------------------------
-const stat = (label, val, cls = '') => `<div class="card !p-3 flex-1 text-right"><div class="text-xs text-slate-500">${label}</div><div class="text-2xl font-bold ${cls}">${val}</div></div>`;
+const stat = (label, val, cls = '') => `<div class="card !p-3 flex-1 min-w-[9rem] text-right"><div class="text-xs text-slate-500">${label}</div><div class="text-2xl font-bold ${cls}">${val}</div></div>`;
 
 // レシートのAI読み取り（モック）の表示。読み取り結果は、必ず人が確認・修正する
 const aiBadge = (d, key) => (d.ai?.filled?.[key] ? '<span class="ml-1 rounded bg-slate-700 text-white text-[10px] font-bold px-1.5 py-0.5">AI</span>' : '');
@@ -336,17 +336,17 @@ export function expenseView(s) {
     ${sm.undrawn > 0 ? `<div class="rounded-xl border-2 border-amber-400 bg-amber-50 p-3 flex flex-wrap items-center gap-3" role="alert">
       <div class="flex-1 min-w-[16rem]"><div class="font-bold text-amber-800">経理部から補充金 ${yen(sm.depositTotal)} が振り込まれています（未引き出し ${yen(sm.undrawn)}）${helpIcon('登録すると、はじめて所持金に加わります。引き出すまで所持金ではありません。')}</div><div class="text-sm text-amber-800">引き出したら、下の「引き出し金額」に登録してください。</div></div>
       <button class="btn btn-primary !min-h-[48px]" data-action="wdr-rest">未引き出し分 ${yen(sm.undrawn)} を、引き出した</button></div>` : ''}
-    <div class="flex gap-3">
-      ${stat('前日繰越金', yen(sm.opening))}<div class="card !p-3 flex-1 text-right ${sm.undrawn > 0 ? '!border-2 !border-amber-400 !bg-amber-50' : ''}"><div class="text-xs text-slate-500">補充金（振込済み）</div><div class="text-2xl font-bold text-slate-700">${yen(sm.depositTotal)}</div>${sm.undrawn > 0 ? `<div class="text-xs font-bold text-amber-800">未引き出し ${yen(sm.undrawn)}</div>` : sm.depositTotal ? '<div class="text-xs font-bold text-teal-700">✓ 引き出し済み</div>' : ''}</div>${stat('＋ 引き出した金額', `+${yen(sm.withdrawalTotal)}`, 'text-teal-700')}${stat('経費（買取代金を含む）', `−${yen(sm.expenseTotal)}`, 'text-rose-700')}
-      <div class="card !p-3 flex-1 text-right !bg-teal-600 text-white"><div class="text-xs text-teal-700">現在の所持金（帳簿）</div><div class="text-3xl font-bold">${yen(sm.balance)}</div>${sm.balance < 0 ? '<div class="text-xs font-bold text-amber-800">⚠ 残高がマイナスです。引き出し金額・計上を確認してください</div>' : ''}</div>
+    <div class="flex flex-wrap gap-3">
+      ${stat('前日繰越金', yen(sm.opening))}<div class="card !p-3 flex-1 min-w-[9rem] text-right ${sm.undrawn > 0 ? '!border-2 !border-amber-400 !bg-amber-50' : ''}"><div class="text-xs text-slate-500">補充金（振込済み）</div><div class="text-2xl font-bold text-slate-700">${yen(sm.depositTotal)}</div>${sm.undrawn > 0 ? `<div class="text-xs font-bold text-amber-800">未引き出し ${yen(sm.undrawn)}</div>` : sm.depositTotal ? '<div class="text-xs font-bold text-teal-700">✓ 引き出し済み</div>' : ''}</div>${stat('＋ 引き出した金額', `+${yen(sm.withdrawalTotal)}`, 'text-teal-700')}${stat('経費（買取代金を含む）', `−${yen(sm.expenseTotal)}`, 'text-rose-700')}
+      <div class="card !p-3 flex-1 min-w-[9rem] text-right !bg-teal-600 text-white"><div class="text-xs text-teal-700">現在の所持金（帳簿）</div><div class="text-3xl font-bold">${yen(sm.balance)}</div>${sm.balance < 0 ? '<div class="text-xs font-bold text-amber-800">⚠ 残高がマイナスです。引き出し金額・計上を確認してください</div>' : ''}</div>
     </div>
-    <div class="flex gap-3 flex-1 min-h-0 portrait:flex-col">
+    <div class="flex gap-3 flex-1 min-h-0 stack:flex-col">
       <div class="card !p-3 flex-1 min-w-0 flex flex-col min-h-0"><h2 class="font-bold text-lg mb-2">今日の入出金</h2>
         <div class="rounded-xl border-2 p-2 mb-2 space-y-1.5"><div class="font-bold text-sm">引き出し金額${helpIcon('経理部から振り込まれた補充金のうち、いくら引き出したかを入力します。通常は、補充金と同じ金額です。引き出した分が、所持金になります。')}</div>
           <div id="wdr-live" class="space-y-1.5">${withdrawLiveView(s)}</div></div>
         ${advanceButton(s)}
         <div class="space-y-1.5 overflow-y-auto min-h-0 flex-1" data-scroll="expLedger">${ledgerRows(s)}</div></div>
-      <div class="card !p-3 w-[26rem] shrink-0 portrait:w-full portrait:flex-none portrait:max-h-[55%] flex flex-col gap-2 min-h-0 overflow-y-auto" data-scroll="expForm">
+      <div class="card !p-3 w-[26rem] shrink-0 stack:w-full stack:flex-none stack:max-h-[55%] flex flex-col gap-2 min-h-0 overflow-y-auto" data-scroll="expForm">
         <h2 class="font-bold text-lg">➕ 経費を計上する</h2>
         <div><div class="font-bold text-sm mb-1">① レシートを撮影<span class="text-rose-700 ml-1">必須</span></div>
           ${d.photo

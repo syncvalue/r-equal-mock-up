@@ -155,7 +155,7 @@ function calendarBody(s) {
   const hours = Array.from({ length: HOUR_TO - HOUR_FROM }, (_, i) => HOUR_FROM + i);
   const nowTop = ((now.getHours() * 60 + now.getMinutes() - HOUR_FROM * 60) / 60) * HOUR_H;
   return `
-  <div class="flex gap-3 flex-1 min-h-0 portrait:flex-col">
+  <div class="flex gap-3 flex-1 min-h-0 stack:flex-col">
     <div class="card !p-0 flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
       <div class="flex items-center justify-between px-4 py-2 border-b">
         <h2 class="text-xl font-bold">今日の予定</h2>
@@ -182,7 +182,7 @@ function calendarBody(s) {
         </div>
       </div>
     </div>
-    <div class="w-80 shrink-0 portrait:w-full portrait:flex-none portrait:max-h-[42%] overflow-y-auto min-h-0" data-scroll="schedDetail">${detailPanel(s, evals)}</div>
+    <div class="w-80 shrink-0 stack:w-full stack:flex-none stack:max-h-[42%] overflow-y-auto min-h-0" data-scroll="schedDetail">${detailPanel(s, evals)}</div>
   </div>`;
 }
 
@@ -245,8 +245,8 @@ function routeBody(s) {
   }
 
   return `
-  <div class="flex gap-3 flex-1 min-h-0 portrait:flex-col">
-    <div class="card !p-3 w-[22rem] shrink-0 portrait:w-full portrait:flex-none portrait:max-h-[48%] flex flex-col gap-2 min-h-0">
+  <div class="flex gap-3 flex-1 min-h-0 stack:flex-col">
+    <div class="card !p-3 w-[22rem] shrink-0 stack:w-full stack:flex-none stack:max-h-[48%] flex flex-col gap-2 min-h-0">
       <div class="flex gap-1 items-center">${[0, 1].map((n) => { const dd = dayDate(n); return `<button class="flex-1 py-2 rounded-lg font-bold text-sm ${day === n ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'}" data-action="route-day" data-value="${n}">${n === 0 ? '今日' : '明日'}<span class="block text-[11px] font-normal">${dd.getMonth() + 1}/${dd.getDate()}（${WEEK[dd.getDay()]}）</span></button>`; }).join('')}${stops.length ? helpIcon('距離・時間は直線距離からの概算です。') : ''}</div>
       <div class="overflow-y-auto min-h-0 flex-1 space-y-1.5" data-scroll="route">
         <div class="flex items-center gap-2 rounded-lg bg-slate-50 p-2 text-sm"><span class="w-6 h-6 rounded-full bg-slate-600 text-white flex items-center justify-center text-xs shrink-0">●</span>
@@ -258,7 +258,7 @@ function routeBody(s) {
       </div>
       ${stops.length ? `<a class="btn btn-primary !py-2 !min-h-[48px] text-center flex items-center justify-center" target="_blank" rel="noopener" href="${esc(mapOpenUrl(origin, mapStops))}">Googleマップで開く（ナビ）</a>` : ''}
     </div>
-    <div class="card !p-0 flex-1 min-w-0 min-h-0 overflow-hidden relative">
+    <div class="card !p-0 flex-1 min-w-0 min-h-0 overflow-hidden relative phone-map">
       ${stops.length
         ? `<iframe title="訪問ルート（${d.getMonth() + 1}/${d.getDate()}）" class="absolute inset-0 w-full h-full border-0" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${esc(mapEmbedUrl(origin, mapStops))}"></iframe>
            <div class="absolute bottom-2 left-2 right-2 text-center pointer-events-none"><span class="inline-block rounded-full bg-black/60 text-white text-xs px-3 py-1">${selStop ? `${origin === cur ? '現在地' : esc(origin.customer.name)} → ${esc(selStop.customer.name)}` : `現在地 → ${stops.map((e) => esc(e.customer.name)).join(' → ')}`}${helpIcon('地図が表示されない場合は「Googleマップで開く」を使ってください。', 'pointer-events-auto !border-white !text-white')}</span></div>`
@@ -272,7 +272,7 @@ export function scheduleView(s) {
   const tab = (key, label) => `<button class="flex-1 py-2 rounded-lg font-bold ${s.sched.tab === key ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'}" data-action="sched-tab" data-value="${key}">${label}</button>`;
   return `
   <section class="h-full min-h-0 p-4 flex flex-col gap-2">
-    <div class="flex gap-2 w-80 shrink-0">${tab('calendar', '予定表')}${tab('route', 'ルート確認')}</div>
+    <div class="flex gap-2 w-full sm:w-80 shrink-0">${tab('calendar', '予定表')}${tab('route', 'ルート確認')}</div>
     ${s.sched.tab === 'route' ? routeBody(s) : calendarBody(s)}
   </section>`;
 }

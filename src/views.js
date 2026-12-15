@@ -176,14 +176,14 @@ export function headerView(s) {
   const st = STATUS(s);
   return `
   <header class="shrink-0 bg-slate-900 text-white">
-    <div class="flex items-center justify-between px-4 py-1">
-      <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 sm:px-4 py-1">
+      <div class="flex items-center gap-2 min-w-0">
         <button class="relative w-10 h-10 -ml-2 rounded-xl text-2xl leading-none hover:bg-white/10 active:bg-white/20" data-action="open-menu" aria-label="メニューを開く">☰${menuBadge(s)}</button>
-        <span class="font-bold text-lg">出張買取</span>
-        ${s.view !== 'visit' ? `<span class="text-slate-300">›</span><span class="font-bold">${esc(viewTitle(s))}</span>` : ''}
-        <span class="${st.cls} rounded-full px-3 py-0.5 font-bold text-sm">${st.label}</span>
+        <span class="font-bold text-lg hidden sm:inline">出張買取</span>
+        ${s.view !== 'visit' ? `<span class="text-slate-300 hidden sm:inline">›</span><span class="font-bold truncate">${esc(viewTitle(s))}</span>` : ''}
+        <span class="${st.cls} rounded-full px-3 py-0.5 font-bold text-sm whitespace-nowrap">${st.label}</span>
       </div>
-      <div class="flex items-center gap-3 text-sm">
+      <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm ml-auto">
         <button class="demo-only" data-action="reset-all">データ初期化</button>
         ${themeToggleHtml()}
         ${s.undrawn > 0 && s.view !== 'visit' && s.view !== 'expense' ? `<button class="rounded-full bg-amber-400 hover:bg-amber-300 text-slate-900 text-sm font-bold px-3 py-1 animate-pulse" data-action="nav" data-value="expense">補充金 未引き出し ${yen(s.undrawn)}</button>` : ''}
@@ -204,12 +204,12 @@ export function footerView(s) {
   if (s.step === 0 || s.step === STEPS.length - 1) return '';
   const ok = canProceed(s);
   return `
-  <footer class="shrink-0 bg-white border-t px-4 py-1.5 flex justify-between items-center">
-    <button class="btn btn-secondary w-40" data-action="back">← 戻る</button>
-    <span class="flex-1 min-w-0 px-3 text-center text-sm font-bold text-rose-700">${ok ? '' : hint(s)}</span>
+  <footer class="shrink-0 bg-white border-t px-3 sm:px-4 py-1.5 flex flex-wrap sm:flex-nowrap justify-between items-center gap-x-2">
+    <span class="order-first sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 sm:px-3 text-center text-sm font-bold text-rose-700 empty:hidden sm:empty:block">${ok ? '' : hint(s)}</span>
+    <button class="btn btn-secondary w-28 sm:w-40 sm:order-first" data-action="back">← 戻る</button>
     ${s.step === STEPS.length - 2
-      ? `<button class="btn btn-primary" data-action="send-gmo" ${ok ? '' : 'disabled'}>確定してGMOサインに送信 →</button>`
-      : `<button class="btn btn-primary w-40" data-action="next" ${ok ? '' : 'disabled'}>次へ →</button>`}
+      ? `<button class="btn btn-primary flex-1 sm:flex-none" data-action="send-gmo" ${ok ? '' : 'disabled'}>確定してGMOサインに送信 →</button>`
+      : `<button class="btn btn-primary flex-1 sm:flex-none sm:w-40" data-action="next" ${ok ? '' : 'disabled'}>次へ →</button>`}
   </footer>`;
 }
 
@@ -294,7 +294,7 @@ export function customerView(s) {
         <span class="text-sm text-slate-500">受付 ${esc(call.receptionNo)} ／ ${esc(call.receivedAt)} ／ 担当 ${esc(call.operator)}</span>
       </div>
       ${h.isRepeat ? `<div class="space-y-2"><button class="text-xs underline ${s.showStaff ? 'text-rose-700 font-bold' : 'text-slate-400'}" data-action="staff-toggle">${s.showStaff ? '鑑定士用の情報（過去の評価）を隠す' : '鑑定士用の情報（過去の評価）を表示'}</button>${s.showStaff ? `${salesCustomerCard(customerProfile([c.phone, c.phone2]))}${salesDeclinedCard(declinedList([c.phone, c.phone2]))}${pastEvalView(h)}` : ''}</div>` : ''}
-      <dl class="grid grid-cols-[8rem_1fr] gap-y-2 text-xl">
+      <dl class="grid grid-cols-[5.5rem_1fr] sm:grid-cols-[8rem_1fr] gap-y-2 text-base sm:text-xl">
         ${row('氏名', c.name)}${row('フリガナ', c.kana)}${row('生年月日', c.birth)}
         ${row('電話番号', c.phone2 ? `${c.phone} ／ ${c.phone2}` : c.phone)}${row('住所', `${c.zip} ${c.address}`)}${row('職業', c.occupation)}
       </dl>
@@ -404,7 +404,7 @@ export function briefingView(s) {
 
 export function itemsView(s) {
   return `
-  <section class="${SEC} grid grid-cols-2 portrait:grid-cols-1 portrait:grid-rows-2 gap-3">
+  <section class="${SEC} grid grid-cols-2 stack:grid-cols-1 stack:grid-rows-2 gap-3">
     <div class="card flex flex-col gap-2 min-h-0 !p-4">
       <button class="btn btn-primary !py-1 !min-h-[48px]" data-action="open-ai">AIカメラで商品候補を探す</button>
       <div class="relative">
@@ -511,10 +511,10 @@ export function selectView(s) {
         })
         .join('')}
       </div>
-      <div class="border-t-2 pt-2 flex justify-between items-end gap-3">
+      <div class="border-t-2 pt-2 flex flex-wrap justify-between items-end gap-x-3 gap-y-1">
         <div class="space-y-1">${staff ? `<div class="text-slate-500 text-sm">査定合計 ${yen(all)} ／ 除外 −${yen(all - sel)}</div>` : ''}
           <div class="text-sm font-bold ${ready ? 'text-teal-700' : 'text-amber-800'}">${ready ? '✓ 確認が完了しました' : staff ? `承認待ち ${chosen.length - okCount}点` : '最終確認中です。少々お待ちください…'}</div></div>
-        <span class="text-right"><span class="mr-3 text-lg">買取金額（${chosen.length}点）</span><span class="text-5xl font-bold text-teal-700">${yen(sel)}</span></span>
+        <span class="text-right"><span class="mr-3 text-lg">買取金額（${chosen.length}点）</span><span class="text-4xl sm:text-5xl font-bold text-teal-700">${yen(sel)}</span></span>
       </div>
     </div>
   </section>`;
@@ -584,9 +584,9 @@ export function labelView(s) {
           const err = s.labelError?.key === x.key ? s.labelError.msg : '';
           return `
       <div class="px-3 py-2 rounded-xl border-2 ${code ? 'border-teal-400' : 'border-slate-200'}">
-        <div class="flex items-center gap-3">
-          <div class="w-64 font-bold text-sm">${esc(x.item.name)}${x.item.qty > 1 ? `（${x.n}/${x.item.qty}）` : ''}</div>
-          <input class="field flex-1 font-mono !py-2" placeholder="QRを読み取り／手入力" value="${esc(code)}" data-label-key="${x.key}" ${code ? 'readonly' : ''} />
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-1">
+          <div class="w-full sm:w-64 font-bold text-sm">${esc(x.item.name)}${x.item.qty > 1 ? `（${x.n}/${x.item.qty}）` : ''}</div>
+          <input class="field flex-1 min-w-0 font-mono !py-2" placeholder="QRを読み取り／手入力" value="${esc(code)}" data-label-key="${x.key}" ${code ? 'readonly' : ''} />
           ${code
             ? `<span class="text-teal-700 font-bold w-16">✓済</span><button class="btn btn-secondary !py-2 !min-h-[44px]" data-action="clear-label" data-key="${x.key}">解除</button>`
             : `<button class="btn btn-primary !py-2 !min-h-[44px]" data-action="dummy-scan" data-key="${x.key}">QR読取</button>`}
