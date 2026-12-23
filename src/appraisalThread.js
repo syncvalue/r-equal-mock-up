@@ -42,6 +42,15 @@ export function hasExpectedPrice(item, visitId, threads, comments) {
   return sent || (comments ?? []).some((c) => c.visitId === visitId && c.itemId === item.id && c.expectedPrice > 0);
 }
 
+// いまの想定販売価格。査定部が最後に提案した額（返信・コメント）を優先し、なければ商品に入っている額。未入力は 0
+export function currentExpectedPrice(item, visitId, threads, comments) {
+  const sent = [
+    ...(threads ?? []).filter((t) => t.visitId === visitId && t.itemId === item.id).flatMap((t) => messagesOf(t).filter((m) => m.from === 'hq' && m.expectedPrice > 0).map((m) => ({ at: m.at ?? 0, v: m.expectedPrice }))),
+    ...(comments ?? []).filter((c) => c.visitId === visitId && c.itemId === item.id && c.expectedPrice > 0).map((c) => ({ at: c.createdAt ?? 0, v: c.expectedPrice })),
+  ].sort((x, y) => y.at - x.at);
+  return sent[0]?.v ?? (item.expectedPrice > 0 ? item.expectedPrice : 0);
+}
+
 // 相手の発言を、まだ読んでいないか。who: 'sales' | 'hq'
 export const hasUnread = (a, who) => {
   const other = who === 'sales' ? 'hq' : 'sales';

@@ -4,7 +4,7 @@ import {
   AP_STORAGE_KEY, APPROVAL_KEY, sendMessage, EVAL_KEY, loadEvals, newApprovalId, approvalState, latestApproval, loadApprovals, upsertApproval, COMMENT_KEY, RESET_CONFIRM, clearTransactions, LIVE_KEY, loadAppraisals, loadComments, loadLive, newAppraisalId,
   newCommentId, upsertAppraisal, upsertComment,
 } from '../src/store.js';
-import { threadFor, messagesOf, addMessage, closeThread, canApprove, hasUnread, markRead, hasProposal, hasExpectedPrice } from '../src/appraisalThread.js';
+import { threadFor, messagesOf, addMessage, closeThread, canApprove, hasUnread, markRead, hasProposal, hasExpectedPrice, currentExpectedPrice } from '../src/appraisalThread.js';
 import { USERS } from '../src/dashboard.js';
 import { loadEmployees, appraisersOf } from '../src/employees.js';
 import { eventsOfDay, eventById } from '../src/schedule.js';
@@ -75,6 +75,8 @@ const AP_BADGE = { 依頼中: 'bg-amber-100 text-amber-800', 回答済み: 'bg-s
 const approvable = (v, approvals, aps) => pendingApprovals(v, approvals).filter((i) => canApprove(aps, v.visitId, i.id).ok);
 
 // 想定販売価格が決まっているか（承認の条件。査定部だけが入れる）
+// いまの想定販売価格（査定部が最後に送った額。なければ商品に入っている額）
+const expPrice = (item) => currentExpectedPrice(item, visitId, loadAppraisals(), loadComments());
 const priceSet = (v, item, aps) => hasExpectedPrice(item, v.visitId, aps, loadComments());
 const approvableNow = (v, approvals, aps) => approvable(v, approvals, aps).filter((i) => priceSet(v, i, aps));
 
@@ -164,7 +166,7 @@ function itemsTable(v, aps, cs, approvals) {
       <td class="p-2 ${i.sell ? '' : 'text-slate-400 line-through'}"><b>${esc(i.name)}</b><div class="text-xs text-slate-500 no-underline">${esc(i.category)}</div></td>
       <td class="text-center ${i.sell ? '' : 'text-slate-400'}">${i.rank} ×${i.qty}</td>
       <td class="text-right ${i.sell ? 'font-bold' : 'text-slate-400 line-through'}">${yen(i.price)}</td>
-      <td class="text-right ${i.sell ? '' : 'text-slate-400'}">${i.expectedPrice ? yen(i.expectedPrice) : '<span class="text-xs font-bold text-rose-700">未入力</span>'}</td>
+      <td class="text-right ${i.sell ? '' : 'text-slate-400'}">${expPrice(i) ? yen(expPrice(i)) : '<span class="text-xs font-bold text-rose-700">未入力</span>'}</td>
       <td class="text-center ${i.sell ? '' : 'text-slate-400'}">${i.sell ? '売る' : '売らない'}</td>
       <td class="text-center">${apv}</td>
       <td class="text-center">${apStatus(t)}${t && hasUnread(t, 'hq') ? '<div class="mt-0.5 text-xs font-bold text-rose-700">未読あり</div>' : ''}</td>
@@ -195,7 +197,7 @@ function sendForm(itemId, item, hasThread = false) {
         ${moneyInputHtml({ attrs: 'data-f="price"', value: Number(draft.price) || 0, placeholder: '円・数量分の合計', cls: 'w-full border rounded px-3 py-1.5 font-normal' })}
         ${item.price > 0 ? `<button type="button" class="w-full rounded border border-slate-500 text-slate-700 text-xs font-bold px-2 py-1 hover:bg-slate-100" data-fill-price="${item.price}" title="鑑定士がタブレットで入力した買取金額を入れます">鑑定士の金額を入れる（${yen(item.price)}）</button>` : ''}</div>
       <div class="text-sm font-bold space-y-1"><div class="flex items-center justify-between gap-1"><span>想定販売価格${requiredBadge}${helpIcon('お客様に売った場合の、販売の見込み額です。入力するのは査定部だけで、必ず入れます（鑑定士は入れません）。買取金額とは別に、どちらか一方だけでも送れます。')}</span>${salesRefButton(`data-ref-open="chat" data-ref-item="${esc(item.id)}"`)}</div>
-        ${moneyInputHtml({ attrs: 'data-f="expectedPrice"', value: Number(draft.expectedPrice) || item.expectedPrice || 0, placeholder: '円・数量分の合計', cls: `w-full border rounded px-3 py-1.5 font-normal ${(Number(draft.expectedPrice) || item.expectedPrice) ? '' : '!border-rose-400'}` })}</div></div>` : ''}
+        ${moneyInputHtml({ attrs: 'data-f="expectedPrice"', value: Number(draft.expectedPrice) || expPrice(item) || 0, placeholder: '円・数量分の合計', cls: `w-full border rounded px-3 py-1.5 font-normal ${(Number(draft.expectedPrice) || expPrice(item)) ? '' : '!border-rose-400'}` })}</div></div>` : ''}
     <div class="flex items-center gap-2">
       ${item ? '' : '<div class="flex-1"></div>'}
       <button class="ml-auto bg-slate-700 text-white font-bold rounded px-6 py-2" data-send="${itemId ?? ''}">${hasThread ? '返信する' : '送信'}</button>
@@ -285,7 +287,7 @@ function detailPanel(v, aps, cs, approvals) {
   <div class="space-y-3">
     ${item ? approvalBlock(v, item, approvals, aps) : ''}
     <div><div class="text-xl font-bold">${esc(item?.name ?? orphan?.name ?? '')}</div>
-      ${item ? `<div class="text-sm text-slate-500">ランク${item.rank} ／ ${item.qty}点 ／ 鑑定士の査定（合計） ${yen(item.price)}${item.expectedPrice ? ` ／ 想定販売価格（合計） ${yen(item.expectedPrice)}` : ''}</div>` : ''}</div>
+      ${item ? `<div class="text-sm text-slate-500">ランク${item.rank} ／ ${item.qty}点 ／ 鑑定士の査定（合計） ${yen(item.price)}${expPrice(item) ? ` ／ 想定販売価格（合計） ${yen(expPrice(item))}` : ''}</div>` : ''}</div>
     ${t ? chatPanel(t) : ''}
     ${item ? aiCard(item) : ''}
     ${t ? sendForm(item?.id ?? t.itemId, item, true) : ''}
@@ -410,7 +412,7 @@ function send(itemId) {
   const item = itemId ? v.items.find((i) => i.id === itemId) : null;
   const typed = Number(draft.expectedPrice) || 0;
   if (item && !typed && !priceSet(v, item, loadAppraisals())) return alert('想定販売価格を入力してください（必須）。');
-  const expectedPrice = typed && typed !== (item?.expectedPrice ?? 0) ? typed : 0; // 商品に入っている額のままなら、提案としては送らない
+  const expectedPrice = typed && typed !== (item ? expPrice(item) : 0) ? typed : 0; // いまの額のままなら、提案としては送らない
   if (!text && !price && !expectedPrice) return alert('コメントか、査定額・想定販売価格のどれかを入力してください');
   const rank = item?.rank ?? 'A';
   const now = Date.now();
