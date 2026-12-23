@@ -177,7 +177,7 @@ function itemsTable(v, aps, cs, approvals) {
       <td class="text-right ${i.sell ? '' : 'text-slate-400'}">${expPrice(i) ? `${yen(expPrice(i))}<div class="text-xs text-slate-500">案 ${yen(suggestedPrice(expPrice(i)))}</div>` : i.requestedAt ? '<span class="text-xs font-bold text-white bg-rose-600 rounded px-1.5 py-0.5">査定依頼・未入力</span>' : '<span class="text-xs text-slate-400">依頼前</span>'}</td>
       <td class="text-center ${i.sell ? '' : 'text-slate-400'}">${i.sell ? '売る' : i.hold ? '<b class="text-amber-800">持ち帰り査定</b>' : '売らない'}</td>
       <td class="text-center">${apv}</td>
-      <td class="text-center">${apStatus(t)}${t && hasUnread(t, 'hq') ? '<div class="mt-0.5 text-xs font-bold text-rose-700">未読あり</div>' : ''}</td>
+      <td class="text-center">${i.requestedAt ? (priceSet(v, i, aps) ? '<span class="rounded px-2 py-0.5 text-xs font-bold bg-teal-100 text-teal-700">回答済み</span>' : '<span class="rounded px-2 py-0.5 text-xs font-bold bg-rose-600 text-white">依頼あり</span>') : '<span class="text-slate-400">依頼前</span>'}${t ? `<div class="mt-0.5">${apStatus(t)}</div>` : ''}${t && hasUnread(t, 'hq') ? '<div class="mt-0.5 text-xs font-bold text-rose-700">未読あり</div>' : ''}</td>
       <td class="text-center">${commentMark(cs.filter((c) => c.itemId === i.id))}</td></tr>`;
   }).join('');
   const orphans = aps.filter((a) => a.visitId === v.visitId && !v.items.some((i) => i.id === a.itemId));
