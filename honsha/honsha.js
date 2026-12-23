@@ -243,11 +243,6 @@ function sendForm(itemId, item, hasThread = false) {
   <div class="rounded-lg border bg-white p-3 space-y-2">
     <div class="font-bold">${hasThread ? '返信' : '鑑定士へコメント'} ${itemId ? '' : `（訪問全体）${helpIcon('明細の商品を選ぶと、その商品について鑑定士とやり取りできます。')}`}</div>
     <textarea class="w-full border rounded px-3 py-2" rows="3" data-f="text" placeholder="メッセージ（Ctrl+Enter で送信）">${esc(draft.text)}</textarea>
-    ${item ? `<div class="grid grid-cols-1 gap-2">
-      <div class="text-sm font-bold space-y-1"><div>提案額・買取金額（任意）</div>
-        ${moneyInputHtml({ attrs: 'data-f="price"', value: Number(draft.price) || 0, placeholder: '円・数量分の合計', cls: 'w-full border rounded px-3 py-1.5 font-normal' })}
-        ${item.price > 0 ? `<button type="button" class="w-full rounded border border-slate-500 text-slate-700 text-xs font-bold px-2 py-1 hover:bg-slate-100" data-fill-price="${item.price}" title="鑑定士がタブレットで入力した買取金額を入れます">鑑定士の金額を入れる（${yen(item.price)}）</button>` : ''}</div>
-      </div>` : ''}
     <div class="flex items-center gap-2">
       ${item ? '' : '<div class="flex-1"></div>'}
       <button class="ml-auto bg-slate-700 text-white font-bold rounded px-6 py-2" data-send="${itemId ?? ''}">${hasThread ? '返信する' : '送信'}</button>
@@ -463,7 +458,7 @@ function send(itemId) {
   const v = loadLive()[visitId];
   const item = itemId ? v.items.find((i) => i.id === itemId) : null;
   const expectedPrice = 0; // 想定販売価格は、返信ではなく「商品の内容と、想定販売価格」の欄で決める
-  if (!text && !price) return alert('コメントか、提案額を入力してください');
+  if (!text) return alert('コメントを入力してください'); // 提案額（買取金額）の欄は外した（2026-12-23）。買取金額は、想定販売価格の3掛けの案をもとに鑑定士が決める
   const rank = item?.rank ?? 'A';
   const now = Date.now();
   const t = itemId ? threadFor(loadAppraisals(), visitId, itemId) : null;
