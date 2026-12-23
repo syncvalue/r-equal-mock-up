@@ -84,16 +84,13 @@ export const pushRecent = (id) => {
 // ---- 予想される買取商品（受電時のヒアリングの「売りたいもの」から） ----------------
 // コールセンターが電話で聞いた「売りたいもの」の文から、カテゴリ・ブランド・モデルの語を拾い、候補をまとめて返す。
 const CAT_WORDS = {
-  ブランドバッグ: ['バッグ', 'かばん', '鞄', 'ハンドバッグ', 'トート'],
-  '財布・小物': ['財布', 'さいふ', '小物', 'キーケース', 'カードケース', 'コインケース'],
-  腕時計: ['時計', 'ウォッチ'],
-  'ジュエリー・貴金属': ['ジュエリー', '貴金属', '宝石', '宝飾', '指輪', 'リング', 'ネックレス', 'ブレスレット', 'ピアス', 'イヤリング', '金の', '18金', '純金', '地金', 'インゴット', 'プラチナ', 'ダイヤ', '真珠', 'パール'],
-  'カメラ・家電': ['カメラ', 'レンズ', 'ミラーレス', '一眼', '家電', 'パソコン', 'スマホ'],
-  'ゲーム・ホビー': ['ゲーム', 'ホビー', 'フィギュア', 'おもちゃ', 'プラモデル', 'カード'],
-  '催事・出張商品': ['貴金属', '地金', '金歯', 'プラチナ', '切手', 'ハガキ', 'はがき', '硬貨', '印紙', '金券', '商品券', 'テレカ', 'テレホンカード', '衣類', '洋服', 'ネクタイ', '靴'],
+  貴金属: ['貴金属', 'ジュエリー', '宝飾', '指輪', 'リング', 'ネックレス', 'ブレスレット', 'ピアス', 'イヤリング', '金の', '18金', '純金', '地金', 'インゴット', '金歯', 'プラチナ'],
+  '切手・ハガキ・換金硬貨・収入印紙(本社送り)': ['切手', 'ハガキ', 'はがき', '硬貨', 'コイン', '印紙'],
+  '金券・商品券・テレカ(本社送り)': ['金券', '商品券', 'ギフト券', 'テレカ', 'テレホンカード'],
+  '衣類(ネクタイ・靴含む)': ['衣類', '洋服', '服', 'ネクタイ', '靴'],
 };
 // 言い換え（文にあれば、こちらの語もあるものとして拾う）
-const SYNONYMS = [['指輪', 'リング'], ['時計', 'ウォッチ']];
+const SYNONYMS = [['指輪', 'リング']];
 const hit = (text, words) => words.some((w) => { const n = norm(w); return n.length >= 2 && text.includes(n); });
 
 // 戻り値: [{ label, cat, brand ('*'=カテゴリすべて), products }]（ブランド・モデルで当たったもの → カテゴリだけ当たったもの の順）
@@ -113,16 +110,18 @@ export function expectedProducts(wants, { per = 6 } = {}) {
     groups.set(key, g);
   });
   // カテゴリを言っているなら、そのカテゴリのブランドに絞る（「ヴィトンのバッグ」なら、ヴィトンの財布は出さない）
-  const byBrand = [...groups.values()].filter((g) => !cats.length || cats.includes(g.cat) || !g.brandHit);
+  // モデルだけ当たったもので、カテゴリも言っているものは、下のカテゴリのまとまりで先頭に出す（同じカテゴリを2度出さない）
+  const modelIds = new Set([...groups.values()].flatMap((g) => g.items.filter((i) => i.modelHit).map((i) => i.p.id)));
+  const byBrand = [...groups.values()].filter((g) => (g.brandHit ? !cats.length || cats.includes(g.cat) : !cats.includes(g.cat)));
   const out = byBrand.map((g) => {
     const items = g.brandHit ? g.items : g.items.filter((i) => i.modelHit);
     const list = items.sort((a, b) => b.modelHit - a.modelHit || b.p.history.count - a.p.history.count).map((i) => i.p);
-    return { label: `${g.brand} ／ ${g.cat}`, cat: g.cat, brand: g.brandHit ? g.brand : '', total: list.length, products: list.slice(0, per) };
+    return { label: g.brand === g.cat ? g.cat : `${g.brand} ／ ${g.cat}`, cat: g.cat, brand: g.brandHit ? g.brand : '', total: list.length, products: list.slice(0, per) };
   });
   const covered = new Set(out.filter((g) => g.brand).map((g) => g.cat));
   cats.filter((c) => !covered.has(c)).forEach((c) => {
-    const list = PRODUCTS.filter((p) => p.category === c).sort((a, b) => b.history.count - a.history.count);
-    out.push({ label: `${c}（買取実績の多い順）`, cat: c, brand: '*', total: list.length, products: list.slice(0, per) });
+    const list = PRODUCTS.filter((p) => p.category === c).sort((a, b) => modelIds.has(b.id) - modelIds.has(a.id) || b.history.count - a.history.count);
+    out.push({ label: c, cat: c, brand: '*', total: list.length, products: list.slice(0, per) });
   });
   return out;
 }

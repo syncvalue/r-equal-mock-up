@@ -63,7 +63,9 @@ function browseBody(s) {
   ].filter(Boolean);
   const bar = crumbs.length ? `<div class="flex items-center gap-2 text-sm shrink-0 flex-wrap">${crumbs.join('')}</div>` : '';
 
-  if (hasQ || (s.mcat && s.mbrand)) return bar + listBody(s);
+  // カテゴリの中にブランドが1つしかないとき（基幹マスタはサブカテゴリ＝ブランド）は、すぐ商品の一覧を出す
+  const oneBrand = s.mcat && new Set(PRODUCTS.filter((p) => p.category === s.mcat).map((p) => p.brand)).size <= 1;
+  if (hasQ || (s.mcat && (s.mbrand || oneBrand))) return bar + listBody(s);
 
   if (!s.mcat) {
     const counts = Object.fromEntries(countBy(PRODUCTS, 'category'));
