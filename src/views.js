@@ -27,6 +27,7 @@ import { yen, fmtTime, fmtDateTime, fmtElapsed, esc, total } from './format.js';
 import { helpIcon } from './help.js';
 import { hasPhoto, itemReady, itemsBlocker } from './itemPhotos.js';
 import { evalFilled } from './visitEval.js';
+import { suggestedPrice, rateLabel, accessoryOptions, ACCESSORY_NONE, accessoryChosen, REMARKS, NODEAL_REASONS, nodealReady, PURCHASE_RATE } from './purchaseRate.js';
 
 export const STEPS = ['訪問開始', 'お客様確認', '説明事項', '買取明細', '買取商品の確認', 'シール紐づけ', '契約・終了'];
 
@@ -216,6 +217,7 @@ export function footerView(s) {
   <footer class="shrink-0 bg-white border-t px-3 sm:px-4 py-1.5 flex flex-wrap sm:flex-nowrap justify-between items-center gap-x-2">
     <span class="order-first sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 sm:px-3 text-center text-sm font-bold text-rose-700 empty:hidden sm:empty:block">${ok ? '' : hint(s)}</span>
     <button class="btn btn-secondary w-28 sm:w-40 sm:order-first" data-action="back">← 戻る</button>
+    ${s.step >= 3 && s.items.length && !isCustomerFacing(s) ? '<button class="btn btn-secondary !px-3 text-rose-700 sm:order-first" data-action="nodeal-open">不成約</button>' : ''}
     ${s.step === STEPS.length - 2
       ? `<button class="btn btn-primary flex-1 sm:flex-none" data-action="send-gmo" ${ok ? '' : 'disabled'}>契約書の作成、本人確認に進む →</button>`
       : `<button class="btn btn-primary flex-1 sm:flex-none sm:w-40" data-action="next" ${ok ? '' : 'disabled'}>次へ →</button>`}
@@ -238,7 +240,7 @@ const hint = (s) =>
     1: 'お客様確認を済ませてください（氏名・電話は必須）',
     2: briefingHint(s),
     3: itemsBlocker(s.items),
-    4: isCustomerFacing(s) ? '最終確認中です。少々お待ちください' : '全商品に査定部の承認が必要です',
+    4: isCustomerFacing(s) ? '最終確認中です。少々お待ちください' : selectedItems(s).length ? '全商品に査定部の承認が必要です' : '売る商品がありません。お客様が売らない場合は「不成約」で終えてください',
     5: '全商品にシールを紐づけてください',
   })[s.step] ?? '';
 
@@ -326,6 +328,77 @@ const colorChips = (s, key, size) => `<div class="flex flex-wrap items-center ga
   ${SEAL_COLORS.map((c) => `<button class="chip !min-h-[40px] !py-0 !px-3 text-sm ${s.sealColors[key] === c.key ? 'active' : ''}" data-action="seal-color" data-key="${key}" data-value="${c.key}">${c.dot} ${c.label}</button>`).join('')}
   ${s.sealColors[key] === 'purple' || s.sealColors[key] === 'red' ? '<span class="text-xs font-bold text-slate-700">のちに本社へ移動</span>' : s.sealColors[key] ? '<span class="text-xs text-slate-400">倉庫へ納入</span>' : '<span class="text-xs text-rose-700 font-bold">選んでください</span>'}</div>`;
 
+// 掛け率（買取金額が、想定販売価格の何掛けか）。目安（3掛け）より高ければ赤、低ければ緑
+const RATE_CLS = { high: 'bg-rose-100 text-rose-700', low: 'bg-teal-100 text-teal-700', even: 'bg-slate-100 text-slate-700' };
+const rateChip = (i, size = 'xs') => {
+  const r = rateLabel(i.price, i.expectedPrice);
+  return r ? `<span class="block mt-0.5"><span class="rounded px-1.5 py-0.5 ${size === 'xs' ? 'text-[11px]' : 'text-sm'} font-bold whitespace-nowrap ${RATE_CLS[r.level]}">${r.text}</span></span>` : '';
+};
+
+// ① 商品の状態（状態ランク・数量）
+function itemConditionSection(i) {
+  return `<div class="grid sm:grid-cols-[1fr_auto] gap-3 items-end">
+    <div><div class="font-bold text-sm mb-1">状態ランク</div><div class="grid grid-cols-5 gap-1">
+      ${RANKS.map((r) => `<button class="rounded-xl border-2 py-1 leading-tight text-center ${r.value === i.rank ? 'bg-teal-600 border-teal-600 text-white' : 'bg-white border-slate-300'}" data-action="rank" data-id="${i.id}" data-value="${r.value}"><span class="block text-lg font-bold">${r.value}</span><span class="block text-[10px]">${esc(r.label.slice(2, -1))}</span></button>`).join('')}</div></div>
+    <div class="flex items-center gap-2"><span class="font-bold text-sm">数量</span>
+      <button class="btn btn-secondary !px-0 w-12 !min-h-[44px]" data-action="qty" data-id="${i.id}" data-delta="-1">−</button>
+      <span class="text-2xl font-bold w-10 text-center">${i.qty}</span>
+      <button class="btn btn-secondary !px-0 w-12 !min-h-[44px]" data-action="qty" data-id="${i.id}" data-delta="1">＋</button></div>
+  </div>`;
+}
+
+// 付属品の有無と、その内容（選択式・複数）。「なし」か、1つ以上を選ぶ（必須）
+function accessorySection(i) {
+  const cur = i.accessories ?? [];
+  const chip = (v) => `<button class="chip !min-h-[40px] !py-0 !px-3 text-sm ${cur.includes(v) ? 'active' : ''}" data-action="acc-toggle" data-id="${i.id}" data-value="${esc(v)}">${cur.includes(v) ? '✓ ' : ''}${esc(v)}</button>`;
+  return `<div class="rounded-xl border-2 ${accessoryChosen(i) ? 'border-slate-200' : 'border-rose-400 bg-rose-50'} p-2.5">
+    <div class="font-bold text-sm mb-1">付属品<span class="${accessoryChosen(i) ? 'text-slate-500' : 'text-rose-700'} text-xs">　必須（「なし」か、あるものを選ぶ・複数可）</span></div>
+    <div class="flex flex-wrap gap-1.5">${chip(ACCESSORY_NONE)}<span class="w-px bg-slate-300 mx-0.5"></span>${accessoryOptions(i.category).map(chip).join('')}</div>
+  </div>`;
+}
+
+// 備考（状態の補足）。定型から選ぶ（複数）。選択肢にないことだけ、任意で文字を入れる
+function remarkSection(i) {
+  const cur = i.remarks ?? [];
+  return `<div class="rounded-xl border-2 border-slate-200 p-2.5 space-y-1.5">
+    <div class="font-bold text-sm">備考<span class="text-slate-500 text-xs font-normal">　任意・複数可</span></div>
+    <div class="flex flex-wrap gap-1.5">${REMARKS.map((v) => `<button class="chip !min-h-[40px] !py-0 !px-3 text-sm ${cur.includes(v) ? 'active' : ''}" data-action="remark-toggle" data-id="${i.id}" data-value="${esc(v)}">${cur.includes(v) ? '✓ ' : ''}${esc(v)}</button>`).join('')}</div>
+    <input class="field !py-1.5 !text-base" data-item-field="remarkNote" data-id="${i.id}" value="${esc(i.remarkNote ?? '')}" placeholder="選択肢にないことがあれば（任意）" />
+  </div>`;
+}
+
+// ③ 想定販売価格（査定部が入れる）と、買取金額案（3掛け）、いまの買取金額の掛け率。買取金額の入力のたびに、ここだけ描き直す
+export function rateView(i) {
+  const ep = i.expectedPrice || 0;
+  const sug = suggestedPrice(ep);
+  const r = rateLabel(i.price, ep);
+  const base = (PURCHASE_RATE * 10).toFixed(0);
+  if (!ep) return `<div class="rounded-xl border-2 border-amber-300 bg-amber-50 p-2.5 text-sm"><b class="text-amber-800">査定部が、想定販売価格を入力中です</b><span class="block text-slate-700">入力されると、ここに想定販売価格と、買取金額案（${base}掛け）が出ます。</span></div>`;
+  return `<div class="rounded-xl border-2 border-slate-200 bg-slate-50 p-2.5 space-y-1.5">
+    <div class="grid grid-cols-2 gap-2">
+      <div><div class="text-xs text-slate-500">想定販売価格（査定部・${i.qty}点分）</div><div class="text-xl font-bold">${yen(ep)}</div></div>
+      <div><div class="text-xs text-slate-500">買取金額案（${base}掛け）</div><div class="text-xl font-bold text-teal-700">${yen(sug)}</div></div>
+    </div>
+    <div class="flex items-center justify-between gap-2 flex-wrap">
+      ${r ? `<span class="text-sm">いまの買取金額は、想定販売価格の <span class="rounded px-2 py-0.5 text-base font-bold ${RATE_CLS[r.level]}">${r.text}</span></span>` : '<span class="text-sm text-slate-500">買取金額は未入力です</span>'}
+      ${i.price === sug ? '<span class="text-sm font-bold text-teal-700">✓ 案の金額です</span>' : `<button class="btn btn-primary !min-h-[40px] !py-1 !px-3 text-sm" data-action="price-suggest" data-id="${i.id}">案の金額（${yen(sug)}）を入れる</button>`}
+    </div>
+  </div>`;
+}
+
+function itemPriceSection(i) {
+  return `<div class="rounded-xl border-2 border-teal-600 p-2.5 space-y-2">
+    <div class="font-bold">買取金額<span class="font-normal text-xs text-slate-500">　${i.qty}点分の合計。お客様との交渉で決めます</span></div>
+    <div id="rate-box">${rateView(i)}</div>
+    <div class="relative">
+      <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xl text-slate-400 pointer-events-none">¥</span>
+      <input class="field !py-2 text-right text-2xl font-bold tracking-wide pl-8 pr-10" type="text" inputmode="numeric" autocomplete="off" value="${i.price ? i.price.toLocaleString('ja-JP') : ''}" placeholder="買取金額" data-item-field="price" data-id="${i.id}" />
+      <span class="absolute right-3 top-1/2 -translate-y-1/2 text-lg text-slate-500 pointer-events-none">円</span>
+    </div>
+    <div class="grid grid-cols-6 gap-1">${[-100, -10, -1, 1, 10, 100].map((d) => `<button class="btn btn-secondary !px-0 !py-0 !min-h-[40px] text-base ${d < 0 ? 'text-rose-700' : 'text-teal-700'}" data-action="price-add" data-id="${i.id}" data-delta="${d}">${d > 0 ? '＋' : '−'}${Math.abs(d)}</button>`).join('')}</div>
+  </div>`;
+}
+
 // 商品の写真（必須・複数枚）。査定依頼の写真とは別で、買取商品そのものの記録
 function itemPhotoSection(item) {
   const ph = item.photos ?? [];
@@ -373,9 +446,9 @@ export function itemsListView(s) {
     <div class="flex items-center gap-2 rounded-xl border-2 border-slate-200 pl-3 pr-2 py-1">
       <div class="flex-1 min-w-0 leading-tight">
         <div class="font-bold text-[15px] line-clamp-2">${esc(i.name)}${itemWarn(s, i.id)}</div>
-        <div class="text-xs text-slate-400 mt-0.5">ランク${i.rank}・${i.qty}点${i.expectedPrice ? `・想定販売 ${yen(i.expectedPrice)}` : ''}${hasPhoto(i) ? `・${i.photos.length}枚` : '<span class="text-rose-700 font-bold">・写真なし</span>'}${apvTag(s, i)}${apTag(s, i.id)}${sealChip(s, i)}</div>
+        <div class="text-xs text-slate-400 mt-0.5">ランク${i.rank}・${i.qty}点${i.expectedPrice ? `・想定販売 ${yen(i.expectedPrice)}・案 ${yen(suggestedPrice(i.expectedPrice))}` : '・<span class="text-amber-800 font-bold">想定販売価格の入力待ち</span>'}${accessoryChosen(i) ? '' : '<span class="text-rose-700 font-bold">・付属品 未選択</span>'}${hasPhoto(i) ? `・${i.photos.length}枚` : '<span class="text-rose-700 font-bold">・写真なし</span>'}${apvTag(s, i)}${apTag(s, i.id)}${sealChip(s, i)}</div>
       </div>
-      ${i.price ? `<div class="font-bold text-right whitespace-nowrap">${yen(i.price)}</div>` : '<div class="font-bold text-rose-700 text-sm text-right leading-tight">金額<br>未入力</div>'}
+      ${i.price ? `<div class="font-bold text-right whitespace-nowrap leading-tight">${yen(i.price)}${rateChip(i)}</div>` : '<div class="font-bold text-rose-700 text-sm text-right leading-tight">金額<br>未入力</div>'}
       <button class="${btn} border-slate-300 bg-white text-slate-700" data-action="open-item" data-id="${i.id}" aria-label="詳細を編集">✎<br>編集</button>
       <button class="${btn} border-slate-600 bg-slate-600 text-white" data-action="open-appraisal-item" data-id="${i.id}" aria-label="本社に査定依頼">査定</button>
     </div>`,
@@ -870,25 +943,11 @@ export function modalView(s) {
     return modalShell(
       esc(i.name),
       `${warn.length ? `<button class="w-full text-left rounded-xl bg-rose-50 border-2 border-rose-400 p-3 font-bold text-rose-700" data-action="open-comments">⚠ 本社コメント ${warn.length}件（タップで確認）</button>` : ''}
-      <div class="grid sm:grid-cols-2 gap-3 items-start">
-        <div class="space-y-2">
-          <div class="font-bold text-sm">買取金額（円）<span class="font-normal text-xs text-slate-500">　${i.qty}点分の合計</span></div>
-          <div class="relative">
-            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xl text-slate-400 pointer-events-none">¥</span>
-            <input class="field !py-2 text-right text-2xl font-bold tracking-wide pl-8 pr-10" type="text" inputmode="numeric" autocomplete="off" value="${i.price ? i.price.toLocaleString('ja-JP') : ''}" placeholder="査定金額を入力" data-item-field="price" data-id="${i.id}" />
-            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-lg text-slate-500 pointer-events-none">円</span>
-          </div>
-          <div class="grid grid-cols-6 gap-1">${[-100, -10, -1, 1, 10, 100].map((d) => `<button class="btn btn-secondary !px-0 !py-0 !min-h-[40px] text-base ${d < 0 ? 'text-rose-700' : 'text-teal-700'}" data-action="price-add" data-id="${i.id}" data-delta="${d}">${d > 0 ? '＋' : '−'}${Math.abs(d)}</button>`).join('')}</div>
-          <div class="flex items-center gap-2"><span class="font-bold text-sm w-12">数量</span>
-            <button class="btn btn-secondary !px-0 w-14 !min-h-[44px]" data-action="qty" data-id="${i.id}" data-delta="-1">−</button>
-            <span class="text-2xl font-bold w-12 text-center">${i.qty}</span>
-            <button class="btn btn-secondary !px-0 w-14 !min-h-[44px]" data-action="qty" data-id="${i.id}" data-delta="1">＋</button></div>
-          <div><div class="font-bold text-sm mb-1">状態ランク</div><div class="grid grid-cols-5 gap-1">
-            ${RANKS.map((r) => `<button class="rounded-xl border-2 py-1 leading-tight text-center ${r.value === i.rank ? 'bg-teal-600 border-teal-600 text-white' : 'bg-white border-slate-300'}" data-action="rank" data-id="${i.id}" data-value="${r.value}"><span class="block text-lg font-bold">${r.value}</span><span class="block text-[10px]">${esc(r.label.slice(2, -1))}</span></button>`).join('')}</div></div>
-        </div>
-        <div id="range-box">${rangeView(i)}</div>
-      </div>
+      ${itemConditionSection(i)}
       ${itemPhotoSection(i)}
+      ${accessorySection(i)}
+      ${remarkSection(i)}
+      ${itemPriceSection(i)}
       ${sealSection(s, i)}
       <div class="flex gap-3 pt-1">
         <button class="btn btn-secondary text-rose-700 !min-h-[48px] !py-2" data-action="remove-item" data-id="${i.id}">削除</button>
@@ -922,7 +981,24 @@ export function modalView(s) {
   if (m.type === 'eval') return evalModalView(s);
   if (m.type === 'comments') return commentsModalView(s);
   if (m.type === 'appraisal') return appraisalComposeView(s, m);
+  if (m.type === 'nodeal') return nodealModalView(s);
   return '';
+}
+
+// 不成約（査定したが、お客様が売らなかった）の記録。理由は選択式
+function nodealModalView(s) {
+  const d = s.nodealDraft;
+  return modalShell(
+    `不成約で訪問を終える${helpIcon('査定したが、契約に至らなかった場合に使います。\n査定した商品は、すべて見送り品として記録し、契約・シール・箱詰めはせずに訪問を終えます。\n業績では「不成約」として数えます。')}`,
+    `<p class="text-slate-700">${esc(s.customer.name)} 様　査定した商品 ${s.items.length}点（査定合計 ${yen(total(s.items))}）</p>
+    <div><div class="font-bold text-sm mb-1">お客様が売らなかった理由<span class="text-rose-700 ml-1">必須</span></div>
+      <div class="grid grid-cols-2 gap-2">${NODEAL_REASONS.map((r) => `<button class="rounded-xl border-2 p-3 text-left font-bold ${d.reason === r ? 'border-teal-600 bg-teal-50' : 'border-slate-200'}" data-action="nodeal-reason" data-value="${esc(r)}">${d.reason === r ? '✓ ' : ''}${esc(r)}</button>`).join('')}</div></div>
+    <label class="block"><span class="font-bold text-sm">メモ<span class="font-normal text-xs text-slate-500">（任意）</span></span>
+      <textarea class="field !py-2 mt-1" rows="2" data-nodeal="memo" placeholder="お客様の希望額・次回の見込みなど">${esc(d.memo)}</textarea></label>
+    <div class="grid grid-cols-2 gap-3">
+      <button class="btn btn-secondary" data-action="close-modal">戻る</button>
+      <button class="btn bg-rose-600 text-white" data-action="nodeal-submit" ${nodealReady(d) ? '' : 'disabled'}>不成約として記録して終える</button></div>`,
+  );
 }
 
 const TAG_CLS = { 差戻し: 'bg-rose-600 text-white', 安すぎる: 'bg-slate-100 text-slate-900', 高すぎる: 'bg-rose-100 text-rose-700', 要再確認: 'bg-amber-100 text-amber-800', その他: 'bg-slate-100 text-slate-700' };

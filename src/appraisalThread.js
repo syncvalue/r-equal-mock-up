@@ -36,15 +36,18 @@ export function canApprove(list, visitId, itemId) {
 
 // 想定販売価格が決まっているか（承認の条件）。商品に入っている、または、査定部の提案（返信・コメント）に入っている。
 // 想定販売価格を入れるのは査定部だけ（鑑定士は入れない）。鑑定士が提案を商品に反映する前でも、査定部は承認できる
-export function hasExpectedPrice(item, visitId, threads, comments) {
+// prices: 査定部が、商品の欄で直接入れた想定販売価格（store.js の loadExpectedPrices）
+export function hasExpectedPrice(item, visitId, threads, comments, prices = []) {
   if (item.expectedPrice > 0) return true;
+  if (prices.some((p) => p.visitId === visitId && p.itemId === item.id && p.expectedPrice > 0)) return true;
   const sent = (threads ?? []).some((t) => t.visitId === visitId && t.itemId === item.id && messagesOf(t).some((m) => m.from === 'hq' && m.expectedPrice > 0));
   return sent || (comments ?? []).some((c) => c.visitId === visitId && c.itemId === item.id && c.expectedPrice > 0);
 }
 
 // いまの想定販売価格。査定部が最後に提案した額（返信・コメント）を優先し、なければ商品に入っている額。未入力は 0
-export function currentExpectedPrice(item, visitId, threads, comments) {
+export function currentExpectedPrice(item, visitId, threads, comments, prices = []) {
   const sent = [
+    ...prices.filter((p) => p.visitId === visitId && p.itemId === item.id && p.expectedPrice > 0).map((p) => ({ at: p.at ?? 0, v: p.expectedPrice })),
     ...(threads ?? []).filter((t) => t.visitId === visitId && t.itemId === item.id).flatMap((t) => messagesOf(t).filter((m) => m.from === 'hq' && m.expectedPrice > 0).map((m) => ({ at: m.at ?? 0, v: m.expectedPrice }))),
     ...(comments ?? []).filter((c) => c.visitId === visitId && c.itemId === item.id && c.expectedPrice > 0).map((c) => ({ at: c.createdAt ?? 0, v: c.expectedPrice })),
   ].sort((x, y) => y.at - x.at);

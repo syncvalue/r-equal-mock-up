@@ -267,7 +267,7 @@ function reportFor(user, date, now) {
     opening: sm.opening, depositTotal: sm.depositTotal, withdrawalTotal: sm.withdrawalTotal, expenseTotal: sm.expenseTotal, balance: sm.balance,
     expenses: sm.expenses.map((e) => ({ type: e.type, label: typeOf(e.type).label, amount: e.amount, memo: e.memo })),
     counted: day.closedAt ? day.close.counted : null, diff: day.closedAt ? day.close.diff : 0, diffNote: day.closedAt ? day.close.note : '', comment: day.closedAt ? day.close.comment : '',
-    visits: day.visits.map((v) => ({ date, time: new Date(v.at).toTimeString().slice(0, 5), userId: user.id, customer: v.customerName, items: `${v.itemCount}点`, result: v.outcome ? v.outcome.type : v.total > 0 ? 'won' : 'lost', amount: v.total, note: v.outcome?.memo ?? '' })),
+    visits: day.visits.map((v) => ({ date, time: new Date(v.at).toTimeString().slice(0, 5), userId: user.id, customer: v.customerName, items: `${v.itemCount}点`, result: v.outcome ? v.outcome.type : v.total > 0 ? 'won' : 'lost', amount: v.total, note: [v.outcome?.reason, v.outcome?.memo].filter(Boolean).join('：') })),
   };
 }
 

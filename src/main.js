@@ -5,14 +5,15 @@ import { estimateByPhotos, RECEIPT_SAMPLES, receiptSampleFor } from './ai.js';
 import { fmtElapsed } from './format.js';
 import {
   sendMessage,
-  AP_STORAGE_KEY, APPROVAL_KEY, MSG_KEY, DEPOSIT_KEY, DAILY_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY, markRead, upsertEval, COMMENT_KEY, loadApprovals, GMO_URL, RESET_CONFIRM, clearTransactions, loadComments, upsertComment, HQ_URL, loadAppraisals, newAppraisalId, newContractId, publishLive, upsertAppraisal, upsertContract, loadContracts,
+  AP_STORAGE_KEY, APPROVAL_KEY, MSG_KEY, DEPOSIT_KEY, DAILY_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY, markRead, upsertEval, COMMENT_KEY, loadApprovals, GMO_URL, RESET_CONFIRM, clearTransactions, loadComments, upsertComment, HQ_URL, loadAppraisals, newAppraisalId, newContractId, publishLive, upsertAppraisal, upsertContract, loadContracts, loadExpectedPrices, EXPECTED_KEY,
 } from './store.js';
+import { suggestedPrice, toggleAccessory, toggleRemark, nodealReady, NODEAL_OUTCOME_KEY } from './purchaseRate.js';
 import { dummyPhoto, shrinkImage } from './image.js';
 import { blankKycDraft, DUMMY_ID_PHOTO, CONTRACT_COPIES } from './contractPanel.js';
 import { buildKyc } from './kyc.js';
 import { contractFormHtml } from '../gmosign/contractForm.js';
 import { addPhoto, removePhoto } from './itemPhotos.js';
-import { threadFor, addMessage, hasUnread, markRead as markThreadRead, messagesOf, hasProposal, adoptPatch } from './appraisalThread.js';
+import { threadFor, addMessage, hasUnread, markRead as markThreadRead, messagesOf, hasProposal, adoptPatch, currentExpectedPrice } from './appraisalThread.js';
 import * as V from './views.js';
 import { evalTargetOf, evalTargetOfVisit } from './scheduleView.js';
 import { initTheme } from './theme.js';
@@ -80,6 +81,7 @@ const initialState = () => ({
   withdrawDraft: { amount: 0 },
   outcome: null,
   outcomeDraft: blankOutcomeDraft(),
+  nodealDraft: { reason: '', memo: '' }, // 不成約の記録の入力中データ
   units: [],
   stock: { ...DEFAULT_STOCK },
   dash: { period: 'month', scope: 'me', member: null, viewAs: null, msgOpen: {} },
@@ -228,7 +230,7 @@ function publish() {
     phone: state.customer.phone,
     callInfo: state.callInfo,
     outcome: state.outcome ? { ...state.outcome, label: outcomeOf(state.outcome.type).label } : null,
-    items: state.items.map(({ id, name, category, rank, qty, price, expectedPrice, sell, aiAppraisal }) => ({ id, name, category, rank, qty, price, expectedPrice, sell, aiAppraisal })),
+    items: state.items.map(({ id, name, category, rank, qty, price, expectedPrice, sell, aiAppraisal, accessories, remarks, remarkNote, photos }) => ({ id, name, category, rank, qty, price, expectedPrice, sell, aiAppraisal, accessories, remarks, remarkNote, photos })),
     updatedAt: Date.now(),
   });
 }
@@ -261,6 +263,11 @@ function render() {
   set({ appraisals: loadAppraisals(), comments: loadComments().filter((c) => c.visitId === state.visitId),
     approvals: loadApprovals().filter((a) => a.visitId === state.visitId),
   });
+  // 査定部が入れた想定販売価格は、鑑定士の反映を待たずに商品に入れる（買取金額案＝3掛けを出すため）
+  const prices = loadExpectedPrices();
+  if (state.items.some((i) => (currentExpectedPrice(i, state.visitId, state.appraisals, state.comments, prices) || 0) !== (i.expectedPrice || 0))) {
+    set({ items: state.items.map((i) => ({ ...i, expectedPrice: currentExpectedPrice(i, state.visitId, state.appraisals, state.comments, prices) || 0 })) });
+  }
   const scrolls = Object.fromEntries([...document.querySelectorAll('[data-scroll]')].map((e) => [e.dataset.scroll, e.scrollTop]));
   document.title = `${state.balls.length || state.undrawn ? `(${state.balls.length + (state.undrawn ? 1 : 0)}) ` : ''}${BASE_TITLE}`; // タブを見るだけで、対応待ちに気づけるように
   if (state.view === 'customers' && !state.geo) requestGeo(); // 顧客検索: 近くのお客様を出すため、現在地を取る
@@ -281,10 +288,6 @@ function render() {
   document.querySelectorAll('[data-chat]').forEach((e) => { e.scrollTop = e.scrollHeight; }); // チャットは、いちばん新しい発言が見えるように
   document.querySelectorAll('[data-msgs]').forEach((e) => e.dispatchEvent(new Event('scroll', { bubbles: true }))); // 「他○件あります」の表示を、スクロール位置に合わせる
   publish();
-  if (state.modal?.type === 'item') {
-    const it = state.items.find((i) => i.id === state.modal.id);
-    if (it && !it.price) $('[data-item-field=price]')?.focus();
-  }
 }
 
 // 提出済みの日の経費を直して保存する。営業サポートがチェック済みにしていたら、直せない。差戻しの日は、直すと未チェックに戻る
@@ -578,6 +581,37 @@ const actions = {
     updateItems(item.id, { price: Math.max(0, item.price + Number(el.dataset.delta)) });
   },
   'price-set': (el) => updateItems(el.dataset.id, { price: Number(el.dataset.value) }),
+  // 買取金額案（想定販売価格の3掛け）を、買取金額に入れる
+  'price-suggest': (el) => {
+    const item = state.items.find((i) => i.id === el.dataset.id);
+    if (item && suggestedPrice(item.expectedPrice)) updateItems(item.id, { price: suggestedPrice(item.expectedPrice) });
+  },
+  // 付属品・備考（選択式）
+  'acc-toggle': (el) => {
+    const item = state.items.find((i) => i.id === el.dataset.id);
+    if (item) updateItems(item.id, { accessories: toggleAccessory(item.accessories, el.dataset.value) });
+  },
+  'remark-toggle': (el) => {
+    const item = state.items.find((i) => i.id === el.dataset.id);
+    if (item) updateItems(item.id, { remarks: toggleRemark(item.remarks, el.dataset.value) });
+  },
+  // 不成約（査定したが、お客様が売らなかった）。全商品を見送り品として記録して、訪問を終える
+  'nodeal-open': () => set({ modal: { type: 'nodeal' }, nodealDraft: { reason: '', memo: '' } }),
+  'nodeal-reason': (el) => set({ nodealDraft: { ...state.nodealDraft, reason: el.dataset.value } }),
+  'nodeal-submit': async () => {
+    const d = state.nodealDraft;
+    if (!nodealReady(d) || !state.day) return;
+    if (state.rec && !(await stopAndRegister())) return; // 録音中なら、停止して登録してから終える
+    const now = Date.now();
+    const outcome = { type: NODEAL_OUTCOME_KEY, reason: d.reason, memo: d.memo.trim(), date: '', time: '', at: now };
+    recordDeclined({ visitId: state.visitId, phone: state.customer.phone, customerName: state.customer.name, at: now, items: state.items });
+    if (!saveDay(recordVisit(state.day, { visitId: state.visitId, customerName: state.customer.name, itemCount: 0, total: 0, outcome }, now))) {
+      showToast('記録できませんでした（保存容量不足）');
+      return;
+    }
+    set({ visitEndedAt: now, outcome, step: 0, modal: null, showStaff: false, items: state.items.map((i) => ({ ...i, sell: false })), nodealDraft: { reason: '', memo: '' } });
+    showToast('不成約として記録しました');
+  },
   back: () => set({ step: Math.max(0, state.step - 1), showStaff: false }),
   next: () => V.canProceed(state) && set({ step: Math.min(V.STEPS.length - 1, state.step + 1), showStaff: false }),
   mtab: (el) => set({ mtab: el.dataset.value, mlimit: 40 }),
@@ -596,7 +630,7 @@ const actions = {
       existing
         ? { items: state.items.map((i) => (i.id === p.id ? { ...i, qty: i.qty + 1 } : i)) }
         : {
-            items: [...state.items, { id: p.id, name: p.name, category: p.category, qty: 1, rank: 'A', price: 0, sell: true }],
+            items: [...state.items, { id: p.id, name: p.name, category: p.category, qty: 1, rank: 'A', price: 0, sell: true, accessories: [], remarks: [], remarkNote: '' }],
             modal: { type: 'item', id: p.id },
           },
     );
@@ -1122,6 +1156,11 @@ document.addEventListener('input', (e) => {
   }
   if (el.dataset.evalmemo !== undefined) {
     set({ evalDraft: { ...state.evalDraft, memo: el.value } });
+  } else if (el.dataset.nodeal === 'memo') {
+    set({ nodealDraft: { ...state.nodealDraft, memo: el.value } });
+  } else if (el.dataset.itemField === 'remarkNote') {
+    updateItems(el.dataset.id, { remarkNote: el.value });
+    publish();
   } else if (el.dataset.draft) {
     set({ draft: { ...state.draft, [el.dataset.draft]: el.value } });
     // 査定依頼の送信ボタンは、文章か写真があれば押せる（入力のたびに再描画はしない）
@@ -1139,8 +1178,8 @@ document.addEventListener('input', (e) => {
     const price = formatMoneyInput(el);
     updateItems(el.dataset.id, { price });
     const item = state.items.find((i) => i.id === el.dataset.id);
-    const box = $('#range-box');
-    if (box && item) box.innerHTML = V.rangeView(item);
+    const box = $('#rate-box');
+    if (box && item) box.innerHTML = V.rateView(item);
     publish();
     const next = $('[data-action="next"]');
     if (next) next.disabled = !V.canProceed(state);
@@ -1197,6 +1236,11 @@ window.addEventListener('storage', (e) => {
     const mine = (list) => list.filter((c) => c.visitId === state.visitId).length;
     if (mine(loadComments()) > state.comments.length) showToast('査定部からコメントが届きました');
     rerenderKeepScroll();
+    return;
+  }
+  if (e.key === EXPECTED_KEY) { // 査定部が、想定販売価格を入れた（買取金額案＝3掛けが出る）
+    if (state.visitStartedAt && !state.visitEndedAt) showToast('査定部が、想定販売価格を入力しました');
+    if (!document.activeElement?.dataset?.itemField) rerenderKeepScroll();
     return;
   }
   if (e.key !== AP_STORAGE_KEY) return;

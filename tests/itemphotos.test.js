@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { itemReady, hasPhoto, addPhoto, removePhoto, noPhotoCount, itemsBlocker } from '../src/itemPhotos.js';
 
-const base = { id: 'p1', price: 1000, photos: ['a'] };
+const base = { id: 'p1', price: 1000, photos: ['a'], accessories: ['なし'] };
 
 test('買取商品は、写真が1枚以上あり、金額が入っていて、はじめて明細として整う', () => {
   assert.equal(itemReady(base), true);
@@ -26,7 +26,7 @@ test('写真のない商品の数を数える', () => {
 });
 
 test('次へ進めない理由を、商品の状態に合わせて具体的に返す', () => {
-  const ok = { id: 'a', price: 1000, photos: ['x'] };
+  const ok = { id: 'a', price: 1000, photos: ['x'], accessories: ['なし'] };
   assert.equal(itemsBlocker([]), '商品を1点以上追加してください');
   assert.equal(itemsBlocker([ok]), '');
   assert.equal(itemsBlocker([ok, { ...ok, photos: [] }]), '写真が未登録の商品が1点あります。写真を1枚以上登録してください');

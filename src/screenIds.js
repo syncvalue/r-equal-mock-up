@@ -88,6 +88,7 @@ export const SCREENS = [
     ['M18', '補充の依頼', 'modal'],
     ['M19', 'QRコード読取（カメラ）', 'overlay'],
     ['M20', '契約書のプレビュー', 'modal'],
+    ['M21', '不成約の記録', 'modal'],
   ]),
 
   ...T('STR', [
@@ -240,7 +241,7 @@ export function tabletScreenId(s) {
 export const TAB_MODAL_IDS = {
   ai: 'TAB-M02', 'contract-preview': 'TAB-M20', 'finish-confirm': 'TAB-M03', customer: 'TAB-M04', item: 'TAB-M05', appraisal: 'TAB-M06', comments: 'TAB-M07', eval: 'TAB-M08',
   message: 'TAB-M09', leadermsg: 'TAB-M10', hearing: 'TAB-M11', dashvisits: 'TAB-M12', dashreports: 'TAB-M13', custcall: 'TAB-M14',
-  outcome: 'TAB-M15', receipt: 'TAB-M16', revise: 'TAB-M17', advance: 'TAB-M18',
+  outcome: 'TAB-M15', receipt: 'TAB-M16', revise: 'TAB-M17', advance: 'TAB-M18', nodeal: 'TAB-M21',
 };
 
 export const storeScreenId = ({ staff, view, draft } = {}) => {

@@ -1,3 +1,4 @@
+import { NODEAL_OUTCOME } from './purchaseRate.js';
 // 始業・終業と経費管理のデータとロジック。鑑定士ごと・日付ごとに「1日の記録」を localStorage に保存する。
 // 所持金 ＝ 前日繰越金（始業時に実際に数えた金額）＋ 引き出し金額 − 経費（買取代金・ガソリン代など）
 // 補充金 ＝ 経理部が鑑定士に振り込んだ金額（経理部が入力）。引き出し金額 ＝ そのうち、鑑定士が実際に引き出した金額（鑑定士が入力）。通常は一致する
@@ -25,7 +26,8 @@ export const VISIT_OUTCOMES = [
   { key: 'declined', icon: '', label: 'お客様都合のキャンセル', hint: '玄関口で、売却をやめると言われた' },
   { key: 'other', icon: '', label: 'その他', hint: '上記以外（理由をメモに記入）' },
 ];
-export const outcomeOf = (key) => VISIT_OUTCOMES.find((o) => o.key === key) ?? VISIT_OUTCOMES.at(-1);
+// 不成約（査定したが、契約に至らなかった）は、訪問できなかった場合の選択肢には出さない（買取の流れの中で記録する）
+export const outcomeOf = (key) => [...VISIT_OUTCOMES, NODEAL_OUTCOME].find((o) => o.key === key) ?? VISIT_OUTCOMES.at(-1);
 export const blankOutcomeDraft = () => ({ type: '', memo: '', date: '', time: '' });
 export const outcomeReady = (d) => Boolean(d.type && (d.type !== 'other' || d.memo.trim()));
 
