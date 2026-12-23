@@ -394,9 +394,15 @@ function requestSection(i) {
     <div class="font-bold text-amber-800">✓ 査定依頼済み（${fmtTime(i.requestedAt).slice(0, 5)}）。査定部が、想定販売価格を入力中です</div>
     <div class="text-sm text-slate-700">入力されると、ここに想定販売価格と、買取金額案（${(PURCHASE_RATE * 10).toFixed(0)}掛け）・買取金額の欄が出ます。</div>
     <button class="btn btn-secondary w-full !min-h-[44px] !py-1" data-action="item-request" data-id="${i.id}">内容を直したので、もう一度依頼する</button></div>`;
-  return `<div class="space-y-1">
-    <button class="btn btn-primary w-full !min-h-[52px] !py-2 text-lg" data-action="item-request" data-id="${i.id}" ${lack.length ? 'disabled' : ''}>査定依頼</button>
-    <p class="text-xs text-center ${lack.length ? 'text-rose-700 font-bold' : 'text-slate-500'}">${lack.length ? `${lack.join('・')}を入れると、依頼できます` : '査定部が想定販売価格を入れると、買取金額を入力できます'}</p></div>`;
+  return `<p class="text-sm text-center ${lack.length ? 'text-rose-700 font-bold' : 'text-slate-500'}">${lack.length ? `${lack.join('・')}を入れると、査定依頼できます` : '下の「査定依頼」で、査定部に依頼します。想定販売価格が決まると、買取金額を入力できます'}</p>`;
+}
+
+// 下のボタン: 依頼前は「査定依頼」（押すと閉じる）、依頼中は「閉じる」、想定販売価格が決まったら「完了」
+function itemFooterButton(i) {
+  if (i.expectedPrice) return '<button class="btn btn-primary flex-1 !min-h-[48px] !py-2" data-action="close-modal">完了</button>';
+  if (i.requestedAt) return '<button class="btn btn-secondary flex-1 !min-h-[48px] !py-2" data-action="close-modal">閉じる（査定部の入力を待つ）</button>';
+  const ok = hasPhoto(i) && accessoryChosen(i);
+  return `<button class="btn btn-primary flex-1 !min-h-[48px] !py-2 text-lg" data-action="item-request" data-id="${i.id}" ${ok ? '' : 'disabled'}>査定依頼</button>`;
 }
 
 // ③ 想定販売価格（査定部が入れる）と、買取金額案（3掛け）、いまの買取金額の掛け率。買取金額の入力のたびに、ここだけ描き直す
@@ -992,7 +998,7 @@ export function modalView(s) {
       ${i.expectedPrice ? itemPriceSection(i) : ''}
       <div class="flex gap-3 pt-1">
         <button class="btn btn-secondary text-rose-700 !min-h-[48px] !py-2" data-action="remove-item" data-id="${i.id}">削除</button>
-        <button class="btn btn-primary flex-1 !min-h-[48px] !py-2" data-action="close-modal">完了</button></div>`,
+        ${itemFooterButton(i)}</div>`,
       { wide: true },
     );
   }

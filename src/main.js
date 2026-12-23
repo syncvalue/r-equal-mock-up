@@ -601,8 +601,10 @@ const actions = {
   'item-request': (el) => {
     const item = state.items.find((i) => i.id === el.dataset.id);
     if (!item || !hasPhoto(item) || !accessoryChosen(item)) return;
+    const again = Boolean(item.requestedAt);
     updateItems(item.id, { requestedAt: Date.now() });
-    showToast('査定部に査定依頼しました');
+    if (!again) set({ modal: null }); // 依頼したら閉じて、次の商品へ
+    showToast(again ? '査定部に、もう一度依頼しました' : '査定部に査定依頼しました');
   },
   // 付属品・備考（選択式）
   'acc-toggle': (el) => {
