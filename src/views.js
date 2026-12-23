@@ -328,6 +328,11 @@ const colorChips = (s, key, size) => `<div class="flex flex-wrap items-center ga
   ${SEAL_COLORS.map((c) => `<button class="chip !min-h-[40px] !py-0 !px-3 text-sm ${s.sealColors[key] === c.key ? 'active' : ''}" data-action="seal-color" data-key="${key}" data-value="${c.key}">${c.dot} ${c.label}</button>`).join('')}
   ${s.sealColors[key] === 'purple' || s.sealColors[key] === 'red' ? '<span class="text-xs font-bold text-slate-700">のちに本社へ移動</span>' : s.sealColors[key] ? '<span class="text-xs text-slate-400">倉庫へ納入</span>' : '<span class="text-xs text-rose-700 font-bold">選んでください</span>'}</div>`;
 
+// 想定販売価格は、お客様の目に入らないよう伏せておき、目のアイコンを押している間だけ出す（main.js の data-peek の処理）
+const peekHtml = (text) => `<div class="flex items-center gap-2">
+  <button type="button" class="shrink-0 w-11 h-11 rounded-xl border-2 border-slate-300 bg-white flex items-center justify-center text-slate-700 active:bg-slate-200 select-none" style="touch-action:none;-webkit-touch-callout:none" data-peek aria-label="押している間だけ、想定販売価格を表示">${icon('eye', 22)}</button>
+  <span class="text-xl font-bold" data-peek-mask>＊＊＊＊＊</span><span class="text-xl font-bold hidden" data-peek-value>${text}</span></div>`;
+
 // 掛け率（買取金額が、想定販売価格の何掛けか）。目安（3掛け）より高ければ赤、低ければ緑
 const RATE_CLS = { high: 'bg-rose-100 text-rose-700', low: 'bg-teal-100 text-teal-700', even: 'bg-slate-100 text-slate-700' };
 const rateChip = (i, size = 'xs') => {
@@ -376,7 +381,7 @@ export function rateView(i) {
   if (!ep) return `<div class="rounded-xl border-2 border-amber-300 bg-amber-50 p-2.5 text-sm"><b class="text-amber-800">査定部が、想定販売価格を入力中です</b><span class="block text-slate-700">入力されると、ここに想定販売価格と、買取金額案（${base}掛け）が出ます。</span></div>`;
   return `<div class="rounded-xl border-2 border-slate-200 bg-slate-50 p-2.5 space-y-1.5">
     <div class="grid grid-cols-2 gap-2">
-      <div><div class="text-xs text-slate-500">想定販売価格（査定部・${i.qty}点分）</div><div class="text-xl font-bold">${yen(ep)}</div></div>
+      <div><div class="text-xs text-slate-500">想定販売価格（査定部・${i.qty}点分）</div>${peekHtml(yen(ep))}</div>
       <div><div class="text-xs text-slate-500">買取金額案（${base}掛け）</div><div class="text-xl font-bold text-teal-700">${yen(sug)}</div></div>
     </div>
     <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -446,7 +451,7 @@ export function itemsListView(s) {
     <div class="flex items-center gap-2 rounded-xl border-2 border-slate-200 pl-3 pr-2 py-1">
       <div class="flex-1 min-w-0 leading-tight">
         <div class="font-bold text-[15px] line-clamp-2">${esc(i.name)}${itemWarn(s, i.id)}</div>
-        <div class="text-xs text-slate-400 mt-0.5">ランク${i.rank}・${i.qty}点${i.expectedPrice ? `・想定販売 ${yen(i.expectedPrice)}・案 ${yen(suggestedPrice(i.expectedPrice))}` : '・<span class="text-amber-800 font-bold">想定販売価格の入力待ち</span>'}${accessoryChosen(i) ? '' : '<span class="text-rose-700 font-bold">・付属品 未選択</span>'}${hasPhoto(i) ? `・${i.photos.length}枚` : '<span class="text-rose-700 font-bold">・写真なし</span>'}${apvTag(s, i)}${apTag(s, i.id)}${sealChip(s, i)}</div>
+        <div class="text-xs text-slate-400 mt-0.5">ランク${i.rank}・${i.qty}点${i.expectedPrice ? `・案 ${yen(suggestedPrice(i.expectedPrice))}` : '・<span class="text-amber-800 font-bold">想定販売価格の入力待ち</span>'}${accessoryChosen(i) ? '' : '<span class="text-rose-700 font-bold">・付属品 未選択</span>'}${hasPhoto(i) ? `・${i.photos.length}枚` : '<span class="text-rose-700 font-bold">・写真なし</span>'}${apvTag(s, i)}${apTag(s, i.id)}${sealChip(s, i)}</div>
       </div>
       ${i.price ? `<div class="font-bold text-right whitespace-nowrap leading-tight">${yen(i.price)}${rateChip(i)}</div>` : '<div class="font-bold text-rose-700 text-sm text-right leading-tight">金額<br>未入力</div>'}
       <button class="${btn} border-slate-300 bg-white text-slate-700" data-action="open-item" data-id="${i.id}" aria-label="詳細を編集">✎<br>編集</button>

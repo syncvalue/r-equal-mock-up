@@ -1073,6 +1073,22 @@ function applySlider(track, clientX) {
   if (input) input.value = price.toLocaleString('ja-JP');
   publish();
 }
+// 想定販売価格の表示（目のアイコンを押している間だけ）
+const peek = (btn, on) => {
+  const box = btn?.parentElement;
+  box?.querySelector('[data-peek-mask]')?.classList.toggle('hidden', on);
+  box?.querySelector('[data-peek-value]')?.classList.toggle('hidden', !on);
+};
+let peeking = null;
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-peek]');
+  if (!b) return;
+  e.preventDefault();
+  peeking = b;
+  peek(b, true);
+});
+['pointerup', 'pointercancel', 'blur'].forEach((ev) => (ev === 'blur' ? window : document).addEventListener(ev, () => { if (peeking) { peek(peeking, false); peeking = null; } }));
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-peek]')) e.preventDefault(); }); // 長押しのメニューを出さない
 document.addEventListener('pointerdown', (e) => {
   const track = e.target.closest('[data-slider]');
   if (!track) return;
