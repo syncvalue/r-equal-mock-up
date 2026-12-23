@@ -409,11 +409,14 @@ export function briefingView(s) {
   </section>`;
 }
 
+// 見積もり範囲外のため、AIカメラで商品候補を探す機能は画面から隠している（FUTURE_REQUIREMENTS.md の R-11）。true に戻すと出る
+const AI_CAMERA_ENABLED = false;
+
 export function itemsView(s) {
   return `
   <section class="${SEC} grid grid-cols-2 stack:grid-cols-1 stack:grid-rows-2 gap-3">
     <div class="card flex flex-col gap-2 min-h-0 !p-4">
-      <button class="btn btn-primary !py-1 !min-h-[48px]" data-action="open-ai">AIカメラで商品候補を探す</button>
+      ${AI_CAMERA_ENABLED ? '<button class="btn btn-primary !py-1 !min-h-[48px]" data-action="open-ai">AIカメラで商品候補を探す</button>' : ''}
       <div class="relative">
         <input class="field !py-2 pr-12" id="search" type="search" enterkeyhint="search" autocomplete="off" placeholder="ブランド・商品名・型番で検索" value="${esc(s.search)}" />
         <button id="search-clear" class="${s.search ? '' : 'hidden'} absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 text-2xl text-slate-400" data-action="mclear-search" aria-label="クリア">✕</button>
