@@ -21,6 +21,8 @@ import { openMockCamera } from '../warehouse/camera.js';
 import { tabLabel, menuView } from './menu.js';
 import { appraisalTab } from './appraisalTab.js';
 import { authTab } from './authTab.js';
+import { holdTab } from './holdTab.js';
+import { loadHolds, saveHolds, upsertHold, setHoldItem, appraiseHold, appraisalReady, HOLD_KEY } from '../src/holds.js';
 import { replyAuth, decideAuth, hqTurnCount, demoAuth, AUTH_REASONS } from '../src/authCheck.js';
 import { previewModalHtml } from './visitPreview.js';
 import { salesRefModalHtml } from './salesRefModal.js';
@@ -52,6 +54,9 @@ let preview = null; // 事前確認で開いている予定のID（見るだけ�
 let salesRef = null; // 過去の販売実績のモーダル: { for: 'chat' | 'ap', name, category, rank, qty }
 let compose = null; // 鑑定士へのお知らせ（本社からのメッセージ）の作成中データ
 let dirty = false;
+let hdFilter = 'pending'; // 持ち帰り査定の一覧: pending（査定待ち）／done（査定済み・回答）
+let hdSel = null; // 開いている持ち帰り査定
+let hdNote = ''; // 鑑定士へのメモ
 let epDraft = ''; // 想定販売価格の入力中の額（選んだ商品） // 入力中に届いた更新を、入力完了後に反映するためのフラグ
 
 const sum = (items) => items.filter((i) => i.sell).reduce((n, i) => n + i.price, 0);
@@ -170,7 +175,7 @@ function itemsTable(v, aps, cs, approvals) {
       <td class="text-center ${i.sell ? '' : 'text-slate-400'}">${i.rank} ×${i.qty}</td>
       <td class="text-right ${i.sell ? 'font-bold' : 'text-slate-400 line-through'}">${yen(i.price)}${rateBadge(i)}</td>
       <td class="text-right ${i.sell ? '' : 'text-slate-400'}">${expPrice(i) ? `${yen(expPrice(i))}<div class="text-xs text-slate-500">案 ${yen(suggestedPrice(expPrice(i)))}</div>` : '<span class="text-xs font-bold text-rose-700">未入力</span>'}</td>
-      <td class="text-center ${i.sell ? '' : 'text-slate-400'}">${i.sell ? '売る' : '売らない'}</td>
+      <td class="text-center ${i.sell ? '' : 'text-slate-400'}">${i.sell ? '売る' : i.hold ? '<b class="text-amber-800">持ち帰り査定</b>' : '売らない'}</td>
       <td class="text-center">${apv}</td>
       <td class="text-center">${apStatus(t)}${t && hasUnread(t, 'hq') ? '<div class="mt-0.5 text-xs font-bold text-rose-700">未読あり</div>' : ''}</td>
       <td class="text-center">${commentMark(cs.filter((c) => c.itemId === i.id))}</td></tr>`;
@@ -387,7 +392,7 @@ function supportBody(v, visits, aps, cs, approvals) {
         <div class="text-right">${approvableNow(v, approvals, aps).length ? `<button class="mr-3 bg-teal-600 text-white font-bold rounded px-3 py-1 text-sm" data-approve-all>承認できる${approvableNow(v, approvals, aps).length}件を一括承認</button>` : ''}<button class="text-sm underline text-rose-700" data-cvisit>訪問全体にコメント</button><div class="text-sm text-slate-500">買取金額（「売る」のみ）</div><div class="text-3xl font-bold text-slate-900">${yen(sum(v.items))}</div></div>
       </div>
       ${v.briefing?.propose ? `<div class="text-sm rounded-lg bg-slate-50 border px-3 py-1.5">査定前の説明：<b>実施済み</b> ／ 他商品の提案：<b class="${v.briefing.propose === 'yes' ? 'text-teal-700' : 'text-slate-700'}">${v.briefing.propose === 'yes' ? '提案してよい' : '提案は不要（お客様の希望）'}</b></div>` : ''}
-      ${v.outcome ? `<div class="rounded-xl border-2 border-amber-400 bg-amber-50 p-3"><b>買取に至らず：${esc(v.outcome.label)}</b>${v.outcome.reason ? `（${esc(v.outcome.reason)}）` : ''}${helpIcon(v.outcome.type === 'lost' ? '査定したが、契約に至りませんでした。査定した商品は、見送り品として記録されています。' : '訪問実績として扱い、鑑定士の業績には影響しません。')}${v.outcome.date || v.outcome.time ? `　希望日時 ${esc(v.outcome.date)} ${esc(v.outcome.time)}` : ''}${v.outcome.memo ? `<div class="text-sm whitespace-pre-wrap">${esc(v.outcome.memo)}</div>` : ''}</div>` : ''}
+      ${v.outcome ? `<div class="rounded-xl border-2 border-amber-400 bg-amber-50 p-3"><b>買取に至らず：${esc(v.outcome.label)}</b>${v.outcome.reason ? `（${esc(v.outcome.reason)}）` : ''}${helpIcon(v.outcome.type === 'hold' ? '実物を見ないと査定できないため、鑑定士がお預かりして持ち帰りました。メニューの「持ち帰り査定」で査定します。' : v.outcome.type === 'lost' ? '査定したが、契約に至りませんでした。査定した商品は、見送り品として記録されています。' : '訪問実績として扱い、鑑定士の業績には影響しません。')}${v.outcome.date || v.outcome.time ? `　希望日時 ${esc(v.outcome.date)} ${esc(v.outcome.time)}` : ''}${v.outcome.memo ? `<div class="text-sm whitespace-pre-wrap">${esc(v.outcome.memo)}</div>` : ''}</div>` : ''}
       ${evalCard(loadEvals().find((e) => e.visitId === v.visitId))}
       ${itemsTable(v, aps, cs, approvals)}` : '<p class="text-slate-400 p-10 text-center">左の一覧から訪問を選択してください</p>'}
     </main>
@@ -406,8 +411,9 @@ function render() {
   const totalPending = aps.filter((a) => a.status === '依頼中').length;
   const apPending = appraisalQueue(loadUnits(), loadMaster(), 'pending').length;
   const auPending = hqTurnCount(loadUnits()); // 真贋の相談（査定部の番）
-  const badges = { support: totalPending, appraisal: apPending, auth: auPending };
-  document.title = `${totalPending + apPending + auPending ? `(${totalPending + apPending + auPending}) ` : ''}査定部`; // タブを見るだけで、対応待ちに気づけるように
+  const hdPending = loadHolds().filter((h) => h.status === '査定待ち').length;
+  const badges = { support: totalPending, appraisal: apPending, auth: auPending, hold: hdPending };
+  document.title = `${totalPending + apPending + auPending + hdPending ? `(${totalPending + apPending + auPending + hdPending}) ` : ''}査定部`; // タブを見るだけで、対応待ちに気づけるように
   const supportBar = tab === 'support'
     ? `進行中 ${visits.filter((x) => !x.endedAt).length}件 ／ 未回答の依頼 <b class="text-lg">${totalPending}</b>件 <span class="ml-3 inline-block w-2 h-2 rounded-full bg-teal-400 animate-pulse"></span> LIVE <button class="ml-4 rounded bg-white/20 px-3 py-1 font-bold" data-compose-open>お知らせ送信</button> ` : '';
   $('#root').innerHTML = `<div class="flex flex-col h-screen">
@@ -416,8 +422,8 @@ function render() {
       <span class="font-bold text-xl">査定部</span><span class="text-slate-500">›</span><span class="font-bold">${tabLabel(tab)}</span></div>
     <div class="text-sm">${supportBar}<label class="ml-3 text-xs text-white/80">査定員 <select class="rounded bg-white/20 text-white px-1 py-0.5 font-bold" data-appraiser>${appraisers().map((a) => `<option class="text-slate-900" value="${esc(a.id)}" ${a.id === appraiser().id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label> <button class="demo-only ml-2" data-reset>データ初期化</button> ${themeToggleHtml()}</div>
   </header>
-  ${tab === 'auth' ? `<div class="flex-1 min-h-0">${authTab({ units: loadUnits(), aps, filter: auFilter, code: auCode, draft: auDraft })}</div>` : tab === 'appraisal' ? `<div class="flex-1 min-h-0">${appraisalTab({ units: loadUnits(), master: loadMaster(), filter: apFilter, q: apQuery, ap })}</div>` : supportBody(v, visits, aps, cs, approvals)}${menuOpen ? menuView({ tab, badges }) : ''}${composeModal()}${preview ? previewModalHtml(eventById(preview)) : ''}${salesRef ? salesRefModalHtml({ ...salesRef, rows: refRows(salesRef) }) : ''}</div>`;
-  setScreenBadge(hqScreenId(tab === 'auth' ? (auCode ? { code: auCode } : null) : tab === 'appraisal' ? (ap.code ? { code: ap.code } : null) : sel, tab)); // 画面の隅の、画面ID
+  ${tab === 'hold' ? `<div class="flex-1 min-h-0">${holdTab({ holds: loadHolds(), filter: hdFilter, sel: hdSel, note: hdNote })}</div>` : tab === 'auth' ? `<div class="flex-1 min-h-0">${authTab({ units: loadUnits(), aps, filter: auFilter, code: auCode, draft: auDraft })}</div>` : tab === 'appraisal' ? `<div class="flex-1 min-h-0">${appraisalTab({ units: loadUnits(), master: loadMaster(), filter: apFilter, q: apQuery, ap })}</div>` : supportBody(v, visits, aps, cs, approvals)}${menuOpen ? menuView({ tab, badges }) : ''}${composeModal()}${preview ? previewModalHtml(eventById(preview)) : ''}${salesRef ? salesRefModalHtml({ ...salesRef, rows: refRows(salesRef) }) : ''}</div>`;
+  setScreenBadge(hqScreenId(tab === 'hold' ? (hdSel ? { id: hdSel } : null) : tab === 'auth' ? (auCode ? { code: auCode } : null) : tab === 'appraisal' ? (ap.code ? { code: ap.code } : null) : sel, tab)); // 画面の隅の、画面ID
   const auChat = $('#au-chat');
   if (auChat) auChat.scrollTop = auChat.scrollHeight; // 最新のやり取りが見えるように
   dirty = false;
@@ -576,6 +582,14 @@ document.addEventListener('click', (e) => {
   if (t.dataset.tab) { tab = t.dataset.tab; menuOpen = false; render(); return; }
   if (handleAppraisalClick(t)) { render(); return; }
   if (handleAuthClick(t)) { render(); return; }
+  if (t.dataset.hdFilter) { hdFilter = t.dataset.hdFilter; hdSel = null; render(); return; }
+  if (t.dataset.hdOpen) { hdSel = t.dataset.hdOpen; hdNote = ''; render(); return; }
+  if (t.dataset.hdConfirm) { // 持ち帰り査定の金額を確定し、鑑定士に知らせる
+    const h = loadHolds().find((x) => x.id === t.dataset.hdConfirm);
+    if (!h || !appraisalReady(h)) return;
+    if (!saveHolds(upsertHold(loadHolds(), appraiseHold(h, { by: appraiser().name, at: Date.now(), note: hdNote })))) { alert('保存できませんでした（容量超過）'); return; }
+    hdNote = ''; render(); return;
+  }
   if ('composeOpen' in t.dataset) { compose = { title: '', body: '', important: false, target: 'all' }; render(); return; }
   if ('composeClose' in t.dataset) { compose = null; render(); return; }
   if ('composeSend' in t.dataset) {
@@ -623,6 +637,17 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   if ('auMsg' in e.target.dataset) { auDraft = { ...auDraft, msg: e.target.value }; return; }
   if ('auNote' in e.target.dataset) { auDraft = { ...auDraft, note: e.target.value }; return; }
+  if (e.target.dataset.hdEp || e.target.dataset.hdPrice) { // 持ち帰り査定の金額（入力のたびに保存。確定のボタンの可否だけ更新）
+    const h = loadHolds().find((x) => x.id === hdSel);
+    if (!h || h.status !== '査定待ち') return;
+    const n = formatMoneyInput(e.target) || 0;
+    const next = setHoldItem(h, e.target.dataset.hdEp ?? e.target.dataset.hdPrice, e.target.dataset.hdEp ? { expectedPrice: n } : { price: n });
+    saveHolds(upsertHold(loadHolds(), next));
+    const btn = document.querySelector('[data-hd-confirm]');
+    if (btn) btn.disabled = !appraisalReady(next);
+    return;
+  }
+  if ('hdNote' in e.target.dataset) { hdNote = e.target.value; return; }
   if ('ep' in e.target.dataset) { // 想定販売価格の入力。買取金額案（3掛け）の表示だけ更新する
     epDraft = String(formatMoneyInput(e.target) || '');
     const hint = document.querySelector('[data-ep-hint] b');
@@ -648,11 +673,11 @@ document.addEventListener('input', (e) => {
 
 // 鑑定士側の更新を即時反映。入力中なら、入力欄から離れたときに反映する
 window.addEventListener('storage', (e) => {
-  if (![LIVE_KEY, AP_STORAGE_KEY, COMMENT_KEY, APPROVAL_KEY, EVAL_KEY, STOCK_KEY, EXPECTED_KEY].includes(e.key)) return;
+  if (![LIVE_KEY, AP_STORAGE_KEY, COMMENT_KEY, APPROVAL_KEY, EVAL_KEY, STOCK_KEY, EXPECTED_KEY, HOLD_KEY].includes(e.key)) return;
   if (isEditing()) dirty = true;
   else render();
 });
-const isEditing = () => Boolean(document.activeElement?.dataset?.auMsg !== undefined || document.activeElement?.dataset?.auNote !== undefined || document.activeElement?.dataset?.f || document.activeElement?.dataset?.m || document.activeElement?.dataset?.ap || document.activeElement?.dataset?.apQ !== undefined || document.activeElement?.dataset?.ep !== undefined);
+const isEditing = () => Boolean(document.activeElement?.dataset?.auMsg !== undefined || document.activeElement?.dataset?.auNote !== undefined || document.activeElement?.dataset?.f || document.activeElement?.dataset?.m || document.activeElement?.dataset?.ap || document.activeElement?.dataset?.apQ !== undefined || document.activeElement?.dataset?.ep !== undefined || document.activeElement?.dataset?.hdEp !== undefined || document.activeElement?.dataset?.hdPrice !== undefined || document.activeElement?.dataset?.hdNote !== undefined);
 document.addEventListener('focusout', () => { if (dirty) setTimeout(() => !isEditing() && render(), 0); });
 
 setInterval(() => {

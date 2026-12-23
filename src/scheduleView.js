@@ -43,14 +43,14 @@ const evalPendingOf = (s, e, evals) => { const v = doneVisitOf(s, e); return Boo
 export function evalTargetOf(s, eventId) {
   const e = eventById(eventId);
   const v = e && doneVisitOf(s, e);
-  if (!v || (v.outcome && v.outcome.type !== NODEAL_OUTCOME_KEY)) return null; // 不成約は、お客様に会っているので評価できる
+  if (!v || (v.outcome && ![NODEAL_OUTCOME_KEY, 'hold'].includes(v.outcome.type))) return null; // 不成約は、お客様に会っているので評価できる
   return { visitId: v.visitId, startedAt: v.startedAt, customer: { name: e.customer.name, phone: e.customer.phone }, existing: evalOfVisit(v, loadEvals()) };
 }
 
 // 日報の訪問から開くとき。訪問の記録（本社と共有している訪問状況）から探す
 export function evalTargetOfVisit(visitId) {
   const v = loadLive()[visitId];
-  if (!v || (v.outcome && v.outcome.type !== NODEAL_OUTCOME_KEY)) return null;
+  if (!v || (v.outcome && ![NODEAL_OUTCOME_KEY, 'hold'].includes(v.outcome.type))) return null;
   return { visitId, startedAt: v.startedAt, customer: { name: v.customerName, phone: v.phone }, existing: evalOfVisit(v, loadEvals()) };
 }
 
@@ -92,7 +92,7 @@ function resultPanel(s, e, v, evals) {
     <dl class="text-sm space-y-1.5">
       ${row('訪問時間', `${fmtTime(v.startedAt).slice(0, 5)}〜${fmtTime(v.endedAt).slice(0, 5)}（${mins}分）`)}
       ${v.outcome
-        ? `${row('結果', `<b>${esc(outcomeOf(v.outcome.type).label)}</b>${helpIcon(v.outcome.type === NODEAL_OUTCOME_KEY ? '査定したが、契約に至りませんでした（不成約）。' : '買取なし。業績には影響しません。')}${v.outcome.date || v.outcome.time ? `　希望日時 ${esc(v.outcome.date)} ${esc(v.outcome.time)}` : ''}`)}
+        ? `${row('結果', `<b>${esc(outcomeOf(v.outcome.type).label)}</b>${helpIcon(v.outcome.type === 'hold' ? '実物を見ないと査定できないため、お預かりして持ち帰りました。結果は、メニューの「持ち帰り査定」で記録します。' : v.outcome.type === NODEAL_OUTCOME_KEY ? '査定したが、契約に至りませんでした（不成約）。' : '買取なし。業績には影響しません。')}${v.outcome.date || v.outcome.time ? `　希望日時 ${esc(v.outcome.date)} ${esc(v.outcome.time)}` : ''}`)}
            ${v.outcome.reason ? row('理由', esc(v.outcome.reason)) : ''}
            ${v.outcome.memo ? row('メモ', `<span class="rounded bg-slate-50 px-2 py-1 block whitespace-pre-wrap">${esc(v.outcome.memo)}</span>`) : ''}
            `
@@ -103,7 +103,7 @@ function resultPanel(s, e, v, evals) {
            ${recordRows(v.visitId, row)}
            ${row('お客様評価', filled ? `<span class="text-amber-800 text-lg">${'★'.repeat(ev.overall)}</span><span class="text-slate-300 text-lg">${'★'.repeat(5 - ev.overall)}</span>${ev.memo ? `<span class="block text-xs text-slate-500 whitespace-pre-wrap">${esc(ev.memo)}</span>` : ''}<button class="text-xs underline text-teal-700 mt-1" data-action="eval-open" data-id="${e.id}">評価を修正する</button>` : '<b class="text-rose-700">未登録</b>')}`}
     </dl>
-    ${(!v.outcome || v.outcome.type === NODEAL_OUTCOME_KEY) && !filled ? `<button class="btn w-full !min-h-[52px] !py-2 bg-rose-600 text-white font-bold animate-pulse" data-action="eval-open" data-id="${e.id}">お客様の評価を登録する</button>` : ''}
+    ${(!v.outcome || [NODEAL_OUTCOME_KEY, 'hold'].includes(v.outcome.type)) && !filled ? `<button class="btn w-full !min-h-[52px] !py-2 bg-rose-600 text-white font-bold animate-pulse" data-action="eval-open" data-id="${e.id}">お客様の評価を登録する</button>` : ''}
   </div>`;
 }
 

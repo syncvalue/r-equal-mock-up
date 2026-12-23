@@ -405,7 +405,7 @@ export function outcomeResultView(s) {
   const t = outcomeOf(o.type);
   return `
   <section class="h-full flex flex-col items-center justify-center gap-4 p-6">
-    <h1 class="text-3xl font-bold">「${t.label}」として記録しました${helpIcon(o.type === NODEAL_OUTCOME_KEY ? '日報に反映し、本社にも共有します。業績では「不成約」として数えます。査定した商品は、見送り品として記録しました。' : '日報に反映し、本社にも共有します。業績には影響しません。')}</h1>
+    <h1 class="text-3xl font-bold">「${t.label}」として記録しました${helpIcon(o.type === 'hold' ? '日報に反映し、本社にも共有します。査定部が実物を査定して金額を確定したら、メニューの「持ち帰り査定」から、お客様の回答を記録します。' : o.type === NODEAL_OUTCOME_KEY ? '日報に反映し、本社にも共有します。業績では「不成約」として数えます。査定した商品は、見送り品として記録しました。' : '日報に反映し、本社にも共有します。業績には影響しません。')}</h1>
     <div class="card !p-4 w-full max-w-md space-y-1 text-sm">
       <div class="font-bold text-lg">${esc(s.customer.name)} 様</div>
       <div class="text-slate-500">${fmtTime(o.at)} 記録</div>
@@ -413,7 +413,7 @@ export function outcomeResultView(s) {
       ${o.date || o.time ? `<div>希望日時：<b>${esc(o.date)} ${esc(o.time)}</b></div>` : ''}
       ${o.memo ? `<div class="rounded bg-slate-50 p-2 whitespace-pre-wrap">${esc(o.memo)}</div>` : ''}
     </div>
-    ${o.type === NODEAL_OUTCOME_KEY ? '<p class="text-sm text-slate-700">お客様の評価は、今日の予定の訪問結果から登録できます。</p>' : ''}
+    ${o.type === NODEAL_OUTCOME_KEY || o.type === 'hold' ? '<p class="text-sm text-slate-700">お客様の評価は、今日の予定の訪問結果から登録できます。</p>' : ''}
     <button class="btn btn-primary" data-action="nav" data-value="schedule">今日の予定に戻る</button>
   </section>`;
 }

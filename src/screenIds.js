@@ -68,6 +68,7 @@ export const SCREENS = [
     ['26', '買取商品の確認（鑑定士用）', 'step'],
     ['27', 'シール紐づけ', 'step'],
     ['28', '契約書の作成・本人確認・終了', 'step'],
+    ['29', '持ち帰り査定（お客様への連絡・回答の記録）', 'page'],
     ['M01', 'メニュー', 'overlay'],
     ['M02', 'AIカメラで商品候補を探す', 'modal'],
     ['M03', '訪問を終了しますか？', 'modal'],
@@ -89,6 +90,7 @@ export const SCREENS = [
     ['M19', 'QRコード読取（カメラ）', 'overlay'],
     ['M20', '契約書のプレビュー', 'modal'],
     ['M21', '不成約の記録', 'modal'],
+    ['M22', '持ち帰り査定で訪問を終える', 'modal'],
   ]),
 
   ...T('STR', [
@@ -148,6 +150,8 @@ export const SCREENS = [
     ['04-1', '査定部・査定（右：登録内容の確認・確定）', 'mode'],
     ['05', '査定部・真贋の相談（左：相談の一覧）', 'page'],
     ['05-1', '査定部・真贋の相談（右：買取時のやり取り・倉庫とのやり取り・判断）', 'mode'],
+    ['06', '査定部・持ち帰り査定（左：お預かりの一覧）', 'page'],
+    ['06-1', '査定部・持ち帰り査定（右：実物の査定・金額の確定）', 'mode'],
     ['M01', '鑑定士へのお知らせを送る', 'modal'],
     ['M02', 'メニュー', 'overlay'],
     ['M03', '訪問予定の事前確認（お客様の情報）', 'modal'],
@@ -235,13 +239,13 @@ export function tabletScreenId(s) {
   }
   if (s.view === 'workday') return s.phase === 'before' ? 'TAB-11' : s.phase === 'closed' ? 'TAB-13' : 'TAB-12';
   if (s.view === 'schedule') return s.sched?.tab === 'route' ? 'TAB-15' : 'TAB-14';
-  return { dashboard: 'TAB-10', customers: 'TAB-16', expense: 'TAB-17', return: 'TAB-18' }[s.view] ?? 'TAB-19';
+  return { dashboard: 'TAB-10', customers: 'TAB-16', expense: 'TAB-17', return: 'TAB-18', holds: 'TAB-29' }[s.view] ?? 'TAB-19';
 }
 // 鑑定士タブレットのモーダル（state.modal.type）→ 画面ID
 export const TAB_MODAL_IDS = {
   ai: 'TAB-M02', 'contract-preview': 'TAB-M20', 'finish-confirm': 'TAB-M03', customer: 'TAB-M04', item: 'TAB-M05', appraisal: 'TAB-M06', comments: 'TAB-M07', eval: 'TAB-M08',
   message: 'TAB-M09', leadermsg: 'TAB-M10', hearing: 'TAB-M11', dashvisits: 'TAB-M12', dashreports: 'TAB-M13', custcall: 'TAB-M14',
-  outcome: 'TAB-M15', receipt: 'TAB-M16', revise: 'TAB-M17', advance: 'TAB-M18', nodeal: 'TAB-M21',
+  outcome: 'TAB-M15', receipt: 'TAB-M16', revise: 'TAB-M17', advance: 'TAB-M18', nodeal: 'TAB-M21', holdend: 'TAB-M22',
 };
 
 export const storeScreenId = ({ staff, view, draft } = {}) => {
@@ -268,6 +272,7 @@ export function whScreenId({ staff, tab, packOpen = false, scan = false, lot = f
 export const hqScreenId = (sel, tab = 'support') => {
   if (tab === 'appraisal') return sel ? 'HQ-04-1' : 'HQ-04';
   if (tab === 'auth') return sel ? 'HQ-05-1' : 'HQ-05';
+  if (tab === 'hold') return sel ? 'HQ-06-1' : 'HQ-06';
   return !sel ? 'HQ-01' : sel.type === 'req' ? 'HQ-03' : 'HQ-02';
 };
 

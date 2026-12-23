@@ -7,6 +7,7 @@ import {
   sendMessage,
   AP_STORAGE_KEY, APPROVAL_KEY, MSG_KEY, DEPOSIT_KEY, DAILY_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY, markRead, upsertEval, COMMENT_KEY, loadApprovals, GMO_URL, RESET_CONFIRM, clearTransactions, loadComments, upsertComment, HQ_URL, loadAppraisals, newAppraisalId, newContractId, publishLive, upsertAppraisal, upsertContract, loadContracts, loadExpectedPrices, EXPECTED_KEY,
 } from './store.js';
+import { loadHolds, saveHolds, upsertHold, makeHold, decideHold, HOLD_KEY, HOLD_OUTCOME_KEY } from './holds.js';
 import { suggestedPrice, toggleAccessory, toggleRemark, nodealReady, NODEAL_OUTCOME_KEY } from './purchaseRate.js';
 import { dummyPhoto, shrinkImage } from './image.js';
 import { blankKycDraft, DUMMY_ID_PHOTO, CONTRACT_COPIES } from './contractPanel.js';
@@ -82,6 +83,9 @@ const initialState = () => ({
   outcome: null,
   outcomeDraft: blankOutcomeDraft(),
   nodealDraft: { reason: '', memo: '' }, // 不成約の記録の入力中データ
+  holds: [], // 持ち帰り査定の記録
+  holdChecks: {}, // 持ち帰り査定で終えるときの確認
+  holdDraft: { id: null, reason: '' }, // 持ち帰り査定の、お客様の回答（売らない理由）
   units: [],
   stock: { ...DEFAULT_STOCK },
   dash: { period: 'month', scope: 'me', member: null, viewAs: null, msgOpen: {} },
@@ -230,7 +234,7 @@ function publish() {
     phone: state.customer.phone,
     callInfo: state.callInfo,
     outcome: state.outcome ? { ...state.outcome, label: outcomeOf(state.outcome.type).label } : null,
-    items: state.items.map(({ id, name, category, rank, qty, price, expectedPrice, sell, aiAppraisal, accessories, remarks, remarkNote, photos }) => ({ id, name, category, rank, qty, price, expectedPrice, sell, aiAppraisal, accessories, remarks, remarkNote, photos })),
+    items: state.items.map(({ id, name, category, rank, qty, price, expectedPrice, sell, hold, aiAppraisal, accessories, remarks, remarkNote, photos }) => ({ id, name, category, rank, qty, price, expectedPrice, sell, hold, aiAppraisal, accessories, remarks, remarkNote, photos })),
     updatedAt: Date.now(),
   });
 }
@@ -256,7 +260,7 @@ function render() {
   }
   const allDays = Object.values(loadDays());
   const undrawn = phase === 'open' ? Math.max(0, summaryOf(day, state.user).undrawn) : 0; // 補充金のうち、まだ引き出していない金額
-  set({ advRequests: requestsOf(loadRequests(), state.user), undrawn, chats: loadChats(), balls: ballList(allDays, loadChecks(), loadChats(), dateKey(), 'sales', state.user), day, phase, units: loadUnits(), fixable: revisableDays(Object.values(loadDays()), loadChecks(), state.user) });
+  set({ holds: loadHolds(), advRequests: requestsOf(loadRequests(), state.user), undrawn, chats: loadChats(), balls: ballList(allDays, loadChecks(), loadChats(), dateKey(), 'sales', state.user), day, phase, units: loadUnits(), fixable: revisableDays(Object.values(loadDays()), loadChecks(), state.user) });
   // 始業するまで（終業後も）、現地買取だけは使えない
   if (phase !== 'open' && state.view === 'visit') set({ view: 'workday', modal: null });
   readOpenThread();
@@ -274,7 +278,7 @@ function render() {
   if (onStartScreen() && !state.outcome && state.geoVisit !== state.visitId) { set({ geoVisit: state.visitId }); requestGeo(true); } // 訪問開始の画面では、到着したかが分かるよう、現在地を取り直す
   $('#app').innerHTML =
     V.headerView(state) +
-    `<main class="flex-1 min-h-0" data-scroll="page-${state.view}-${state.view === 'visit' ? state.step : ''}">${state.view === 'visit' ? STEP_VIEWS[state.step](state) : state.view === 'dashboard' ? V.dashboardView(state) : state.view === 'customers' ? V.customersView(state) : state.view === 'schedule' ? V.scheduleView(state) : state.view === 'workday' ? V.workdayView(state) : state.view === 'expense' ? V.expenseView(state) : state.view === 'return' ? V.stockView(state) : V.placeholderView(state)}</main>` +
+    `<main class="flex-1 min-h-0" data-scroll="page-${state.view}-${state.view === 'visit' ? state.step : ''}">${state.view === 'visit' ? STEP_VIEWS[state.step](state) : state.view === 'dashboard' ? V.dashboardView(state) : state.view === 'customers' ? V.customersView(state) : state.view === 'schedule' ? V.scheduleView(state) : state.view === 'workday' ? V.workdayView(state) : state.view === 'expense' ? V.expenseView(state) : state.view === 'return' ? V.stockView(state) : state.view === 'holds' ? V.holdsView(state) : V.placeholderView(state)}</main>` +
     (state.view === 'visit' ? V.footerView(state) : '') +
     V.modalView(state) +
     V.receiptModalView(state) +
@@ -302,6 +306,12 @@ function reviseDay(fn, changedIds, message) {
   saveChats(postChat(loadChats(), state.user, date, { from: 'sales', by: userById(state.user).name, kind: 'revised', text: message }));
   set({ rvDraft: blankExpenseDraft() });
   showToast(target.status === 'returned' ? `${message}。営業サポートが、もう一度確認します` : message);
+}
+
+// 持ち帰り査定の商品を、査定部に回す記録にする（訪問ごとに1件）
+function saveHoldOf(at) {
+  const h = makeHold({ visitId: state.visitId, userId: state.user, staff: userById(state.user).name, customer: state.customer, items: V.heldItems(state), at });
+  if (h && !saveHolds(upsertHold(loadHolds(), h))) showToast('持ち帰り査定を記録できませんでした（保存容量不足）');
 }
 
 function updateItems(id, patch) {
@@ -647,7 +657,38 @@ const actions = {
     set({ labels: kept(state.labels), sealColors: kept(state.sealColors) });
   },
   'toggle-sell': (el) =>
-    set({ items: state.items.map((i) => (i.id === el.dataset.id ? { ...i, sell: !i.sell } : i)) }),
+    set({ items: state.items.map((i) => (i.id === el.dataset.id ? { ...i, sell: !i.sell, hold: false } : i)) }),
+  // 買取商品の確認: 売却する／持ち帰り査定／見送る
+  'item-decide': (el) => updateItems(el.dataset.id, { sell: el.dataset.value === 'sell', hold: el.dataset.value === 'hold' }),
+  // 持ち帰り査定だけで訪問を終える（売る商品がない場合）
+  'holdend-open': () => set({ modal: { type: 'holdend' }, holdChecks: {} }),
+  'holdend-submit': async () => {
+    if (!state.holdChecks.receipt || !state.holdChecks.explain || !state.day) return;
+    if (state.rec && !(await stopAndRegister())) return;
+    const now = Date.now();
+    const outcome = { type: HOLD_OUTCOME_KEY, memo: `${V.heldItems(state).length}点をお預かり`, date: '', time: '', at: now };
+    if (!saveDay(recordVisit(state.day, { visitId: state.visitId, customerName: state.customer.name, itemCount: 0, total: 0, outcome }, now))) { showToast('記録できませんでした（保存容量不足）'); return; }
+    saveHoldOf(now);
+    recordDeclined({ visitId: state.visitId, phone: state.customer.phone, customerName: state.customer.name, at: now, items: state.items.filter((i) => !i.sell && !i.hold) });
+    set({ visitEndedAt: now, outcome, step: 0, modal: null, showStaff: false });
+    showToast('持ち帰り査定として記録しました');
+  },
+  // 持ち帰り査定の一覧: お客様の回答（売る商品を選び、成約・不成約を記録）
+  'hold-sell': (el) => {
+    const h = loadHolds().find((x) => x.id === el.dataset.id);
+    if (!h || h.status !== '査定済み') return;
+    saveHolds(upsertHold(loadHolds(), { ...h, items: h.items.map((i) => (i.id === el.dataset.item ? { ...i, sell: !i.sell } : i)) }));
+  },
+  'hold-reason': (el) => set({ holdDraft: { id: el.dataset.id, reason: el.dataset.value } }),
+  'hold-decide': (el) => {
+    const h = loadHolds().find((x) => x.id === el.dataset.id);
+    if (!h) return;
+    const next = decideHold(h, { by: userById(state.user).name, at: Date.now(), reason: state.holdDraft.id === h.id ? state.holdDraft.reason : '' });
+    if (next === h) return;
+    saveHolds(upsertHold(loadHolds(), next));
+    set({ holdDraft: { id: null, reason: '' } });
+    showToast(next.status === '成約' ? '成約として記録しました。あらためて訪問し、契約・お支払いをしてください' : '不成約として記録しました。商品をお返ししてください');
+  },
   'ai-dummy': () => runAi(DUMMY_ID('商品')),
   'send-gmo': () => {
     if (!V.canProceed(state)) return;
@@ -780,7 +821,8 @@ const actions = {
     if (state.rec && !(await stopAndRegister())) return; // 録音中なら、停止して登録してから終了する
     set({ visitEndedAt: Date.now(), modal: null });
     // 査定はしたが売らなかったもの（見送り品）を、お客様ごとの記録に残す。次回の訪問や、鑑定士の当てはめの判断に使う
-    recordDeclined({ visitId: state.visitId, phone: state.customer.phone, customerName: state.customer.name, at: Date.now(), items: state.items.filter((i) => !i.sell) });
+    recordDeclined({ visitId: state.visitId, phone: state.customer.phone, customerName: state.customer.name, at: Date.now(), items: state.items.filter((i) => !i.sell && !i.hold) });
+    saveHoldOf(Date.now()); // 持ち帰り査定の商品（あれば）
     const sel = V.selectedItems(state);
     const day = loadDay(state.user);
     if (day && !saveDay(recordVisit(day, { visitId: state.visitId, customerName: state.customer.name, itemCount: sel.reduce((n, i) => n + i.qty, 0), total: V.total(sel), items: sel.map((i) => ({ name: i.name, rank: i.rank, qty: i.qty, price: i.price })) }))) {
@@ -957,7 +999,7 @@ const actions = {
   'staff-toggle': () => set({ showStaff: !state.showStaff }),
   'brief-propose': (el) => set({ briefing: { ...state.briefing, propose: el.dataset.value } }),
   'brief-all': () => set({ briefing: { checks: Object.fromEntries(V.BRIEFING_CHECKS.map((c) => [c.key, true])), propose: 'yes' } }),
-  'leave-all': () => set({ leaveChecks: Object.fromEntries(V.LEAVE_CHECKS.map((c) => [c.key, true])), box: { packed: packTargets(V.labelSlots(state), state.labels).map((t) => t.code), alert: null } }), // デモ用: 箱詰めも済ませる
+  'leave-all': () => set({ leaveChecks: Object.fromEntries(V.leaveChecksOf(state).map((c) => [c.key, true])), box: { packed: packTargets(V.labelSlots(state), state.labels).map((t) => t.code), alert: null } }), // デモ用: 箱詰めも済ませる
   reset: () => { state = { ...initialState(), view: 'schedule' }; }, // 訪問完了後の「新しい訪問を開始」は、今日の予定へ
   'reset-all': () => { if (confirm(RESET_CONFIRM)) { clearTransactions(); state = initialState(); showToast('データを初期化しました'); } },
 };
@@ -1017,6 +1059,10 @@ document.addEventListener('change', (e) => {
   }
   if (el.dataset.action === 'brief-check') {
     set({ briefing: { ...state.briefing, checks: { ...state.briefing.checks, [el.dataset.key]: el.checked } } });
+    rerenderKeepScroll();
+  }
+  if (el.dataset.action === 'holdend-check') {
+    set({ holdChecks: { ...state.holdChecks, [el.dataset.key]: el.checked } });
     rerenderKeepScroll();
   }
   if (el.dataset.action === 'leave-check') {
@@ -1251,6 +1297,12 @@ window.addEventListener('storage', (e) => {
   if (e.key === COMMENT_KEY) {
     const mine = (list) => list.filter((c) => c.visitId === state.visitId).length;
     if (mine(loadComments()) > state.comments.length) showToast('査定部からコメントが届きました');
+    rerenderKeepScroll();
+    return;
+  }
+  if (e.key === HOLD_KEY) { // 査定部が、持ち帰り査定の金額を確定した
+    const n = (l) => l.filter((h) => h.userId === state.user && h.status === '査定済み').length;
+    if (n(loadHolds()) > n(state.holds)) showToast('持ち帰り査定の金額が決まりました。お客様に連絡してください');
     rerenderKeepScroll();
     return;
   }

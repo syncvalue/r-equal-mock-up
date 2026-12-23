@@ -69,6 +69,7 @@ export const RESULTS = {
   lost: { label: '不成約', cls: 'bg-slate-200 text-slate-700' },
   absent: { label: '不在', cls: 'bg-amber-100 text-amber-800', excluded: true },
   resched: { label: '日程変更の依頼', cls: 'bg-amber-100 text-amber-800', excluded: true },
+  hold: { label: '持ち帰り査定', cls: 'bg-amber-100 text-amber-800', excluded: true }, // 結果（成約・不成約）は、査定のあとで決まる
 };
 
 const SURNAMES = ['山口', '松田', '井上', '木下', '斉藤', '橋本', '前田', '石川', '中島', '原田', '小川', '後藤', '岡本', '長谷川', '村田', '近藤'];

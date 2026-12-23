@@ -27,11 +27,14 @@ import { yen, fmtTime, fmtDateTime, fmtElapsed, esc, total } from './format.js';
 import { helpIcon } from './help.js';
 import { hasPhoto, itemReady, itemsBlocker } from './itemPhotos.js';
 import { evalFilled } from './visitEval.js';
+import { holdsOf, holdSoldTotal, decisionReady } from './holds.js';
 import { suggestedPrice, rateLabel, accessoryOptions, ACCESSORY_NONE, accessoryChosen, REMARKS, NODEAL_REASONS, nodealReady, PURCHASE_RATE } from './purchaseRate.js';
 
 export const STEPS = ['訪問開始', 'お客様確認', '説明事項', '買取明細', '買取商品の確認', 'シール紐づけ', '契約・終了'];
 
 export const selectedItems = (s) => s.items.filter((i) => i.sell);
+// 持ち帰り査定（査定保留）にした商品。お預かりして持ち帰り、査定部が実物を見て金額を確定する
+export const heldItems = (s) => s.items.filter((i) => !i.sell && i.hold);
 
 // 買取商品の確認で「売る」にした商品ごとの、査定部の承認状態
 export const approvalOf = (s, item) => {
@@ -114,6 +117,7 @@ export const MENU = [
   { key: 'customers', icon: 'card', label: '顧客検索', sub: '自分のお客様に電話して、再訪のアポを取る' },
   { key: 'expense', icon: 'yen', label: '経費管理', sub: '前日繰越金・補充金（入）と、経費・買取代金（出）' },
   { key: 'return', icon: 'box', label: '商品の入庫', sub: '買取商品のQR読取・倉庫への入庫' },
+  { key: 'holds', icon: 'search', label: '持ち帰り査定', sub: '査定部の金額を、お客様に伝えて、成約・不成約を記録' },
   { key: 'end', view: 'workday', icon: 'moon', label: '終業・日報', sub: '現金の締めと、日報の提出' },
 ];
 const viewOf = (m) => m.view ?? m.key;
@@ -150,6 +154,7 @@ export function menuView(s) {
           ${m.key === 'end' && s.phase === 'before' ? `<span>${icon('lock', 18)}</span>` : ''}
           ${m.key === 'end' && s.phase === 'closed' ? '<span class="text-xs font-bold rounded-full bg-white/20 px-2 py-0.5">提出済み</span>' : ''}
           ${m.key === 'dashboard' && unreadCount(userById(s.user)) ? `<span class="text-xs font-bold rounded-full bg-rose-600 px-2 py-0.5">未読 ${unreadCount(userById(s.user))}</span>` : ''}
+          ${m.key === 'holds' && (s.holds ?? []).some((h) => h.userId === s.user && h.status === '査定済み') ? `<span class="text-xs font-bold rounded-full bg-rose-600 px-2 py-0.5">連絡 ${(s.holds ?? []).filter((h) => h.userId === s.user && h.status === '査定済み').length}</span>` : ''}
           ${m.key === 'return' && pendingCount(s) ? `<span class="text-xs font-bold rounded-full bg-amber-500 px-2 py-0.5">入庫待ち ${pendingCount(s)}</span>` : ''}
         </button>`).join('')}
       </div>
@@ -218,7 +223,9 @@ export function footerView(s) {
     <span class="order-first sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 sm:px-3 text-center text-sm font-bold text-rose-700 empty:hidden sm:empty:block">${ok ? '' : hint(s)}</span>
     <button class="btn btn-secondary w-28 sm:w-40 sm:order-first" data-action="back">← 戻る</button>
     ${s.step >= 3 && s.items.length && !isCustomerFacing(s) ? '<button class="btn btn-secondary !px-3 text-rose-700 sm:order-first" data-action="nodeal-open">不成約</button>' : ''}
-    ${s.step === STEPS.length - 2
+    ${s.step === 4 && !selectedItems(s).length && heldItems(s).length && !isCustomerFacing(s)
+      ? '<button class="btn btn-primary flex-1 sm:flex-none" data-action="holdend-open">持ち帰り査定で訪問を終える →</button>'
+      : s.step === STEPS.length - 2
       ? `<button class="btn btn-primary flex-1 sm:flex-none" data-action="send-gmo" ${ok ? '' : 'disabled'}>契約書の作成、本人確認に進む →</button>`
       : `<button class="btn btn-primary flex-1 sm:flex-none sm:w-40" data-action="next" ${ok ? '' : 'disabled'}>次へ →</button>`}
   </footer>`;
@@ -240,7 +247,7 @@ const hint = (s) =>
     1: 'お客様確認を済ませてください（氏名・電話は必須）',
     2: briefingHint(s),
     3: itemsBlocker(s.items),
-    4: isCustomerFacing(s) ? '最終確認中です。少々お待ちください' : selectedItems(s).length ? '全商品に査定部の承認が必要です' : '売る商品がありません。お客様が売らない場合は「不成約」で終えてください',
+    4: isCustomerFacing(s) ? '最終確認中です。少々お待ちください' : selectedItems(s).length ? '全商品に査定部の承認が必要です' : heldItems(s).length ? '売る商品がないため、契約はしません。持ち帰り査定の商品をお預かりして終えます' : '売る商品がありません。お客様が売らない場合は「不成約」で終えてください',
     5: '全商品にシールを紐づけてください',
   })[s.step] ?? '';
 
@@ -329,9 +336,9 @@ const colorChips = (s, key, size) => `<div class="flex flex-wrap items-center ga
   ${s.sealColors[key] === 'purple' || s.sealColors[key] === 'red' ? '<span class="text-xs font-bold text-slate-700">のちに本社へ移動</span>' : s.sealColors[key] ? '<span class="text-xs text-slate-400">倉庫へ納入</span>' : '<span class="text-xs text-rose-700 font-bold">選んでください</span>'}</div>`;
 
 // 想定販売価格は、お客様の目に入らないよう伏せておき、目のアイコンを押している間だけ出す（main.js の data-peek の処理）
-const peekHtml = (text) => `<div class="flex items-center gap-2">
-  <button type="button" class="shrink-0 w-11 h-11 rounded-xl border-2 border-slate-300 bg-white flex items-center justify-center text-slate-700 active:bg-slate-200 select-none" style="touch-action:none;-webkit-touch-callout:none" data-peek aria-label="押している間だけ、想定販売価格を表示">${icon('eye', 22)}</button>
-  <span class="text-xl font-bold" data-peek-mask>＊＊＊＊＊</span><span class="text-xl font-bold hidden" data-peek-value>${text}</span></div>`;
+const peekHtml = (text, small = false) => `<div class="${small ? 'inline-flex' : 'flex'} items-center gap-2">
+  <button type="button" class="shrink-0 ${small ? 'w-8 h-8' : 'w-11 h-11'} rounded-xl border-2 border-slate-300 bg-white flex items-center justify-center text-slate-700 active:bg-slate-200 select-none" style="touch-action:none;-webkit-touch-callout:none" data-peek aria-label="押している間だけ、想定販売価格を表示">${icon('eye', 22)}</button>
+  <span class="${small ? 'text-sm' : 'text-xl'} font-bold" data-peek-mask>＊＊＊＊＊</span><span class="${small ? 'text-sm' : 'text-xl'} font-bold hidden" data-peek-value>${text}</span></div>`;
 
 // 掛け率（買取金額が、想定販売価格の何掛けか）。目安（3掛け）より高ければ赤、低ければ緑
 const RATE_CLS = { high: 'bg-rose-100 text-rose-700', low: 'bg-teal-100 text-teal-700', even: 'bg-slate-100 text-slate-700' };
@@ -586,15 +593,17 @@ export function selectView(s) {
         .map((i) => {
           const a = i.sell ? approvalOf(s, i) : null;
           const [label, cls] = a ? APV[a.state] : ['', ''];
+          const decide = (key, text, on) => `<button class="rounded-lg border-2 px-2 min-h-[40px] text-sm font-bold whitespace-nowrap ${on ? 'bg-teal-600 border-teal-600 text-white' : 'bg-white border-slate-300 text-slate-700'}" data-action="item-decide" data-id="${i.id}" data-value="${key}">${on ? '✓ ' : ''}${text}</button>`;
           return `
-      <div class="px-4 py-3 rounded-xl border-2 ${!i.sell ? 'border-slate-200 bg-slate-100 opacity-70' : a.state === 'ok' ? 'border-teal-500 bg-teal-50' : 'border-amber-300 bg-amber-50'}">
+      <div class="px-4 py-3 rounded-xl border-2 ${i.hold && !i.sell ? 'border-slate-400 bg-white' : !i.sell ? 'border-slate-200 bg-slate-100 opacity-70' : a.state === 'ok' ? 'border-teal-500 bg-teal-50' : 'border-amber-300 bg-amber-50'}">
         <div class="flex items-center justify-between gap-3">
           <div class="flex-1"><div class="text-lg font-bold ${i.sell ? '' : 'line-through'}">${esc(i.name)}${staff ? itemWarn(s, i.id) : ''}
               ${a ? (staff ? `<span class="ml-2 rounded whitespace-nowrap inline-block text-xs font-bold px-2 py-0.5 ${cls}">${label}</span>` : confirmTag(a.state)) : ''}</div>
             <div class="text-sm text-slate-500">状態 ${esc(rankLabel(i))} ／ ${i.qty}点${staff && i.aiAppraisal ? ` ／ AI査定 ${yen(i.aiAppraisal.price)}` : ''}</div></div>
-          <div class="text-2xl font-bold w-36 text-right ${i.sell ? '' : 'line-through'}">${yen(i.price)}</div>
-          <button class="btn w-40 !py-2 ${i.sell ? 'btn-primary' : 'btn-secondary'}" data-action="toggle-sell" data-id="${i.id}">${i.sell ? '✓ 売却する' : '今回は見送る'}</button>
+          <div class="text-2xl font-bold w-32 text-right ${i.sell ? '' : i.hold ? 'text-slate-400 text-base' : 'line-through'}">${i.hold && !i.sell ? '持ち帰って査定' : yen(i.price)}</div>
+          <div class="flex flex-col sm:flex-row gap-1">${decide('sell', '売却する', i.sell)}${decide('hold', '持ち帰り査定', !i.sell && i.hold)}${decide('skip', '見送る', !i.sell && !i.hold)}</div>
         </div>
+        ${i.hold && !i.sell ? '<p class="text-sm text-slate-700 mt-1">お預かりして、実物を詳しく査定します。金額が決まりましたら、ご連絡します。</p>' : ''}
         ${staff && a?.state === 'ng' ? `<p class="text-sm text-rose-700 font-bold mt-1">差戻し理由：${esc(a.rec.comment)}</p>` : ''}
         ${staff && a?.state === 'stale' ? '<p class="text-sm text-amber-800 font-bold mt-1">承認後に変更されたため、再承認が必要です。</p>' : ''}
       </div>`;
@@ -604,7 +613,7 @@ export function selectView(s) {
       <div class="border-t-2 pt-2 flex flex-wrap justify-between items-end gap-x-3 gap-y-1">
         <div class="space-y-1">${staff ? `<div class="text-slate-500 text-sm">査定合計 ${yen(all)} ／ 除外 −${yen(all - sel)}</div>` : ''}
           <div class="text-sm font-bold ${ready ? 'text-teal-700' : 'text-amber-800'}">${ready ? '✓ 確認が完了しました' : staff ? `承認待ち ${chosen.length - okCount}点` : '最終確認中です。少々お待ちください…'}</div></div>
-        <span class="text-right"><span class="mr-3 text-lg">買取金額（${chosen.length}点）</span><span class="text-4xl sm:text-5xl font-bold text-teal-700">${yen(sel)}</span></span>
+        <span class="text-right">${heldItems(s).length ? `<span class="mr-3 text-sm text-slate-700">持ち帰り査定 ${heldItems(s).length}点</span>` : ''}<span class="mr-3 text-lg">買取金額（${chosen.length}点）</span><span class="text-4xl sm:text-5xl font-bold text-teal-700">${yen(sel)}</span></span>
       </div>
     </div>
   </section>`;
@@ -702,8 +711,11 @@ export const LEAVE_CHECKS = [
 ];
 // 持ち帰りの箱詰め（QRを読み取りながら、買い取った商品をすべて箱に入れる）。入っていない商品があれば、訪問を終了できない
 export const boxProgress = (s) => packProgress(packTargets(labelSlots(s), s.labels), s.box?.packed ?? []);
-export const leaveRemaining = (s) => LEAVE_CHECKS.filter((c) => !s.leaveChecks[c.key]).length + (boxProgress(s).complete ? 0 : 1);
-export const LEAVE_TOTAL = LEAVE_CHECKS.length + 1;
+// 持ち帰り査定の商品があれば、預かり証の確認を足す
+export const HOLD_CHECK = { key: 'hold', text: '持ち帰り査定の商品をお預かりし、預かり証をお渡しした（査定後に連絡することを説明した）' };
+export const leaveChecksOf = (s) => (heldItems(s).length ? [...LEAVE_CHECKS, HOLD_CHECK] : LEAVE_CHECKS);
+export const leaveRemaining = (s) => leaveChecksOf(s).filter((c) => !s.leaveChecks[c.key]).length + (boxProgress(s).complete ? 0 : 1);
+export const leaveTotal = (s) => leaveChecksOf(s).length + 1;
 
 // ---- お客様の評価（鑑定士の記録。お客様には見せない） ---------------------------------------
 export const EVAL_OPTIONS = {
@@ -816,13 +828,13 @@ export function endView(s) {
       <div class="card !p-4 flex flex-col gap-2 min-h-0">
         <div class="flex items-center justify-between">
           <h2 class="text-lg font-bold">お客様宅を出る前の確認${helpIcon('すべてチェックすると、訪問を終了できます。')}</h2>
-          <span class="font-bold ${left ? 'text-amber-800' : 'text-teal-700'}">${LEAVE_TOTAL - left} / ${LEAVE_TOTAL}</span></div>
+          <span class="font-bold ${left ? 'text-amber-800' : 'text-teal-700'}">${leaveTotal(s) - left} / ${leaveTotal(s)}</span></div>
         <div class="space-y-1.5 overflow-y-auto min-h-0 flex-1" data-scroll="leave">
           ${boxPanel(s, done)}
           ${auto.map(([t, ok]) => `<div class="flex items-center gap-3 rounded-xl border-2 ${ok ? 'border-teal-300 bg-teal-50' : 'border-rose-300'} px-3 py-2 min-h-[48px]">
               <span class="w-7 h-7 rounded-md flex items-center justify-center text-white font-bold ${ok ? 'bg-teal-600' : 'bg-rose-500'}">${ok ? '✓' : '!'}</span>
               <span class="flex-1">${t}</span><span class="text-xs text-slate-500">自動確認</span></div>`).join('')}
-          ${LEAVE_CHECKS.map((c) => `<label class="flex items-center gap-3 rounded-xl border-2 px-3 py-2 min-h-[48px] ${s.leaveChecks[c.key] ? 'border-teal-400 bg-teal-50' : 'border-slate-200'} ${done ? 'opacity-60' : 'cursor-pointer'}">
+          ${leaveChecksOf(s).map((c) => `<label class="flex items-center gap-3 rounded-xl border-2 px-3 py-2 min-h-[48px] ${s.leaveChecks[c.key] ? 'border-teal-400 bg-teal-50' : 'border-slate-200'} ${done ? 'opacity-60' : 'cursor-pointer'}">
               <input type="checkbox" class="w-7 h-7 shrink-0" data-action="leave-check" data-key="${c.key}" ${s.leaveChecks[c.key] ? 'checked' : ''} ${done ? 'disabled' : ''} />
               <span class="flex-1 ${s.leaveChecks[c.key] ? '' : 'font-bold'}">${c.text}</span></label>`).join('')}
         </div>
@@ -987,7 +999,63 @@ export function modalView(s) {
   if (m.type === 'comments') return commentsModalView(s);
   if (m.type === 'appraisal') return appraisalComposeView(s, m);
   if (m.type === 'nodeal') return nodealModalView(s);
+  if (m.type === 'holdend') return holdEndModalView(s);
   return '';
+}
+
+// 持ち帰り査定だけで訪問を終える（売る商品がない場合。契約・シール・箱詰めはしない）
+function holdEndModalView(s) {
+  const held = heldItems(s);
+  const c = s.holdChecks ?? {};
+  const checks = [['receipt', '商品をお預かりし、預かり証をお渡しした'], ['explain', '査定後に金額をご連絡し、そのときに売るかどうかを決めていただくことを説明した']];
+  const ok = checks.every(([k]) => c[k]);
+  return modalShell(
+    `持ち帰り査定で訪問を終える${helpIcon('実物を見ないと正確な金額が出せない商品を、お預かりして持ち帰ります。\n査定部が金額を確定したら、メニューの「持ち帰り査定」から、お客様の回答（成約・不成約）を記録します。')}`,
+    `<div class="rounded-xl border p-2 text-sm space-y-0.5">${held.map((i) => `<div class="flex justify-between gap-2"><span class="font-bold">${esc(i.name)}</span><span class="text-slate-500">ランク${esc(i.rank)}・${i.qty}点</span></div>`).join('')}</div>
+    ${checks.map(([k, t]) => `<label class="flex items-center gap-3 rounded-xl border-2 px-3 py-2 min-h-[48px] cursor-pointer ${c[k] ? 'border-teal-400 bg-teal-50' : 'border-slate-200'}">
+      <input type="checkbox" class="w-7 h-7 shrink-0" data-action="holdend-check" data-key="${k}" ${c[k] ? 'checked' : ''} /><span class="flex-1 ${c[k] ? '' : 'font-bold'}">${t}</span></label>`).join('')}
+    <div class="grid grid-cols-2 gap-3">
+      <button class="btn btn-secondary" data-action="close-modal">戻る</button>
+      <button class="btn btn-primary" data-action="holdend-submit" ${ok ? '' : 'disabled'}>お預かりして訪問を終える</button></div>`,
+  );
+}
+
+// 持ち帰り査定の一覧（メニュー）。査定部が金額を確定したら、お客様に連絡して、回答（成約・不成約）を記録する
+const HOLD_CLS = { 査定待ち: 'bg-amber-100 text-amber-800', 査定済み: 'bg-rose-600 text-white', 成約: 'bg-teal-100 text-teal-700', 不成約: 'bg-slate-200 text-slate-700' };
+export function holdsView(s) {
+  const list = holdsOf(s.holds ?? [], s.user);
+  const d = s.holdDraft ?? {};
+  const card = (h) => {
+    const open = h.status === '査定済み';
+    const items = h.items.map((i) => {
+      const r = rateLabel(i.price, i.expectedPrice);
+      return `<div class="flex items-center gap-2 rounded-lg border px-2 py-1.5 ${open && !i.sell ? 'opacity-60' : ''}">
+        ${i.photos?.[0] ? `<img src="${i.photos[0]}" alt="" class="w-12 h-12 object-cover rounded border shrink-0" />` : ''}
+        <div class="flex-1 min-w-0 leading-tight"><div class="font-bold truncate">${esc(i.name)}</div><div class="text-xs text-slate-500">ランク${esc(i.rank)}・${i.qty}点</div>
+          ${i.expectedPrice ? `<div class="text-xs mt-0.5">想定販売価格 ${peekHtml(yen(i.expectedPrice), true)}</div>` : ''}</div>
+        <div class="text-right">${h.status === '査定待ち' ? '<span class="text-sm text-slate-500">査定中</span>' : `<div class="text-lg font-bold ${h.status === '成約' && !i.sell ? 'line-through text-slate-400' : ''}">${yen(i.price)}</div>${r ? `<span class="rounded px-1.5 py-0.5 text-[11px] font-bold ${RATE_CLS[r.level]}">${r.text}</span>` : ''}`}</div>
+        ${open ? `<button class="rounded-lg border-2 px-2 min-h-[44px] text-sm font-bold ${i.sell ? 'bg-teal-600 border-teal-600 text-white' : 'bg-white border-slate-300'}" data-action="hold-sell" data-id="${h.id}" data-item="${i.id}">${i.sell ? '✓ 売る' : '売らない'}</button>` : ''}
+      </div>`;
+    }).join('');
+    return `<div class="card !p-4 space-y-2 ${open ? 'border-2 border-rose-400' : ''}">
+      <div class="flex items-center justify-between gap-2"><div><div class="font-bold text-lg">${esc(h.customer.name)} 様</div>
+        <div class="text-xs text-slate-500">お預かり ${fmtDateTime(h.at)} ／ ${esc(h.customer.phone)}</div></div>
+        <span class="rounded-full px-3 py-0.5 text-sm font-bold ${HOLD_CLS[h.status]}">${h.status === '査定済み' ? 'お客様に連絡' : h.status}</span></div>
+      <div class="space-y-1">${items}</div>
+      ${h.appraisal ? `<div class="text-xs text-slate-500">査定部 ${esc(h.appraisal.by)}（${fmtDateTime(h.appraisal.at)}）${h.appraisal.note ? `：${esc(h.appraisal.note)}` : ''}</div>` : ''}
+      ${open ? `<div class="rounded-xl bg-slate-50 border p-2 space-y-2">
+        <div class="font-bold text-sm">お客様の回答${helpIcon('お客様に電話などで金額を伝え、売る商品を選んでから記録します。1点でも売れば成約、売る商品がなければ不成約です。')}</div>
+        ${h.items.some((i) => i.sell) ? `<div class="text-sm">売る商品の買取金額 <b class="text-xl text-teal-700">${yen(holdSoldTotal(h))}</b>（あらためて訪問し、契約・お支払い）</div>`
+          : `<div><div class="text-sm font-bold mb-1">売らない理由<span class="text-rose-700 ml-1">必須</span>（商品はお返しします）</div><div class="flex flex-wrap gap-1.5">${NODEAL_REASONS.map((r) => `<button class="chip !min-h-[40px] !py-0 !px-3 text-sm ${d.id === h.id && d.reason === r ? 'active' : ''}" data-action="hold-reason" data-id="${h.id}" data-value="${esc(r)}">${esc(r)}</button>`).join('')}</div></div>`}
+        <button class="btn btn-primary w-full !min-h-[48px] !py-2" data-action="hold-decide" data-id="${h.id}" ${decisionReady(h, d.id === h.id ? d.reason : '') ? '' : 'disabled'}>${h.items.some((i) => i.sell) ? '成約として記録する' : '不成約として記録する'}</button></div>` : ''}
+      ${h.result ? `<div class="text-sm font-bold ${h.status === '成約' ? 'text-teal-700' : 'text-slate-700'}">${h.status === '成約' ? `成約 ${yen(h.result.total)}（あらためて訪問し、契約・お支払いをします）` : `不成約：${esc(h.result.reason)}（商品をお返しします）`}<span class="font-normal text-xs text-slate-500">　${fmtDateTime(h.result.at)} 記録</span></div>` : ''}
+    </div>`;
+  };
+  const groups = [['お客様に連絡する', list.filter((h) => h.status === '査定済み')], ['査定部が査定中', list.filter((h) => h.status === '査定待ち')], ['回答済み', list.filter((h) => h.status === '成約' || h.status === '不成約')]];
+  return `<section class="h-full overflow-y-auto p-3"><div class="max-w-3xl mx-auto space-y-4" data-scroll="holds">
+    <h2 class="text-2xl font-bold">持ち帰り査定${helpIcon('現場で査定できず、お預かりして持ち帰った商品です。\n査定部が実物を見て金額を確定すると、「お客様に連絡する」に出ます。')}</h2>
+    ${list.length ? groups.filter(([, l]) => l.length).map(([t, l]) => `<div class="space-y-2"><h3 class="font-bold text-slate-700">${t}（${l.length}件）</h3>${l.map(card).join('')}</div>`).join('') : '<p class="text-slate-400 text-center py-10">持ち帰り査定の商品はありません</p>'}
+  </div></section>`;
 }
 
 // 不成約（査定したが、お客様が売らなかった）の記録。理由は選択式

@@ -47,6 +47,7 @@ test('マスタ・経理・査定部・GMOサイン・店舗・倉庫: 状態か
   for (const sel of [null, { type: 'item' }, { type: 'req' }]) seen(hqScreenId(sel));
   for (const sel of [null, { code: 'RQ-P1' }]) seen(hqScreenId(sel, 'appraisal')); // 査定（読み取り前・読み取り後）
   for (const sel of [null, { code: 'RQ-P1' }]) seen(hqScreenId(sel, 'auth')); // 真贋の相談（一覧・選んだ相談）
+  for (const sel of [null, { id: 'HD-1' }]) seen(hqScreenId(sel, 'hold')); // 持ち帰り査定（一覧・選んだお預かり）
   assert.equal(hqScreenId(null, 'support'), 'HQ-01');
   assert.equal(hqScreenId({ code: 'RQ-P1' }, 'appraisal'), 'HQ-04-1');
   for (const r of ['login', 'list', 'detail']) seen(gmoScreenId(r));
@@ -64,7 +65,7 @@ test('マスタ・経理・査定部・GMOサイン・店舗・倉庫: 状態か
 
 test('鑑定士タブレット: ログイン前の5画面・メインの画面・訪問の手順・モーダルが、それぞれ別のIDになる', () => {
   for (const screen of ['login', 'sms', 'forgot', 'forgot-sms', 'newpw']) seen(tabletScreenId({ user: null, auth: { screen } }));
-  for (const view of ['dashboard', 'customers', 'expense', 'return', 'zzz']) seen(tabletScreenId({ user: 'u01', view }));
+  for (const view of ['dashboard', 'customers', 'expense', 'return', 'holds', 'zzz']) seen(tabletScreenId({ user: 'u01', view }));
   for (const phase of ['before', 'open', 'closed']) seen(tabletScreenId({ user: 'u01', view: 'workday', phase }));
   for (const tab of ['calendar', 'route']) seen(tabletScreenId({ user: 'u01', view: 'schedule', sched: { tab } }));
   for (const step of [0, 1, 2, 3, 4, 5, 6]) for (const showStaff of [false, true]) for (const outcome of [null, {}]) seen(tabletScreenId({ user: 'u01', view: 'visit', step, showStaff, outcome }));
