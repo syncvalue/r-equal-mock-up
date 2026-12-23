@@ -28,7 +28,8 @@ function loginScreen(a) {
     <div class="text-center">${link('auth-forgot', 'パスワードをお忘れの方')}</div>
     <details class="rounded-xl border border-dashed border-slate-300 p-2 text-xs text-slate-400"><summary class="demo-only cursor-pointer">アカウント</summary>
       <div class="mt-1">ID・パスワードは何でも可（モック）。下のIDならその鑑定士、それ以外は鈴木 一郎としてログインします。</div>
-      <div class="mt-1 grid grid-cols-2 gap-x-3">${ACCOUNTS.map((x) => `<span><b class="font-mono">${x.loginId}</b> ${esc(userById(x.userId).name)}</span>`).join('')}</div></details>`;
+      <div class="mt-1 grid grid-cols-2 gap-x-3">${ACCOUNTS.map((x) => `<span><b class="font-mono">${x.loginId}</b> ${esc(userById(x.userId).name)}</span>`).join('')}</div></details>
+    <div class="text-center"><button class="demo-only" data-action="reset-all">データ初期化</button></div>`;
 }
 
 function smsScreen(a, forgot) {
