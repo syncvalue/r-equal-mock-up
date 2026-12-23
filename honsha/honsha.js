@@ -122,7 +122,7 @@ function sidebar(visits, aps, approvals) {
   const visitCard = (v) => {
     const pending = aps.filter((a) => a.visitId === v.visitId && a.status === '依頼中').length;
     return `<div class="flex justify-between text-sm mt-1"><span>${v.items.length}点 ／ ${yen(sum(v.items))}</span>
-      <span>${pending ? `<span class="rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">依頼${pending}</span>` : ''}${v.endedAt ? '' : (() => { const n = v.items.filter((i) => !priceSet(v, i, aps)).length; return n ? `<span class="ml-1 rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">想定販売価格 未入力${n}</span>` : ''; })()}${pendingApprovals(v, approvals).length ? `<span class="ml-1 rounded-full bg-amber-500 text-white text-xs px-2 py-0.5">未承認${pendingApprovals(v, approvals).length}</span>` : ''}</span></div>`;
+      <span>${pending ? `<span class="rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">依頼${pending}</span>` : ''}${v.endedAt ? '' : (() => { const n = v.items.filter((i) => i.requestedAt && !priceSet(v, i, aps)).length; return n ? `<span class="ml-1 rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">査定依頼${n}</span>` : ''; })()}${pendingApprovals(v, approvals).length ? `<span class="ml-1 rounded-full bg-amber-500 text-white text-xs px-2 py-0.5">未承認${pendingApprovals(v, approvals).length}</span>` : ''}</span></div>`;
   };
   const row = ({ e, v, key, label }) => {
     const now = key === 'visiting';
@@ -174,7 +174,7 @@ function itemsTable(v, aps, cs, approvals) {
       <td class="p-2 ${i.sell ? '' : 'text-slate-400 line-through'}"><b>${esc(i.name)}</b><div class="text-xs text-slate-500 no-underline">${esc(i.category)}${i.hqNote?.trim() ? ' <span class="rounded bg-amber-100 text-amber-800 font-bold px-1.5">鑑定士のコメントあり</span>' : ''}</div></td>
       <td class="text-center ${i.sell ? '' : 'text-slate-400'}">${i.rank} ×${i.qty}</td>
       <td class="text-right ${i.sell ? 'font-bold' : 'text-slate-400 line-through'}">${yen(i.price)}${rateBadge(i)}</td>
-      <td class="text-right ${i.sell ? '' : 'text-slate-400'}">${expPrice(i) ? `${yen(expPrice(i))}<div class="text-xs text-slate-500">案 ${yen(suggestedPrice(expPrice(i)))}</div>` : '<span class="text-xs font-bold text-rose-700">未入力</span>'}</td>
+      <td class="text-right ${i.sell ? '' : 'text-slate-400'}">${expPrice(i) ? `${yen(expPrice(i))}<div class="text-xs text-slate-500">案 ${yen(suggestedPrice(expPrice(i)))}</div>` : i.requestedAt ? '<span class="text-xs font-bold text-white bg-rose-600 rounded px-1.5 py-0.5">査定依頼・未入力</span>' : '<span class="text-xs text-slate-400">依頼前</span>'}</td>
       <td class="text-center ${i.sell ? '' : 'text-slate-400'}">${i.sell ? '売る' : i.hold ? '<b class="text-amber-800">持ち帰り査定</b>' : '売らない'}</td>
       <td class="text-center">${apv}</td>
       <td class="text-center">${apStatus(t)}${t && hasUnread(t, 'hq') ? '<div class="mt-0.5 text-xs font-bold text-rose-700">未読あり</div>' : ''}</td>
@@ -213,7 +213,9 @@ function itemInfoPanel(item) {
     <div class="flex justify-between items-center"><b>商品の内容と、想定販売価格</b>${ep ? `<span class="text-xs font-bold text-teal-700">送信済み ${yen(ep)}</span>` : requiredBadge}</div>
     ${ph.length ? `<div class="grid grid-cols-4 gap-1">${ph.map((p, k) => `<img src="${p}" alt="商品の写真${k + 1}" class="w-full aspect-square object-cover rounded border" />`).join('')}</div>` : '<div class="text-xs text-slate-400">写真はまだありません</div>'}
     <dl class="grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-0.5 text-sm">
+      <dt class="text-slate-500">査定依頼</dt><dd class="font-bold ${item.requestedAt ? 'text-amber-800' : 'text-slate-400'}">${item.requestedAt ? `${fmtTime(item.requestedAt)} に依頼` : 'まだ（鑑定士が入力中）'}</dd>
       <dt class="text-slate-500">状態</dt><dd class="font-bold">ランク${esc(item.rank)} ／ ${item.qty}点</dd>
+      ${item.detail?.trim() ? `<dt class="text-slate-500">商品詳細</dt><dd class="font-bold">${esc(item.detail)}</dd>` : ''}
       <dt class="text-slate-500">付属品</dt><dd class="font-bold ${accessoryChosen(item) ? '' : 'text-rose-700'}">${esc(accessoryText(item))}</dd>
       <dt class="text-slate-500">備考</dt><dd>${esc(remarkText(item)) || '<span class="text-slate-400">なし</span>'}</dd>
     </dl>

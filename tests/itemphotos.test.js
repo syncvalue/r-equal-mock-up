@@ -26,7 +26,7 @@ test('写真のない商品の数を数える', () => {
 });
 
 test('次へ進めない理由を、商品の状態に合わせて具体的に返す', () => {
-  const ok = { id: 'a', price: 1000, photos: ['x'], accessories: ['なし'] };
+  const ok = { id: 'a', price: 1000, photos: ['x'], accessories: ['なし'], requestedAt: 1 };
   assert.equal(itemsBlocker([]), '商品を1点以上追加してください');
   assert.equal(itemsBlocker([ok]), '');
   assert.equal(itemsBlocker([ok, { ...ok, photos: [] }]), '写真が未登録の商品が1点あります。写真を1枚以上登録してください');

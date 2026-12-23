@@ -368,8 +368,8 @@ function itemConditionSection(i) {
 function accessorySection(i) {
   const cur = i.accessories ?? [];
   const chip = (v) => `<button class="chip !min-h-[40px] !py-0 !px-3 text-sm ${cur.includes(v) ? 'active' : ''}" data-action="acc-toggle" data-id="${i.id}" data-value="${esc(v)}">${cur.includes(v) ? '✓ ' : ''}${esc(v)}</button>`;
-  return `<div class="rounded-xl border-2 ${accessoryChosen(i) ? 'border-slate-200' : 'border-rose-400 bg-rose-50'} p-2.5">
-    <div class="font-bold text-sm mb-1">付属品<span class="${accessoryChosen(i) ? 'text-slate-500' : 'text-rose-700'} text-xs">　必須（「なし」か、あるものを選ぶ・複数可）</span></div>
+  return `<div class="rounded-lg ${accessoryChosen(i) ? '' : 'bg-rose-50 border border-rose-400'} p-1.5 -mx-1">
+    <div class="font-bold text-sm mb-1 text-slate-700">付属品<span class="${accessoryChosen(i) ? 'text-slate-500' : 'text-rose-700'} text-xs">　必須（「なし」か、あるものを選ぶ・複数可）</span></div>
     <div class="flex flex-wrap gap-1.5">${chip(ACCESSORY_NONE)}<span class="w-px bg-slate-300 mx-0.5"></span>${accessoryOptions(i.category).map(chip).join('')}</div>
   </div>`;
 }
@@ -377,11 +377,26 @@ function accessorySection(i) {
 // 備考（状態の補足）。定型から選ぶ（複数）。選択肢にないことだけ、任意で文字を入れる
 function remarkSection(i) {
   const cur = i.remarks ?? [];
-  return `<div class="rounded-xl border-2 border-slate-200 p-2.5 space-y-1.5">
-    <div class="font-bold text-sm">備考<span class="text-slate-500 text-xs font-normal">　任意・複数可</span></div>
+  return `<div class="rounded-xl border-2 ${accessoryChosen(i) ? 'border-slate-200' : 'border-rose-400'} p-2.5 space-y-1.5">
+    <div class="font-bold">備考</div>
+    ${accessorySection(i)}
+    <div class="font-bold text-sm text-slate-700 pt-1">状態など<span class="text-slate-500 text-xs font-normal">　任意・複数可</span></div>
     <div class="flex flex-wrap gap-1.5">${REMARKS.map((v) => `<button class="chip !min-h-[40px] !py-0 !px-3 text-sm ${cur.includes(v) ? 'active' : ''}" data-action="remark-toggle" data-id="${i.id}" data-value="${esc(v)}">${cur.includes(v) ? '✓ ' : ''}${esc(v)}</button>`).join('')}</div>
     <input class="field !py-1.5 !text-base" data-item-field="remarkNote" data-id="${i.id}" value="${esc(i.remarkNote ?? '')}" placeholder="選択肢にないことがあれば（任意）" />
   </div>`;
+}
+
+// ② 査定依頼。写真と付属品がそろったら、査定部に依頼する。査定部が想定販売価格を入れると、買取金額の欄が出る
+function requestSection(i) {
+  const lack = [!hasPhoto(i) && '写真', !accessoryChosen(i) && '付属品'].filter(Boolean);
+  if (i.expectedPrice) return '';
+  if (i.requestedAt) return `<div class="rounded-xl border-2 border-amber-300 bg-amber-50 p-2.5 space-y-1.5">
+    <div class="font-bold text-amber-800">✓ 査定依頼済み（${fmtTime(i.requestedAt).slice(0, 5)}）。査定部が、想定販売価格を入力中です</div>
+    <div class="text-sm text-slate-700">入力されると、ここに想定販売価格と、買取金額案（${(PURCHASE_RATE * 10).toFixed(0)}掛け）・買取金額の欄が出ます。</div>
+    <button class="btn btn-secondary w-full !min-h-[44px] !py-1" data-action="item-request" data-id="${i.id}">内容を直したので、もう一度依頼する</button></div>`;
+  return `<div class="space-y-1">
+    <button class="btn btn-primary w-full !min-h-[52px] !py-2 text-lg" data-action="item-request" data-id="${i.id}" ${lack.length ? 'disabled' : ''}>査定依頼</button>
+    <p class="text-xs text-center ${lack.length ? 'text-rose-700 font-bold' : 'text-slate-500'}">${lack.length ? `${lack.join('・')}を入れると、依頼できます` : '査定部が想定販売価格を入れると、買取金額を入力できます'}</p></div>`;
 }
 
 // ③ 想定販売価格（査定部が入れる）と、買取金額案（3掛け）、いまの買取金額の掛け率。買取金額の入力のたびに、ここだけ描き直す
@@ -432,7 +447,7 @@ function itemPhotoSection(item) {
   </div>`;
 }
 
-// 商品の詳細モーダル内のシール貼付。買取明細の段階で、貼りながら進める場合に使う（あとの「シール紐づけ」で一括する場合は不要）
+// （依頼者の指示で、TAB-M05 から外した。2026-12-23。シールは「シール紐づけ」で貼る）商品の詳細モーダル内のシール貼付。買取明細の段階で、貼りながら進める場合に使う（あとの「シール紐づけ」で一括する場合は不要）
 function sealSection(s, item) {
   const slots = itemSlots(s, item);
   return `
@@ -463,7 +478,7 @@ export function itemsListView(s) {
     <div class="flex items-center gap-2 rounded-xl border-2 border-slate-200 pl-3 pr-2 py-1">
       <div class="flex-1 min-w-0 leading-tight">
         <div class="font-bold text-[15px] line-clamp-2">${esc(i.name)}${itemWarn(s, i.id)}</div>
-        <div class="text-xs text-slate-400 mt-0.5">ランク${i.rank}・${i.qty}点${i.expectedPrice ? `・案 ${yen(suggestedPrice(i.expectedPrice))}` : '・<span class="text-amber-800 font-bold">想定販売価格の入力待ち</span>'}${accessoryChosen(i) ? '' : '<span class="text-rose-700 font-bold">・付属品 未選択</span>'}${hasPhoto(i) ? `・${i.photos.length}枚` : '<span class="text-rose-700 font-bold">・写真なし</span>'}${apvTag(s, i)}${apTag(s, i.id)}${sealChip(s, i)}</div>
+        <div class="text-xs text-slate-400 mt-0.5">ランク${i.rank}・${i.qty}点${i.expectedPrice ? `・案 ${yen(suggestedPrice(i.expectedPrice))}` : i.requestedAt ? '・<span class="text-amber-800 font-bold">査定依頼中</span>' : '・<span class="text-rose-700 font-bold">査定依頼前</span>'}${accessoryChosen(i) ? '' : '<span class="text-rose-700 font-bold">・付属品 未選択</span>'}${hasPhoto(i) ? `・${i.photos.length}枚` : '<span class="text-rose-700 font-bold">・写真なし</span>'}${apvTag(s, i)}${apTag(s, i.id)}${sealChip(s, i)}</div>
       </div>
       ${i.price ? `<div class="font-bold text-right whitespace-nowrap leading-tight">${yen(i.price)}${rateChip(i)}</div>` : '<div class="font-bold text-rose-700 text-sm text-right leading-tight">金額<br>未入力</div>'}
       <button class="${btn} border-slate-300 bg-white text-slate-700" data-action="open-item" data-id="${i.id}" aria-label="詳細を編集">✎<br>編集</button>
@@ -968,12 +983,13 @@ export function modalView(s) {
       `${warn.length ? `<button class="w-full text-left rounded-xl bg-rose-50 border-2 border-rose-400 p-3 font-bold text-rose-700" data-action="open-comments">⚠ 本社コメント ${warn.length}件（タップで確認）</button>` : ''}
       ${itemConditionSection(i)}
       ${itemPhotoSection(i)}
-      ${accessorySection(i)}
+      <label class="block rounded-xl border-2 border-slate-200 p-2.5"><span class="font-bold text-sm">商品詳細<span class="text-slate-500 text-xs font-normal">　任意。型番・サイズ・色・素材など</span></span>
+        <input class="field !py-1.5 !text-base mt-1" data-item-field="detail" data-id="${i.id}" value="${esc(i.detail ?? '')}" placeholder="例: 型番 W51008Q3／18K／ケース径 37mm" /></label>
       ${remarkSection(i)}
       <label class="block rounded-xl border-2 border-slate-200 p-2.5"><span class="font-bold text-sm">査定部へのコメント<span class="text-slate-500 text-xs font-normal">　任意。相談したいこと（真贋が気になる、お客様の希望額など）</span></span>
         <textarea class="field !py-1.5 !text-base mt-1" rows="2" data-item-field="hqNote" data-id="${i.id}" placeholder="査定部に伝えたいこと">${esc(i.hqNote ?? '')}</textarea></label>
-      ${itemPriceSection(i)}
-      ${sealSection(s, i)}
+      ${requestSection(i)}
+      ${i.expectedPrice ? itemPriceSection(i) : ''}
       <div class="flex gap-3 pt-1">
         <button class="btn btn-secondary text-rose-700 !min-h-[48px] !py-2" data-action="remove-item" data-id="${i.id}">削除</button>
         <button class="btn btn-primary flex-1 !min-h-[48px] !py-2" data-action="close-modal">完了</button></div>`,

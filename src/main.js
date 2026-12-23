@@ -8,12 +8,13 @@ import {
   AP_STORAGE_KEY, APPROVAL_KEY, MSG_KEY, DEPOSIT_KEY, DAILY_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY, markRead, upsertEval, COMMENT_KEY, loadApprovals, GMO_URL, RESET_CONFIRM, clearTransactions, loadComments, upsertComment, HQ_URL, loadAppraisals, newAppraisalId, newContractId, publishLive, upsertAppraisal, upsertContract, loadContracts, loadExpectedPrices, EXPECTED_KEY,
 } from './store.js';
 import { loadHolds, saveHolds, upsertHold, makeHold, decideHold, HOLD_KEY, HOLD_OUTCOME_KEY } from './holds.js';
+import { accessoryChosen } from './purchaseRate.js';
 import { suggestedPrice, toggleAccessory, toggleRemark, nodealReady, NODEAL_OUTCOME_KEY } from './purchaseRate.js';
 import { dummyPhoto, shrinkImage } from './image.js';
 import { blankKycDraft, DUMMY_ID_PHOTO, CONTRACT_COPIES } from './contractPanel.js';
 import { buildKyc } from './kyc.js';
 import { contractFormHtml } from '../gmosign/contractForm.js';
-import { addPhoto, removePhoto } from './itemPhotos.js';
+import { addPhoto, removePhoto, hasPhoto } from './itemPhotos.js';
 import { threadFor, addMessage, hasUnread, markRead as markThreadRead, messagesOf, hasProposal, adoptPatch, currentExpectedPrice } from './appraisalThread.js';
 import * as V from './views.js';
 import { evalTargetOf, evalTargetOfVisit } from './scheduleView.js';
@@ -234,7 +235,7 @@ function publish() {
     phone: state.customer.phone,
     callInfo: state.callInfo,
     outcome: state.outcome ? { ...state.outcome, label: outcomeOf(state.outcome.type).label } : null,
-    items: state.items.map(({ id, name, category, rank, qty, price, expectedPrice, sell, hold, aiAppraisal, accessories, remarks, remarkNote, hqNote, photos }) => ({ id, name, category, rank, qty, price, expectedPrice, sell, hold, aiAppraisal, accessories, remarks, remarkNote, hqNote, photos })),
+    items: state.items.map(({ id, name, category, rank, qty, price, expectedPrice, sell, hold, aiAppraisal, accessories, remarks, remarkNote, hqNote, detail, requestedAt, photos }) => ({ id, name, category, rank, qty, price, expectedPrice, sell, hold, aiAppraisal, accessories, remarks, remarkNote, hqNote, detail, requestedAt, photos })),
     updatedAt: Date.now(),
   });
 }
@@ -595,6 +596,13 @@ const actions = {
   'price-suggest': (el) => {
     const item = state.items.find((i) => i.id === el.dataset.id);
     if (item && suggestedPrice(item.expectedPrice)) updateItems(item.id, { price: suggestedPrice(item.expectedPrice) });
+  },
+  // 査定依頼（写真・付属品がそろったら）。査定部が想定販売価格を入れると、買取金額の欄が出る
+  'item-request': (el) => {
+    const item = state.items.find((i) => i.id === el.dataset.id);
+    if (!item || !hasPhoto(item) || !accessoryChosen(item)) return;
+    updateItems(item.id, { requestedAt: Date.now() });
+    showToast('査定部に査定依頼しました');
   },
   // 付属品・備考（選択式）
   'acc-toggle': (el) => {
@@ -1220,7 +1228,7 @@ document.addEventListener('input', (e) => {
     set({ evalDraft: { ...state.evalDraft, memo: el.value } });
   } else if (el.dataset.nodeal === 'memo') {
     set({ nodealDraft: { ...state.nodealDraft, memo: el.value } });
-  } else if (el.dataset.itemField === 'remarkNote' || el.dataset.itemField === 'hqNote') {
+  } else if (['remarkNote', 'hqNote', 'detail'].includes(el.dataset.itemField)) {
     updateItems(el.dataset.id, { [el.dataset.itemField]: el.value });
     publish();
   } else if (el.dataset.draft) {

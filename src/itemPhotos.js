@@ -13,9 +13,11 @@ export const itemsBlocker = (items) => {
   const noPhoto = noPhotoCount(items);
   const noPrice = items.filter((i) => !(i.price > 0)).length;
   const noAcc = items.filter((i) => !accessoryChosen(i)).length;
+  const noReq = items.filter((i) => hasPhoto(i) && accessoryChosen(i) && !i.requestedAt && !(i.expectedPrice > 0)).length;
   return [
     noPhoto ? `写真が未登録の商品が${noPhoto}点あります。写真を1枚以上登録してください` : '',
     noAcc ? `付属品を選んでいない商品が${noAcc}点あります` : '',
+    noReq ? `査定依頼をしていない商品が${noReq}点あります` : '',
     noPrice ? `査定金額が未入力の商品が${noPrice}点あります` : '',
   ].filter(Boolean).join('／');
 };
