@@ -28,7 +28,7 @@ import { helpIcon } from './help.js';
 import { hasPhoto, itemReady, itemsBlocker } from './itemPhotos.js';
 import { evalFilled } from './visitEval.js';
 import { holdsOf, holdSoldTotal, decisionReady } from './holds.js';
-import { suggestedPrice, rateLabel, accessoryOptions, ACCESSORY_NONE, accessoryChosen, REMARKS, NODEAL_REASONS, nodealReady, PURCHASE_RATE } from './purchaseRate.js';
+import { suggestedPrice, rateLabel, accessoryOptions, ACCESSORY_NONE, accessoryChosen, accessoryText, remarkText, REMARKS, NODEAL_REASONS, nodealReady, PURCHASE_RATE } from './purchaseRate.js';
 
 export const STEPS = ['訪問開始', 'お客様確認', '説明事項', '買取明細', '買取商品の確認', 'シール紐づけ', '契約・終了'];
 
@@ -597,9 +597,11 @@ export function selectView(s) {
           return `
       <div class="px-4 py-3 rounded-xl border-2 ${i.hold && !i.sell ? 'border-slate-400 bg-white' : !i.sell ? 'border-slate-200 bg-slate-100 opacity-70' : a.state === 'ok' ? 'border-teal-500 bg-teal-50' : 'border-amber-300 bg-amber-50'}">
         <div class="flex items-center justify-between gap-3">
-          <div class="flex-1"><div class="text-lg font-bold ${i.sell ? '' : 'line-through'}">${esc(i.name)}${staff ? itemWarn(s, i.id) : ''}
+          ${i.photos?.[0] ? `<img src="${i.photos[0]}" alt="" class="w-16 h-16 object-cover rounded-lg border shrink-0" />` : ''}
+          <div class="flex-1 min-w-0"><div class="text-lg font-bold ${i.sell ? '' : 'line-through'}">${esc(i.name)}${staff ? itemWarn(s, i.id) : ''}
               ${a ? (staff ? `<span class="ml-2 rounded whitespace-nowrap inline-block text-xs font-bold px-2 py-0.5 ${cls}">${label}</span>` : confirmTag(a.state)) : ''}</div>
-            <div class="text-sm text-slate-500">状態 ${esc(rankLabel(i))} ／ ${i.qty}点${staff && i.aiAppraisal ? ` ／ AI査定 ${yen(i.aiAppraisal.price)}` : ''}</div></div>
+            <div class="text-sm text-slate-500">状態 ${esc(rankLabel(i))} ／ ${i.qty}点${staff && i.aiAppraisal ? ` ／ AI査定 ${yen(i.aiAppraisal.price)}` : ''}</div>
+            <div class="text-sm text-slate-700 mt-0.5">付属品：<b>${esc(accessoryText(i))}</b>${remarkText(i) ? `<span class="mx-2 text-slate-300">|</span>備考：<b>${esc(remarkText(i))}</b>` : ''}</div></div>
           <div class="text-2xl font-bold w-32 text-right ${i.sell ? '' : i.hold ? 'text-slate-400 text-base' : 'line-through'}">${i.hold && !i.sell ? '持ち帰って査定' : yen(i.price)}</div>
           <div class="flex flex-col sm:flex-row gap-1">${decide('sell', '売却する', i.sell)}${decide('hold', '持ち帰り査定', !i.sell && i.hold)}${decide('skip', '見送る', !i.sell && !i.hold)}</div>
         </div>
