@@ -467,7 +467,6 @@ export function itemsListView(s) {
       </div>
       ${i.price ? `<div class="font-bold text-right whitespace-nowrap leading-tight">${yen(i.price)}${rateChip(i)}</div>` : '<div class="font-bold text-rose-700 text-sm text-right leading-tight">金額<br>未入力</div>'}
       <button class="${btn} border-slate-300 bg-white text-slate-700" data-action="open-item" data-id="${i.id}" aria-label="詳細を編集">✎<br>編集</button>
-      <button class="${btn} border-slate-600 bg-slate-600 text-white" data-action="open-appraisal-item" data-id="${i.id}" aria-label="本社に査定依頼">査定</button>
     </div>`,
     )
     .join('');
@@ -605,7 +604,7 @@ export function selectView(s) {
           ${i.photos?.[0] ? `<img src="${i.photos[0]}" alt="" class="w-16 h-16 object-cover rounded-lg border shrink-0" />` : ''}
           <div class="flex-1 min-w-0"><div class="text-lg font-bold ${i.sell ? '' : 'line-through'}">${esc(i.name)}${staff ? itemWarn(s, i.id) : ''}
               ${a ? (staff ? `<span class="ml-2 rounded whitespace-nowrap inline-block text-xs font-bold px-2 py-0.5 ${cls}">${label}</span>` : confirmTag(a.state)) : ''}</div>
-            <div class="text-sm text-slate-500">状態 ${esc(rankLabel(i))} ／ ${i.qty}点${staff && i.aiAppraisal ? ` ／ AI査定 ${yen(i.aiAppraisal.price)}` : ''}</div>
+            <div class="text-sm text-slate-500">状態 ${esc(rankLabel(i))} ／ ${i.qty}点${AI_APPRAISAL_ENABLED && staff && i.aiAppraisal ? ` ／ AI査定 ${yen(i.aiAppraisal.price)}` : ''}</div>
             <div class="text-sm text-slate-700 mt-0.5">付属品：<b>${esc(accessoryText(i))}</b>${remarkText(i) ? `<span class="mx-2 text-slate-300">|</span>備考：<b>${esc(remarkText(i))}</b>` : ''}</div></div>
           <div class="text-2xl font-bold w-32 text-right ${i.sell ? '' : i.hold ? 'text-slate-400 text-base' : 'line-through'}">${i.hold && !i.sell ? '持ち帰って査定' : yen(i.price)}</div>
           <div class="flex flex-col sm:flex-row gap-1">${decide('sell', '売却する', i.sell)}${decide('hold', '持ち帰り査定', !i.sell && i.hold)}${decide('skip', '見送る', !i.sell && !i.hold)}</div>
@@ -971,6 +970,8 @@ export function modalView(s) {
       ${itemPhotoSection(i)}
       ${accessorySection(i)}
       ${remarkSection(i)}
+      <label class="block rounded-xl border-2 border-slate-200 p-2.5"><span class="font-bold text-sm">査定部へのコメント<span class="text-slate-500 text-xs font-normal">　任意。相談したいこと（真贋が気になる、お客様の希望額など）</span></span>
+        <textarea class="field !py-1.5 !text-base mt-1" rows="2" data-item-field="hqNote" data-id="${i.id}" placeholder="査定部に伝えたいこと">${esc(i.hqNote ?? '')}</textarea></label>
       ${itemPriceSection(i)}
       ${sealSection(s, i)}
       <div class="flex gap-3 pt-1">
@@ -1155,6 +1156,9 @@ function aiResultView(s, item) {
   </div>`;
 }
 
+// AI査定は、依頼者の指示で削除（2026-12-23）。明細の「査定」ボタン（査定依頼・AI査定の画面を開く）も外した。true に戻すと、AI査定のタブが出る
+const AI_APPRAISAL_ENABLED = false;
+
 function appraisalComposeView(s, m) {
   const d = s.draft;
   const item = s.items.find((i) => i.id === m.itemId);
@@ -1164,7 +1168,7 @@ function appraisalComposeView(s, m) {
   return modalShell(
     ai ? 'AI査定' : '査定部に査定依頼',
     `<p class="font-bold text-lg">${esc(d.name)}${helpIcon(ai ? '画像からAIが買取額とランクを推定します。' : '写真を査定部に送り、査定を依頼します。やり取りは、査定員が完結するまで続けられます。商品の承認は、査定依頼が完結してからです。')}</p>
-    <div class="flex gap-2">${tab('hq', '査定部に依頼')}${tab('ai', 'AI査定')}</div>
+    ${AI_APPRAISAL_ENABLED ? `<div class="flex gap-2">${tab('hq', '査定部に依頼')}${tab('ai', 'AI査定')}</div>` : ''}
     ${!ai && thread ? chatView(thread) : ''}
     <label class="block"><span class="font-bold">${!ai && thread ? 'メッセージ' : '状態・補足'}</span>
       <textarea class="field mt-1" rows="2" data-draft="note" placeholder="${thread && !ai ? '返信や追加の情報' : '傷、付属品、お客様の希望額など'}">${esc(d.note)}</textarea></label>

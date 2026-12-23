@@ -122,7 +122,7 @@ function sidebar(visits, aps, approvals) {
   const visitCard = (v) => {
     const pending = aps.filter((a) => a.visitId === v.visitId && a.status === '依頼中').length;
     return `<div class="flex justify-between text-sm mt-1"><span>${v.items.length}点 ／ ${yen(sum(v.items))}</span>
-      <span>${pending ? `<span class="rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">依頼${pending}</span>` : ''}${pendingApprovals(v, approvals).length ? `<span class="ml-1 rounded-full bg-amber-500 text-white text-xs px-2 py-0.5">未承認${pendingApprovals(v, approvals).length}</span>` : ''}</span></div>`;
+      <span>${pending ? `<span class="rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">依頼${pending}</span>` : ''}${v.endedAt ? '' : (() => { const n = v.items.filter((i) => !priceSet(v, i, aps)).length; return n ? `<span class="ml-1 rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">想定販売価格 未入力${n}</span>` : ''; })()}${pendingApprovals(v, approvals).length ? `<span class="ml-1 rounded-full bg-amber-500 text-white text-xs px-2 py-0.5">未承認${pendingApprovals(v, approvals).length}</span>` : ''}</span></div>`;
   };
   const row = ({ e, v, key, label }) => {
     const now = key === 'visiting';
@@ -171,7 +171,7 @@ function itemsTable(v, aps, cs, approvals) {
       : '<span class="text-xs text-slate-400">金額未入力</span>';
     return `
     <tr class="border-t cursor-pointer hover:bg-slate-50 ${sel?.type === 'item' && sel.id === i.id ? 'bg-slate-100' : ''}" data-item="${i.id}">
-      <td class="p-2 ${i.sell ? '' : 'text-slate-400 line-through'}"><b>${esc(i.name)}</b><div class="text-xs text-slate-500 no-underline">${esc(i.category)}</div></td>
+      <td class="p-2 ${i.sell ? '' : 'text-slate-400 line-through'}"><b>${esc(i.name)}</b><div class="text-xs text-slate-500 no-underline">${esc(i.category)}${i.hqNote?.trim() ? ' <span class="rounded bg-amber-100 text-amber-800 font-bold px-1.5">鑑定士のコメントあり</span>' : ''}</div></td>
       <td class="text-center ${i.sell ? '' : 'text-slate-400'}">${i.rank} ×${i.qty}</td>
       <td class="text-right ${i.sell ? 'font-bold' : 'text-slate-400 line-through'}">${yen(i.price)}${rateBadge(i)}</td>
       <td class="text-right ${i.sell ? '' : 'text-slate-400'}">${expPrice(i) ? `${yen(expPrice(i))}<div class="text-xs text-slate-500">案 ${yen(suggestedPrice(expPrice(i)))}</div>` : '<span class="text-xs font-bold text-rose-700">未入力</span>'}</td>
@@ -217,6 +217,7 @@ function itemInfoPanel(item) {
       <dt class="text-slate-500">付属品</dt><dd class="font-bold ${accessoryChosen(item) ? '' : 'text-rose-700'}">${esc(accessoryText(item))}</dd>
       <dt class="text-slate-500">備考</dt><dd>${esc(remarkText(item)) || '<span class="text-slate-400">なし</span>'}</dd>
     </dl>
+    ${item.hqNote?.trim() ? `<div class="rounded bg-amber-50 border border-amber-300 px-2 py-1 text-sm"><span class="text-xs font-bold text-amber-800">鑑定士からのコメント</span><div class="whitespace-pre-wrap font-bold">${esc(item.hqNote)}</div></div>` : ''}
     ${m ? `<div class="rounded bg-slate-50 border p-2 text-sm space-y-1">
       <div class="font-bold">参考値（1点あたり）</div>
       <div class="grid grid-cols-2 gap-2"><div><div class="text-xs text-slate-500">マスタ登録レンジ</div><b>${yen(m.range.min)} 〜 ${yen(m.range.max)}</b></div>
@@ -337,7 +338,7 @@ function detailPanel(v, aps, cs, approvals) {
       ${item ? `<div class="text-sm text-slate-500">ランク${item.rank} ／ ${item.qty}点 ／ 鑑定士の買取金額（合計） ${yen(item.price)}${expPrice(item) ? ` ／ 想定販売価格（合計） ${yen(expPrice(item))}` : ''}</div>` : ''}</div>
     ${item ? itemInfoPanel(item) : ''}
     ${t ? chatPanel(t) : ''}
-    ${item ? aiCard(item) : ''}
+    ${''/* AI査定は削除（2026-12-23）。aiCard は残す */}
     ${t ? sendForm(item?.id ?? t.itemId, item, true) : ''}
     ${thread(cs, itemId)}
     ${item && !t ? sendForm(item.id, item) : ''}

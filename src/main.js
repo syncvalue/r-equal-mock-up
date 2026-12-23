@@ -234,7 +234,7 @@ function publish() {
     phone: state.customer.phone,
     callInfo: state.callInfo,
     outcome: state.outcome ? { ...state.outcome, label: outcomeOf(state.outcome.type).label } : null,
-    items: state.items.map(({ id, name, category, rank, qty, price, expectedPrice, sell, hold, aiAppraisal, accessories, remarks, remarkNote, photos }) => ({ id, name, category, rank, qty, price, expectedPrice, sell, hold, aiAppraisal, accessories, remarks, remarkNote, photos })),
+    items: state.items.map(({ id, name, category, rank, qty, price, expectedPrice, sell, hold, aiAppraisal, accessories, remarks, remarkNote, hqNote, photos }) => ({ id, name, category, rank, qty, price, expectedPrice, sell, hold, aiAppraisal, accessories, remarks, remarkNote, hqNote, photos })),
     updatedAt: Date.now(),
   });
 }
@@ -1220,8 +1220,8 @@ document.addEventListener('input', (e) => {
     set({ evalDraft: { ...state.evalDraft, memo: el.value } });
   } else if (el.dataset.nodeal === 'memo') {
     set({ nodealDraft: { ...state.nodealDraft, memo: el.value } });
-  } else if (el.dataset.itemField === 'remarkNote') {
-    updateItems(el.dataset.id, { remarkNote: el.value });
+  } else if (el.dataset.itemField === 'remarkNote' || el.dataset.itemField === 'hqNote') {
+    updateItems(el.dataset.id, { [el.dataset.itemField]: el.value });
     publish();
   } else if (el.dataset.draft) {
     set({ draft: { ...state.draft, [el.dataset.draft]: el.value } });
