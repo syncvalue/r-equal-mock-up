@@ -2,7 +2,7 @@
 import { setScreenBadge, hqScreenId, modalBadgeHtml } from '../src/screenIds.js';
 import {
   AP_STORAGE_KEY, APPROVAL_KEY, sendMessage, EVAL_KEY, loadEvals, newApprovalId, approvalState, latestApproval, loadApprovals, upsertApproval, COMMENT_KEY, RESET_CONFIRM, clearTransactions, LIVE_KEY, loadAppraisals, loadComments, loadLive, newAppraisalId,
-  newCommentId, upsertAppraisal, upsertComment, loadExpectedPrices, setExpectedPrice, EXPECTED_KEY,
+  newCommentId, upsertAppraisal, upsertComment, SALES_FROM, loadExpectedPrices, setExpectedPrice, EXPECTED_KEY,
 } from '../src/store.js';
 import { PRODUCTS } from '../src/data.js';
 import { suggestedPrice, rateLabel, accessoryText, remarkText, accessoryChosen, PURCHASE_RATE } from '../src/purchaseRate.js';
@@ -64,10 +64,14 @@ const sum = (items) => items.filter((i) => i.sell).reduce((n, i) => n + i.price,
 const visitsSorted = () =>
   Object.values(loadLive()).filter((v) => scopeUsers().some((u) => u.id === (v.userId ?? 'u01'))).sort((a, b) => Number(Boolean(a.endedAt)) - Number(Boolean(b.endedAt)) || b.updatedAt - a.updatedAt);
 
-const commentMark = (list) =>
-  !list.length ? '<span class="text-slate-300">-</span>'
-  : list.some((c) => !c.ack) ? `<span class="rounded bg-rose-100 text-rose-700 px-2 py-0.5 text-xs font-bold">${list.length}・未確認</span>`
-  : `<span class="rounded bg-slate-100 text-slate-700 px-2 py-0.5 text-xs font-bold">${list.length}・確認済</span>`;
+// 明細の「コメント」の列。鑑定士からの未読があれば、それを優先して出す
+const commentMark = (all) => {
+  if (all.some((c) => c.from === SALES_FROM && !c.hqRead)) return '<span class="rounded bg-rose-600 text-white px-2 py-0.5 text-xs font-bold">鑑定士から未読</span>';
+  const list = all.filter((c) => c.from !== SALES_FROM);
+  if (!list.length) return all.length ? '<span class="rounded bg-slate-100 text-slate-700 px-2 py-0.5 text-xs font-bold">鑑定士から（既読）</span>' : '<span class="text-slate-300">-</span>';
+  return list.some((c) => !c.ack) ? `<span class="rounded bg-rose-100 text-rose-700 px-2 py-0.5 text-xs font-bold">${list.length}・未確認</span>`
+    : `<span class="rounded bg-slate-100 text-slate-700 px-2 py-0.5 text-xs font-bold">${list.length}・確認済</span>`;
+};
 
 const APV = {
   none: ['未承認', 'bg-amber-100 text-amber-800'], stale: ['変更あり・再承認', 'bg-amber-100 text-amber-800'],
@@ -121,8 +125,9 @@ function sidebar(visits, aps, approvals) {
   const shown = rows.filter((r) => !(hideDone && r.key === 'done'));
   const visitCard = (v) => {
     const pending = aps.filter((a) => a.visitId === v.visitId && a.status === '依頼中').length;
+    const fromSales = loadComments().filter((c) => c.visitId === v.visitId && c.from === SALES_FROM && !c.hqRead).length;
     return `<div class="flex justify-between text-sm mt-1"><span>${v.items.length}点 ／ ${yen(sum(v.items))}</span>
-      <span>${pending ? `<span class="rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">依頼${pending}</span>` : ''}${v.endedAt ? '' : (() => { const n = v.items.filter((i) => i.requestedAt && !priceSet(v, i, aps)).length; return n ? `<span class="ml-1 rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">査定依頼${n}</span>` : ''; })()}${pendingApprovals(v, approvals).length ? `<span class="ml-1 rounded-full bg-amber-500 text-white text-xs px-2 py-0.5">未承認${pendingApprovals(v, approvals).length}</span>` : ''}</span></div>`;
+      <span>${fromSales ? `<span class="rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">相談${fromSales}</span>` : ''}${pending ? `<span class="rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">依頼${pending}</span>` : ''}${v.endedAt ? '' : (() => { const n = v.items.filter((i) => i.requestedAt && !priceSet(v, i, aps)).length; return n ? `<span class="ml-1 rounded-full bg-rose-600 text-white text-xs px-2 py-0.5">査定依頼${n}</span>` : ''; })()}${pendingApprovals(v, approvals).length ? `<span class="ml-1 rounded-full bg-amber-500 text-white text-xs px-2 py-0.5">未承認${pendingApprovals(v, approvals).length}</span>` : ''}</span></div>`;
   };
   const row = ({ e, v, key, label }) => {
     const now = key === 'visiting';
@@ -241,7 +246,7 @@ const emptyDraft = () => ({ tag: '', text: '', price: '', expectedPrice: '', ran
 function sendForm(itemId, item, hasThread = false) {
   return `
   <div class="rounded-lg border bg-white p-3 space-y-2">
-    <div class="font-bold">${hasThread ? '返信' : '鑑定士へコメント'} ${itemId ? '' : `（訪問全体）${helpIcon('明細の商品を選ぶと、その商品について鑑定士とやり取りできます。')}`}</div>
+    <div class="font-bold">${hasThread || itemId ? '鑑定士へ返信・コメント' : '鑑定士へコメント'} ${itemId ? '' : `（訪問全体）${helpIcon('明細の商品を選ぶと、その商品について鑑定士とやり取りできます。')}`}</div>
     <textarea class="w-full border rounded px-3 py-2" rows="3" data-f="text" placeholder="メッセージ（Ctrl+Enter で送信）">${esc(draft.text)}</textarea>
     <div class="flex items-center gap-2">
       ${item ? '' : '<div class="flex-1"></div>'}
@@ -254,13 +259,15 @@ function sendForm(itemId, item, hasThread = false) {
 function thread(cs, itemId) {
   const list = cs.filter((c) => c.itemId === itemId).sort((a, b) => a.createdAt - b.createdAt);
   if (!list.length) return '';
-  return `<div class="space-y-2">${list.map((c) => `
-    <div class="text-sm rounded-lg p-2 ${c.ack ? 'bg-white border' : 'bg-rose-50 border border-rose-200'}">
-      <div class="flex justify-between"><b>${c.tag ? esc(c.tag) : '査定部'}</b><span class="text-xs text-slate-500">${fmtTime(c.createdAt)}</span></div>
-      <div class="whitespace-pre-wrap">${esc(c.text)}</div>
-      ${hasProposal(c) ? `<div class="mt-1 font-bold text-slate-900">${c.price ? `提案査定額 ${yen(c.price)}（ランク${c.rank}）` : ''}${c.price && c.expectedPrice ? '　' : ''}${c.expectedPrice ? `想定販売価格 ${yen(c.expectedPrice)}` : ''}${c.adopted ? '<span class="text-teal-700">／ 鑑定士が商品に反映済み</span>' : ''}</div>` : ''}
-      <div class="text-xs mt-1 font-bold ${c.ack ? 'text-teal-700' : 'text-rose-700'}">${c.ack ? `✓ 鑑定士が確認済み（${fmtTime(c.ackAt)}）` : '⏳ 鑑定士は未確認'}</div>
-    </div>`).join('')}</div>`;
+  const bubbles = list.map((c) => {
+    const mine = c.from !== SALES_FROM; // 査定部（自分）は右、鑑定士は左
+    return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[88%] rounded-2xl px-3 py-1.5 text-sm ${mine ? 'bg-slate-600 text-white rounded-br-sm' : 'bg-amber-50 border border-amber-300 text-slate-900 rounded-bl-sm'}">
+      <div class="text-xs ${mine ? 'text-slate-200' : 'text-slate-500'}">${mine ? (c.tag ? esc(c.tag) : '査定部') : `鑑定士 ${esc(c.by ?? '')}`} ${fmtTime(c.createdAt)}${mine ? (c.ack ? '　既読' : '　未読') : ''}</div>
+      <div class="whitespace-pre-wrap ${mine ? '' : 'font-bold'}">${esc(c.text)}</div>
+      ${hasProposal(c) ? `<div class="mt-1 font-bold">${c.price ? `提案査定額 ${yen(c.price)}（ランク${c.rank}）` : ''}${c.price && c.expectedPrice ? '　' : ''}${c.expectedPrice ? `想定販売価格 ${yen(c.expectedPrice)}` : ''}</div>` : ''}
+    </div></div>`;
+  }).join('');
+  return `<div class="rounded-lg border bg-white p-3 space-y-2"><div class="font-bold">${itemId ? '鑑定士とのやり取り' : '訪問全体へのコメント'}</div><div class="space-y-1.5">${bubbles}</div></div>`;
 }
 
 // 鑑定士とのチャット（査定依頼）。鑑定士は左、査定員（自分）は右
@@ -368,6 +375,7 @@ function composeModal() {
 function readSelected() {
   if (tab !== 'support' || !sel || !visitId) return;
   const itemId = sel.type === 'req' ? loadAppraisals().find((x) => x.id === sel.id)?.itemId : sel.id;
+  loadComments().filter((c) => c.visitId === visitId && c.itemId === itemId && c.from === SALES_FROM && !c.hqRead).forEach((c) => upsertComment({ ...c, hqRead: true })); // 鑑定士の発言を読んだことにする
   const t = threadFor(loadAppraisals(), visitId, itemId);
   if (t && hasUnread(t, 'hq')) upsertAppraisal(markRead(t, 'hq', Date.now()));
 }

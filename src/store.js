@@ -104,6 +104,9 @@ export const setExpectedPrice = ({ visitId, itemId, expectedPrice, by, at }) => 
   localStorage.setItem(EXPECTED_KEY, JSON.stringify([{ visitId, itemId, expectedPrice, by, at }, ...rest]));
 };
 
+// 商品ごとのやり取りで、鑑定士が送った発言の from（それ以外は査定部の発言）
+export const SALES_FROM = '鑑定士';
+
 export const newCommentId = () => `CM-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 
 export const COMMENT_TAGS = ['安すぎる', '高すぎる', '要再確認', 'その他'];

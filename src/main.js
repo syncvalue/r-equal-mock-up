@@ -5,7 +5,7 @@ import { estimateByPhotos, RECEIPT_SAMPLES, receiptSampleFor } from './ai.js';
 import { fmtElapsed } from './format.js';
 import {
   sendMessage,
-  AP_STORAGE_KEY, APPROVAL_KEY, MSG_KEY, DEPOSIT_KEY, DAILY_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY, markRead, upsertEval, COMMENT_KEY, loadApprovals, GMO_URL, RESET_CONFIRM, clearTransactions, loadComments, upsertComment, HQ_URL, loadAppraisals, newAppraisalId, newContractId, publishLive, upsertAppraisal, upsertContract, loadContracts, loadExpectedPrices, EXPECTED_KEY,
+  AP_STORAGE_KEY, APPROVAL_KEY, MSG_KEY, DEPOSIT_KEY, DAILY_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY, markRead, upsertEval, COMMENT_KEY, loadApprovals, GMO_URL, RESET_CONFIRM, clearTransactions, loadComments, upsertComment, HQ_URL, loadAppraisals, newAppraisalId, newContractId, publishLive, upsertAppraisal, upsertContract, loadContracts, loadExpectedPrices, EXPECTED_KEY, newCommentId, SALES_FROM,
 } from './store.js';
 import { loadHolds, saveHolds, upsertHold, makeHold, decideHold, HOLD_KEY, HOLD_OUTCOME_KEY } from './holds.js';
 import { accessoryChosen } from './purchaseRate.js';
@@ -265,7 +265,10 @@ function render() {
   // 始業するまで（終業後も）、現地買取だけは使えない
   if (phase !== 'open' && state.view === 'visit') set({ view: 'workday', modal: null });
   readOpenThread();
-  set({ appraisals: loadAppraisals(), comments: loadComments().filter((c) => c.visitId === state.visitId),
+  // 商品ごとのやり取り（査定部 ⇄ 鑑定士）。開いている商品の、査定部の発言は読んだことにする
+  if (state.modal?.type === 'item') loadComments().filter((c) => c.visitId === state.visitId && c.itemId === state.modal.id && c.from !== SALES_FROM && !c.ack).forEach((c) => upsertComment({ ...c, ack: true, ackAt: Date.now() }));
+  const visitComments = loadComments().filter((c) => c.visitId === state.visitId);
+  set({ appraisals: loadAppraisals(), comments: visitComments.filter((c) => c.from !== SALES_FROM), threadComments: visitComments, // comments: 査定部からの発言だけ（未確認の数など）
     approvals: loadApprovals().filter((a) => a.visitId === state.visitId),
   });
   // 査定部が入れた想定販売価格は、鑑定士の反映を待たずに商品に入れる（買取金額案＝3掛けを出すため）
@@ -562,7 +565,7 @@ const actions = {
   'confirm-customer': () => set({ customerConfirmed: true, modal: null }),
   'edit-customer': () => set({ customerConfirmed: false, modal: { type: 'customer' } }),
   'open-ai': () => set({ modal: { type: 'ai' } }),
-  'open-item': (el) => set({ modal: { type: 'item', id: el.dataset.id } }),
+  'open-item': (el) => set({ modal: { type: 'item', id: el.dataset.id }, itemMsg: '' }),
   'close-modal': () => set({ modal: null }),
   // 顧客検索
   'cust-sort': (el) => set({ cust: { ...state.cust, sort: el.dataset.value } }),
@@ -605,6 +608,13 @@ const actions = {
     updateItems(item.id, { requestedAt: Date.now() });
     if (!again) set({ modal: null }); // 依頼したら閉じて、次の商品へ
     showToast(again ? '査定部に、もう一度依頼しました' : '査定部に査定依頼しました');
+  },
+  // 商品ごとの、査定部とのやり取り（鑑定士の発言）
+  'item-msg-send': (el) => {
+    const text = (state.itemMsg ?? '').trim();
+    if (!text) return;
+    upsertComment({ id: newCommentId(), visitId: state.visitId, itemId: el.dataset.id, tag: '', text, price: null, rank: null, from: SALES_FROM, by: userById(state.user).name, createdAt: Date.now(), ack: true, ackAt: null, hqRead: false });
+    set({ itemMsg: '' });
   },
   // 付属品・備考（選択式）
   'acc-toggle': (el) => {
@@ -1230,6 +1240,10 @@ document.addEventListener('input', (e) => {
     set({ evalDraft: { ...state.evalDraft, memo: el.value } });
   } else if (el.dataset.nodeal === 'memo') {
     set({ nodealDraft: { ...state.nodealDraft, memo: el.value } });
+  } else if (el.dataset.itemMsg !== undefined) {
+    set({ itemMsg: el.value });
+    const b = $('[data-action="item-msg-send"]');
+    if (b) b.disabled = !el.value.trim();
   } else if (['remarkNote', 'hqNote', 'detail'].includes(el.dataset.itemField)) {
     updateItems(el.dataset.id, { [el.dataset.itemField]: el.value });
     publish();
@@ -1306,8 +1320,10 @@ window.addEventListener('storage', (e) => {
   }
   if (e.key === COMMENT_KEY) {
     const mine = (list) => list.filter((c) => c.visitId === state.visitId).length;
-    if (mine(loadComments()) > state.comments.length) showToast('査定部からコメントが届きました');
+    if (loadComments().filter((c) => c.visitId === state.visitId && c.from !== SALES_FROM).length > state.comments.length) showToast('査定部からコメントが届きました');
+    const typing = document.activeElement?.dataset?.itemMsg !== undefined;
     rerenderKeepScroll();
+    if (typing) { const el = $('[data-item-msg]'); el?.focus(); el?.setSelectionRange?.(el.value.length, el.value.length); } // 入力中なら、入力欄に戻す
     return;
   }
   if (e.key === HOLD_KEY) { // 査定部が、持ち帰り査定の金額を確定した

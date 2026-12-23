@@ -386,6 +386,24 @@ function remarkSection(i) {
   </div>`;
 }
 
+// 査定部とのやり取り（商品ごと・時系列）。鑑定士は右、査定部は左。読んだ・閉じたあとも、ここでいつでも見られる
+function itemThreadSection(s, i) {
+  const list = (s.threadComments ?? []).filter((c) => c.itemId === i.id).sort((a, b) => a.createdAt - b.createdAt);
+  const legacy = i.hqNote?.trim() ? [{ id: 'note', from: '鑑定士', text: i.hqNote, createdAt: i.requestedAt ?? 0 }] : []; // 以前の「査定部へのコメント」
+  const bubbles = [...legacy, ...list].map((c) => {
+    const mine = c.from === '鑑定士';
+    return `<div class="flex ${mine ? 'justify-end' : 'justify-start'}"><div class="max-w-[85%] rounded-2xl px-3 py-1.5 ${mine ? 'bg-slate-600 text-white rounded-br-sm' : 'bg-slate-100 text-slate-900 rounded-bl-sm'}">
+      <div class="text-[11px] ${mine ? 'text-slate-200' : 'text-slate-500'}">${mine ? 'あなた' : '査定部'}${c.createdAt ? ` ${fmtTime(c.createdAt).slice(0, 5)}` : ''}${mine && c.id !== 'note' ? (c.hqRead ? '　既読' : '　未読') : ''}${c.tag ? `　<b>${esc(c.tag)}</b>` : ''}</div>
+      <div class="whitespace-pre-wrap">${esc(c.text)}</div></div></div>`;
+  }).join('');
+  return `<div class="rounded-xl border-2 border-slate-200 p-2.5 space-y-2">
+    <div class="font-bold text-sm">査定部とのやり取り<span class="text-slate-500 text-xs font-normal">　任意。相談したいこと（真贋が気になる、お客様の希望額など）</span></div>
+    ${bubbles ? `<div class="space-y-1.5 max-h-64 overflow-y-auto" data-chat>${bubbles}</div>` : ''}
+    <div class="flex gap-2 items-end"><textarea class="field !py-1.5 !text-base flex-1" rows="2" data-item-msg placeholder="査定部に伝えたいこと">${esc(s.itemMsg ?? '')}</textarea>
+      <button class="btn btn-primary !min-h-[48px] !py-1 !px-4" data-action="item-msg-send" data-id="${i.id}" ${(s.itemMsg ?? '').trim() ? '' : 'disabled'}>送る</button></div>
+  </div>`;
+}
+
 // ② 査定依頼。写真と付属品がそろったら、査定部に依頼する。査定部が想定販売価格を入れると、買取金額の欄が出る
 function requestSection(i) {
   const lack = [!hasPhoto(i) && '写真', !accessoryChosen(i) && '付属品'].filter(Boolean);
@@ -983,17 +1001,14 @@ export function modalView(s) {
   if (m.type === 'item') {
     const i = s.items.find((x) => x.id === m.id);
     if (!i) return '';
-    const warn = s.comments.filter((c) => c.itemId === i.id && !c.ack);
     return modalShell(
       esc(i.name),
-      `${warn.length ? `<button class="w-full text-left rounded-xl bg-rose-50 border-2 border-rose-400 p-3 font-bold text-rose-700" data-action="open-comments">⚠ 本社コメント ${warn.length}件（タップで確認）</button>` : ''}
-      ${itemConditionSection(i)}
+      `${itemConditionSection(i)}
       ${itemPhotoSection(i)}
       <label class="block rounded-xl border-2 border-slate-200 p-2.5"><span class="font-bold text-sm">商品詳細<span class="text-slate-500 text-xs font-normal">　任意。型番・サイズ・色・素材など</span></span>
         <input class="field !py-1.5 !text-base mt-1" data-item-field="detail" data-id="${i.id}" value="${esc(i.detail ?? '')}" placeholder="例: 型番 W51008Q3／18K／ケース径 37mm" /></label>
       ${remarkSection(i)}
-      <label class="block rounded-xl border-2 border-slate-200 p-2.5"><span class="font-bold text-sm">査定部へのコメント<span class="text-slate-500 text-xs font-normal">　任意。相談したいこと（真贋が気になる、お客様の希望額など）</span></span>
-        <textarea class="field !py-1.5 !text-base mt-1" rows="2" data-item-field="hqNote" data-id="${i.id}" placeholder="査定部に伝えたいこと">${esc(i.hqNote ?? '')}</textarea></label>
+      ${itemThreadSection(s, i)}
       ${requestSection(i)}
       ${i.expectedPrice ? itemPriceSection(i) : ''}
       <div class="flex gap-3 pt-1">
