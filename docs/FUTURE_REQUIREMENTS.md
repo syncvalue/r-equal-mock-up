@@ -243,7 +243,7 @@
 | コールセンター（オペレーター）の音声入力（通話の音声を認識して、ヒアリング項目に入れる。デモ） | 受電タブの「音声入力」ボタン、`?demo=1` | `callcenter/callcenter.js` のボタンと `?demo=1` の処理を戻す。コード（`callcenter/transcript.js`、`view.js` の文字起こし窓）は残してある | [callcenter-intake](features/callcenter-intake/spec.md)、R-8（電話の仕組みの置き換え） |
 | 鑑定士の訪問での、やり取りの録音（説明事項 TAB-23 の録音の了承と「録音を開始」・録音を必須にする条件、ヘッダーの録音中の表示、訪問終了の録音カード、予定の結果での録音の再生） | タブレット（訪問の各画面・予定の結果） | `src/recording.js` の `RECORDING_ENABLED` を `true` に戻す。コード（`recording.js`・`recordingStore.js`・`main.js` の rec-start／rec-stop／rec-play）は残してある（2026-12-23） | [tablet-visit](features/tablet-visit/spec.md)（説明事項・やり取りの録音） |
 | AIカメラで商品候補を探す（撮影した画像から、商品マスタの候補を出す。モック）（M02） | タブレットの買取明細（TAB-24）の「AIカメラで商品候補を探す」ボタン | `src/views.js` の `AI_CAMERA_ENABLED` を `true` に戻す。コード（`views.js` の `aiView`・モーダル、`main.js` の open-ai と候補を返す処理）は残してある（2026-12-23） | [tablet-visit](features/tablet-visit/spec.md)（買取明細） |
-| 査定部・鑑定士サポートの、商品の査定のやり取り（HQ-02）の「過去の販売実績」ボタン（似た商品が売れた額を見て、想定販売価格を決める参考。M04） | 本社 HQ-02 の右側、返信フォームの想定販売価格の横 | `honsha/honsha.js` の `CHAT_SALES_REF_ENABLED` を `true` に戻す（ヘルプと入力漏れの案内の「過去の販売実績」の一文も戻す）。モーダル（`honsha/salesRefModal.js`）と `src/salesReference.js` は残してある。査定タブのボタンは出したまま（2026-12-23） | 査定部の spec.md（想定販売価格・過去の販売実績） |
+| 査定部・鑑定士サポートの、商品の査定のやり取り（HQ-02）の「過去の販売実績」ボタン（似た商品が売れた額を見て、想定販売価格を決める参考。M04） | 本社 HQ-02 の右側、返信フォームの想定販売価格の横 | `honsha/honsha.js` の `CHAT_SALES_REF_ENABLED` を `true` に戻す（ヘルプと入力漏れの案内の「過去の販売実績」の一文も戻す）。モーダル（`honsha/salesRefModal.js`）と `src/salesReference.js` は残してある。査定タブのボタンは出したまま（2026-12-23） | [appraisal-hq](features/appraisal-hq/spec.md)（想定販売価格・過去の販売実績） |
 
 ---
 
