@@ -222,14 +222,19 @@ export function footerView(s) {
   <footer class="shrink-0 bg-white border-t px-3 sm:px-4 py-1.5 flex flex-wrap sm:flex-nowrap justify-between items-center gap-x-2">
     <span class="order-first sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 sm:px-3 text-center text-sm font-bold text-rose-700 empty:hidden sm:empty:block">${ok ? '' : hint(s)}</span>
     <button class="btn btn-secondary w-28 sm:w-40 sm:order-first" data-action="back">← 戻る</button>
-    ${s.step >= 3 && s.items.length && !isCustomerFacing(s) ? '<button class="btn btn-secondary !px-3 text-rose-700 sm:order-first" data-action="nodeal-open">不成約</button>' : ''}
-    ${s.step === 4 && !selectedItems(s).length && heldItems(s).length && !isCustomerFacing(s)
+    ${s.step >= 3 && s.items.length && !isCustomerFacing(s) && !allSkipped(s) ? '<button class="btn btn-secondary !px-3 text-rose-700 sm:order-first" data-action="nodeal-open">不成約</button>' : ''}
+    ${allSkipped(s)
+      ? '<button class="btn bg-rose-600 text-white flex-1 sm:flex-none" data-action="nodeal-open">不成約で訪問を終える →</button>'
+      : s.step === 4 && !selectedItems(s).length && heldItems(s).length
       ? '<button class="btn btn-primary flex-1 sm:flex-none" data-action="holdend-open">持ち帰り査定で訪問を終える →</button>'
       : s.step === STEPS.length - 2
       ? `<button class="btn btn-primary flex-1 sm:flex-none" data-action="send-gmo" ${ok ? '' : 'disabled'}>契約書の作成、本人確認に進む →</button>`
       : `<button class="btn btn-primary flex-1 sm:flex-none sm:w-40" data-action="next" ${ok ? '' : 'disabled'}>次へ →</button>`}
   </footer>`;
 }
+
+// 買取商品の確認で、すべて「見送る」にした（売る商品も、持ち帰り査定もない）。不成約で終える
+const allSkipped = (s) => s.step === 4 && s.items.length > 0 && !selectedItems(s).length && !heldItems(s).length;
 
 export function canProceed(s) {
   switch (s.step) {
@@ -247,7 +252,7 @@ const hint = (s) =>
     1: 'お客様確認を済ませてください（氏名・電話は必須）',
     2: briefingHint(s),
     3: itemsBlocker(s.items),
-    4: isCustomerFacing(s) ? '最終確認中です。少々お待ちください' : selectedItems(s).length ? '全商品に査定部の承認が必要です' : heldItems(s).length ? '売る商品がないため、契約はしません。持ち帰り査定の商品をお預かりして終えます' : '売る商品がありません。お客様が売らない場合は「不成約」で終えてください',
+    4: allSkipped(s) ? 'すべて見送りのため、契約はしません' : !selectedItems(s).length && heldItems(s).length ? '売る商品がないため、契約はしません' : isCustomerFacing(s) ? '最終確認中です。少々お待ちください' : selectedItems(s).length ? '全商品に査定部の承認が必要です' : heldItems(s).length ? '売る商品がないため、契約はしません。持ち帰り査定の商品をお預かりして終えます' : '売る商品がありません。お客様が売らない場合は「不成約」で終えてください',
     5: '全商品にシールを紐づけてください',
   })[s.step] ?? '';
 
@@ -576,7 +581,7 @@ export function selectView(s) {
   const sel = total(selectedItems(s));
   const chosen = selectedItems(s);
   const okCount = chosen.filter((i) => approvalOf(s, i).state === 'ok').length;
-  const ready = okCount === chosen.length;
+  const ready = chosen.length > 0 && okCount === chosen.length;
   const staff = s.showStaff;
   const rankLabel = (i) => RANKS.find((r) => r.value === i.rank)?.label ?? i.rank;
   return `
@@ -614,7 +619,7 @@ export function selectView(s) {
       </div>
       <div class="border-t-2 pt-2 flex flex-wrap justify-between items-end gap-x-3 gap-y-1">
         <div class="space-y-1">${staff ? `<div class="text-slate-500 text-sm">査定合計 ${yen(all)} ／ 除外 −${yen(all - sel)}</div>` : ''}
-          <div class="text-sm font-bold ${ready ? 'text-teal-700' : 'text-amber-800'}">${ready ? '✓ 確認が完了しました' : staff ? `承認待ち ${chosen.length - okCount}点` : '最終確認中です。少々お待ちください…'}</div></div>
+          <div class="text-sm font-bold ${ready ? 'text-teal-700' : 'text-amber-800'}">${!chosen.length ? (heldItems(s).length ? '持ち帰り査定の商品をお預かりします' : '今回は、すべてお見送りです') : ready ? '✓ 確認が完了しました' : staff ? `承認待ち ${chosen.length - okCount}点` : '最終確認中です。少々お待ちください…'}</div></div>
         <span class="text-right">${heldItems(s).length ? `<span class="mr-3 text-sm text-slate-700">持ち帰り査定 ${heldItems(s).length}点</span>` : ''}<span class="mr-3 text-lg">買取金額（${chosen.length}点）</span><span class="text-4xl sm:text-5xl font-bold text-teal-700">${yen(sel)}</span></span>
       </div>
     </div>
