@@ -5,9 +5,12 @@ import { estimateByPhotos, RECEIPT_SAMPLES, receiptSampleFor } from './ai.js';
 import { fmtElapsed } from './format.js';
 import {
   sendMessage,
-  AP_STORAGE_KEY, APPROVAL_KEY, MSG_KEY, DEPOSIT_KEY, DAILY_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY, markRead, upsertEval, COMMENT_KEY, loadApprovals, GMO_URL, RESET_CONFIRM, clearTransactions, loadComments, upsertComment, HQ_URL, loadAppraisals, newAppraisalId, newContractId, publishLive, upsertAppraisal, upsertContract,
+  AP_STORAGE_KEY, APPROVAL_KEY, MSG_KEY, DEPOSIT_KEY, DAILY_CHECK_KEY, CHAT_KEY, ADVANCE_REQ_KEY, markRead, upsertEval, COMMENT_KEY, loadApprovals, GMO_URL, RESET_CONFIRM, clearTransactions, loadComments, upsertComment, HQ_URL, loadAppraisals, newAppraisalId, newContractId, publishLive, upsertAppraisal, upsertContract, loadContracts,
 } from './store.js';
 import { dummyPhoto, shrinkImage } from './image.js';
+import { blankKycDraft, DUMMY_ID_PHOTO, CONTRACT_COPIES } from './contractPanel.js';
+import { buildKyc } from './kyc.js';
+import { contractFormHtml } from '../gmosign/contractForm.js';
 import { addPhoto, removePhoto } from './itemPhotos.js';
 import { threadFor, addMessage, hasUnread, markRead as markThreadRead, messagesOf, hasProposal, adoptPatch } from './appraisalThread.js';
 import * as V from './views.js';
@@ -401,6 +404,8 @@ function stockScanStep(token) {
   }, 1800);
 }
 
+const currentContract = () => loadContracts().find((c) => c.id === state.contract?.id);
+
 const actions = {
   // QR読取（モック）: カメラ画面を出し、少し待ってから読取成功 → 紐づけ
   'dummy-scan': (el) => {
@@ -622,10 +627,31 @@ const actions = {
       kyc: null, signature: null, signedAt: null,
     };
     upsertContract(record);
-    set({ contract: { id: record.id, sentAt }, step: V.STEPS.length - 1 });
-    window.open(GMO_URL, '_blank', 'noopener');
+    set({ contract: { id: record.id, sentAt }, step: V.STEPS.length - 1, kycDraft: blankKycDraft() });
   },
-  'open-gmo': () => window.open(GMO_URL, '_blank', 'noopener'),
+  // 契約書の作成・本人確認（TAB-28。本システムの中で行う）
+  'kyc-save': () => {
+    const c = currentContract();
+    const d = state.kycDraft ?? blankKycDraft();
+    const kyc = c && buildKyc(d.type, ...d.photos);
+    if (!kyc) return;
+    upsertContract({ ...c, kyc, status: '印刷待ち' });
+    set({ kycDraft: blankKycDraft() });
+  },
+  'kyc-dummy': () => { set({ kycDraft: { ...(state.kycDraft ?? blankKycDraft()), photos: [DUMMY_ID_PHOTO, DUMMY_ID_PHOTO] } }); actions['kyc-save'](); },
+  'kyc-clear': (el) => { const d = state.kycDraft ?? blankKycDraft(); set({ kycDraft: { ...d, photos: d.photos.map((p, i) => (i === Number(el.dataset.i) ? '' : p)) } }); },
+  'contract-preview': () => set({ modal: { type: 'contract-preview' } }),
+  // 印刷時刻を契約日として記録してから印刷する（紙には契約日時が印字される）
+  'contract-print': () => {
+    let c = currentContract();
+    if (!c?.kyc) return;
+    if (c.status !== '印刷済み') { c = { ...c, printedAt: Date.now(), status: '印刷済み' }; upsertContract(c); }
+    let area = document.getElementById('print-area');
+    if (!area) { area = document.createElement('div'); area.id = 'print-area'; document.body.append(area); }
+    area.innerHTML = contractFormHtml(c, CONTRACT_COPIES);
+    render();
+    window.print();
+  },
   'close-backdrop': (el, e) => e.target === el && set({ modal: null }),
   'open-hq': () => window.open(HQ_URL, '_blank', 'noopener'),
   'open-comments': () => set({ modal: { type: 'comments' } }),
@@ -926,6 +952,15 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
+  // 本人確認書類（TAB-28）: 種類と、表面・裏面の画像
+  if (el.dataset.kycType !== undefined) { set({ kycDraft: { ...(state.kycDraft ?? blankKycDraft()), type: el.value } }); return; }
+  if (el.dataset.kycFile !== undefined && el.files[0]) {
+    const i = Number(el.dataset.kycFile);
+    shrinkImage(el.files[0], 1200)
+      .then((img) => { const d = state.kycDraft ?? blankKycDraft(); set({ kycDraft: { ...d, photos: d.photos.map((p, k) => (k === i ? img : p)) } }); rerenderKeepScroll(); })
+      .catch(() => showToast('画像を読み込めませんでした'));
+    return;
+  }
   if (el.dataset.action === 'wd-check') {
     const key = el.dataset.form === 'start' ? 'startForm' : 'closeForm';
     set({ [key]: { ...state[key], checks: { ...state[key].checks, [el.dataset.key]: el.checked } } });

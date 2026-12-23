@@ -19,6 +19,13 @@
   <link rel="stylesheet" href="/src/cameraMock.css" />
   <link rel="stylesheet" href="/src/phone.css" />
   <link rel="stylesheet" href="/src/theme.css" />
+  <link rel="stylesheet" href="/gmosign/contractForm.css" />
+  <style>
+    /* 契約書の印刷（TAB-28）。印刷するときは、画面を隠して契約書だけを出す */
+    #print-area { display: none; }
+    @page { size: A4; margin: 0; }
+    @media print { #app { display: none !important; } #print-area { display: block !important; } body { background: #fff; } }
+  </style>
 </head>
 <body class="bg-slate-100 text-slate-900 text-base">
   <div id="app"></div>

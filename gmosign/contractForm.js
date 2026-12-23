@@ -1,5 +1,4 @@
 // 出張買取契約書（会社控え／お客様控え）のHTML生成
-import './contractForm.css';
 import { esc, yen } from '../src/format.js';
 
 export const CHECK_ITEMS = [

@@ -67,7 +67,7 @@ export const SCREENS = [
     ['25', '買取商品の確認（お客様用）', 'step'],
     ['26', '買取商品の確認（鑑定士用）', 'step'],
     ['27', 'シール紐づけ', 'step'],
-    ['28', '送信・終了', 'step'],
+    ['28', '契約書の作成・本人確認・終了', 'step'],
     ['M01', 'メニュー', 'overlay'],
     ['M02', 'AIカメラで商品候補を探す', 'modal'],
     ['M03', '訪問を終了しますか？', 'modal'],
@@ -87,6 +87,7 @@ export const SCREENS = [
     ['M17', '経費の修正', 'modal'],
     ['M18', '補充の依頼', 'modal'],
     ['M19', 'QRコード読取（カメラ）', 'overlay'],
+    ['M20', '契約書のプレビュー', 'modal'],
   ]),
 
   ...T('STR', [
@@ -237,7 +238,7 @@ export function tabletScreenId(s) {
 }
 // 鑑定士タブレットのモーダル（state.modal.type）→ 画面ID
 export const TAB_MODAL_IDS = {
-  ai: 'TAB-M02', 'finish-confirm': 'TAB-M03', customer: 'TAB-M04', item: 'TAB-M05', appraisal: 'TAB-M06', comments: 'TAB-M07', eval: 'TAB-M08',
+  ai: 'TAB-M02', 'contract-preview': 'TAB-M20', 'finish-confirm': 'TAB-M03', customer: 'TAB-M04', item: 'TAB-M05', appraisal: 'TAB-M06', comments: 'TAB-M07', eval: 'TAB-M08',
   message: 'TAB-M09', leadermsg: 'TAB-M10', hearing: 'TAB-M11', dashvisits: 'TAB-M12', dashreports: 'TAB-M13', custcall: 'TAB-M14',
   outcome: 'TAB-M15', receipt: 'TAB-M16', revise: 'TAB-M17', advance: 'TAB-M18',
 };

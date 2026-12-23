@@ -6,7 +6,9 @@ import { mapView, tileUrl } from './mapView.js';
 import { packTargets, packProgress } from './packing.js';
 import { customersView as customersScreen, customerCallModal } from './customersView.js';
 import { masterBodyView } from './masterView.js';
-import { approvalState, latestApproval } from './store.js';
+import { approvalState, latestApproval, loadContracts } from './store.js';
+import { contractPanelHtml, blankKycDraft, CONTRACT_COPIES } from './contractPanel.js';
+import { contractFormHtml } from '../gmosign/contractForm.js';
 import { threadFor, messagesOf, hasUnread, hasProposal, adoptLabel } from './appraisalThread.js';
 import { themeToggleHtml } from './theme.js';
 import { roleLabel, userById } from './dashboard.js';
@@ -26,7 +28,7 @@ import { helpIcon } from './help.js';
 import { hasPhoto, itemReady, itemsBlocker } from './itemPhotos.js';
 import { evalFilled } from './visitEval.js';
 
-export const STEPS = ['訪問開始', 'お客様確認', '説明事項', '買取明細', '買取商品の確認', 'シール紐づけ', '送信・終了'];
+export const STEPS = ['訪問開始', 'お客様確認', '説明事項', '買取明細', '買取商品の確認', 'シール紐づけ', '契約・終了'];
 
 export const selectedItems = (s) => s.items.filter((i) => i.sell);
 
@@ -215,7 +217,7 @@ export function footerView(s) {
     <span class="order-first sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 sm:px-3 text-center text-sm font-bold text-rose-700 empty:hidden sm:empty:block">${ok ? '' : hint(s)}</span>
     <button class="btn btn-secondary w-28 sm:w-40 sm:order-first" data-action="back">← 戻る</button>
     ${s.step === STEPS.length - 2
-      ? `<button class="btn btn-primary flex-1 sm:flex-none" data-action="send-gmo" ${ok ? '' : 'disabled'}>確定してGMOサインに送信 →</button>`
+      ? `<button class="btn btn-primary flex-1 sm:flex-none" data-action="send-gmo" ${ok ? '' : 'disabled'}>契約書の作成、本人確認に進む →</button>`
       : `<button class="btn btn-primary flex-1 sm:flex-none sm:w-40" data-action="next" ${ok ? '' : 'disabled'}>次へ →</button>`}
   </footer>`;
 }
@@ -613,7 +615,7 @@ export function labelView(s) {
 
 // 訪問終了前（お客様宅を出る前）のチェックリスト。システムで確認できるものは自動、他は鑑定士が確認してチェックする
 export const LEAVE_CHECKS = [
-  { key: 'kyc', text: '本人確認書類を確認し、GMOサインで登録した' },
+  { key: 'kyc', text: '本人確認書類を確認し、登録した' },
   { key: 'paper', text: '契約書を印刷し、お客様がチェック項目・署名を記入した' },
   { key: 'copy', text: '契約書の会社控えを回収し、お客様控えをお渡しした' },
   { key: 'cooling', text: 'クーリング・オフについて説明し、満了日をお伝えした' },
@@ -713,18 +715,18 @@ export function endView(s) {
   const done = Boolean(s.visitEndedAt);
   const left = leaveRemaining(s);
   const auto = [
-    ['GMOサインへの送信が完了している', Boolean(s.contract)],
+    ['契約書を作成した', Boolean(s.contract)],
     ['買取商品すべてに、シールのQRコードを紐づけ、シールの色を選択済み', labelSlots(s).every((x) => s.labels[x.key] && s.sealColors[x.key])],
   ];
   return `
   <section class="${SEC} flex items-center justify-center">
     <div class="w-full max-w-5xl grid md:grid-cols-[2fr_3fr] gap-4 items-stretch max-h-full">
-      <div class="card space-y-3 flex flex-col justify-between !p-4">
+      <div class="card space-y-3 flex flex-col justify-between !p-4 overflow-y-auto min-h-0">
         <div class="text-center space-y-1">
-          <div class="font-bold text-lg">GMOサインに送信しました${helpIcon('本人確認・契約書の印刷は、GMOサイン管理画面で行います。')}</div>
+          <div class="font-bold text-lg">契約書の作成・本人確認${helpIcon('本人確認書類を登録してから、契約書を印刷します。')}</div>
           <div class="text-slate-700 text-sm">契約No. ${esc(s.contract.id)}<br>買取金額 <b class="text-xl text-teal-700">${yen(total(selectedItems(s)))}</b></div>
         </div>
-        <button class="btn w-full bg-slate-600 text-white !min-h-[48px] !py-2" data-action="open-gmo">GMOサイン管理画面を開く（別タブ）</button>
+        ${contractPanelHtml(loadContracts().find((c) => c.id === s.contract.id), s.kycDraft ?? blankKycDraft())}
         ${done ? '' : recordCard(s)}
         ${
           done
@@ -831,6 +833,13 @@ export function modalView(s) {
   const m = s.modal;
   if (!m) return '';
   shellId = TAB_MODAL_IDS[m.type] ?? '';
+  if (m.type === 'contract-preview') {
+    const c = loadContracts().find((x) => x.id === s.contract?.id);
+    return `<div class="fixed inset-0 z-50 bg-slate-700/90 overflow-auto p-4">
+      <div class="sticky top-0 z-10 flex items-center justify-end gap-2 mb-3">${shellId ? modalBadgeHtml(shellId) : ''}
+        <button class="btn btn-primary !min-h-[44px] !py-1" data-action="contract-print">印刷／PDF保存</button><button class="btn btn-secondary !min-h-[44px] !py-1" data-action="close-modal">閉じる</button></div>
+      <div class="flex flex-col items-center gap-4">${c ? contractFormHtml(c, CONTRACT_COPIES) : ''}</div></div>`;
+  }
   if (m.type === 'ai') return modalShell('AIカメラで商品候補を探す', `<div id="ai" class="space-y-3">${aiView(s)}</div>`);
   if (m.type === 'finish-confirm') {
     return modalShell(
