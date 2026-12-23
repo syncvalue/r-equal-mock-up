@@ -191,8 +191,9 @@ function sendForm(itemId, item, hasThread = false) {
     <div class="font-bold">${hasThread ? '返信' : '鑑定士へコメント'} ${itemId ? '' : `（訪問全体）${helpIcon('明細の商品を選ぶと、その商品について鑑定士とやり取りできます。')}`}</div>
     <textarea class="w-full border rounded px-3 py-2" rows="3" data-f="text" placeholder="メッセージ（Ctrl+Enter で送信）">${esc(draft.text)}</textarea>
     ${item ? `<div class="grid grid-cols-2 gap-2">
-      <div class="text-sm font-bold space-y-1"><div class="flex items-center justify-between gap-1"><span>提案額・買取金額（任意）</span>${item.price > 0 ? `<button type="button" class="rounded border border-slate-500 text-slate-700 text-xs font-bold px-2 py-1 hover:bg-slate-100 whitespace-nowrap" data-fill-price="${item.price}" title="鑑定士がタブレットで入力した買取金額を入れます">鑑定士の金額を入れる（${yen(item.price)}）</button>` : ''}</div>
-        ${moneyInputHtml({ attrs: 'data-f="price"', value: Number(draft.price) || 0, placeholder: '円・数量分の合計', cls: 'w-full border rounded px-3 py-1.5 font-normal' })}</div>
+      <div class="text-sm font-bold space-y-1"><div>提案額・買取金額（任意）</div>
+        ${moneyInputHtml({ attrs: 'data-f="price"', value: Number(draft.price) || 0, placeholder: '円・数量分の合計', cls: 'w-full border rounded px-3 py-1.5 font-normal' })}
+        ${item.price > 0 ? `<button type="button" class="w-full rounded border border-slate-500 text-slate-700 text-xs font-bold px-2 py-1 hover:bg-slate-100" data-fill-price="${item.price}" title="鑑定士がタブレットで入力した買取金額を入れます">鑑定士の金額を入れる（${yen(item.price)}）</button>` : ''}</div>
       <div class="text-sm font-bold space-y-1"><div class="flex items-center justify-between gap-1"><span>想定販売価格${requiredBadge}${helpIcon('お客様に売った場合の、販売の見込み額です。入力するのは査定部だけで、必ず入れます（鑑定士は入れません）。買取金額とは別に、どちらか一方だけでも送れます。')}</span>${salesRefButton(`data-ref-open="chat" data-ref-item="${esc(item.id)}"`)}</div>
         ${moneyInputHtml({ attrs: 'data-f="expectedPrice"', value: Number(draft.expectedPrice) || item.expectedPrice || 0, placeholder: '円・数量分の合計', cls: `w-full border rounded px-3 py-1.5 font-normal ${(Number(draft.expectedPrice) || item.expectedPrice) ? '' : '!border-rose-400'}` })}</div></div>` : ''}
     <div class="flex items-center gap-2">
