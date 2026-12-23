@@ -26,6 +26,7 @@ export const PRODUCTS = LEGACY.flatMap(([cat, alias, items]) =>
   items.map(([code, model, unitPrice]) => ({
     id: `k${code}`, code, category: cat, brand: cat, model, variant: '', name: model,
     aliases: [...alias, String(code)], brandAliases: alias, modelAliases: [],
+    barcodes: [], // 商品に付いているバーコード（JANなど）。基幹マスタには、まだない（商品コードのバーコードでも引ける）
     unitPrice: unitPrice ?? null, unit: unitPrice ? 'g' : '',
     range: null, history: { count: 0 },
   })),

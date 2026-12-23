@@ -111,6 +111,7 @@ const initialState = () => ({
   mcat: '',
   mbrand: '',
   mlimit: 40,
+  mbarcode: '', // 商品検索のバーコードタブで読み取った（入力した）数字
   recent: loadRecent(),
   labels: {},
   sealColors: {}, // シールの色（枠ごと）。紫・赤は、のちに本社へ移す高額品
@@ -357,6 +358,7 @@ function assignLabel(key, raw) {
 }
 
 let scanToken = 0;
+let barcodeSeq = 0; // 商品検索のバーコード読み取り（見本）の回数
 
 // 箱詰めの読み取り（モック）: カメラを出し、読み取って、箱に入れる（買い取っていない商品なら、警告を出して入れない）
 function packScan(code) {
@@ -650,6 +652,12 @@ const actions = {
   mbrand: (el) => set({ mbrand: state.mbrand === el.dataset.value ? '' : el.dataset.value, mlimit: 40 }),
   // ヒアリングの候補から「すべて見る」: 探すタブで、そのカテゴリ（・ブランド）を開く
   mjump: (el) => set({ mtab: 'browse', mcat: el.dataset.cat, mbrand: el.dataset.brand, search: '', mlimit: 40 }),
+  // バーコードの読み取り（見本）: マスタにある商品コードを順に読む。3回に1回は、マスタにないバーコード（JAN）を読む
+  'mbarcode-scan': () => {
+    barcodeSeq += 1;
+    const code = barcodeSeq % 3 === 0 ? '4901234567894' : String(PRODUCTS[(barcodeSeq * 7) % PRODUCTS.length].code);
+    set({ mbarcode: code });
+  },
   mclear: () => set({ mcat: '', mbrand: '', search: '', mlimit: 40 }),
   'mclear-search': () => set({ search: '', mlimit: 40 }),
   more: () => set({ mlimit: state.mlimit + 40 }),
@@ -1258,6 +1266,9 @@ document.addEventListener('input', (e) => {
     set({ customer: { ...state.customer, [el.dataset.field]: el.value } });
     const next = $('[data-action="next"]');
     if (next) next.disabled = !V.canProceed(state);
+  } else if (el.id === 'mbarcode') {
+    set({ mbarcode: el.value });
+    $('#mbarcode-result').innerHTML = V.barcodeResultView(state);
   } else if (el.id === 'search') {
     set({ search: el.value, mtab: 'browse', mlimit: 40 });
     $('#master').innerHTML = V.masterBodyView(state);

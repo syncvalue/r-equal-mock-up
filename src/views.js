@@ -1231,7 +1231,7 @@ function appraisalComposeView(s, m) {
 
 
 export { yen, total } from './format.js';
-export { masterBodyView } from './masterView.js';
+export { masterBodyView, barcodeResultView } from './masterView.js';
 export { dashboardView } from './dashboardView.js';
 export { scheduleView } from './scheduleView.js';
 export { authView } from './authView.js';

@@ -18,7 +18,7 @@ import { scanIdDocument } from '../src/idScan.js';
 import { recordDeclined } from '../src/declined.js';
 import { loadUnits, saveUnits, addUnits } from '../src/stock.js';
 import { PRODUCTS } from '../src/data.js';
-import { searchProducts, popularProducts } from '../src/search.js';
+import { searchProducts } from '../src/search.js';
 import { dateKey } from '../src/workday.js';
 import { formatMoneyInput } from '../src/moneyInput.js';
 import { initTheme, themeToggleHtml } from '../src/theme.js';
@@ -79,7 +79,7 @@ function purchaseCtx() {
     draft, visit, taken, search, labelError, synced: isSynced(customerViewOf(draft), loadCustomerView(staff.storeId)),
     history: historyOf({ phone: draft.customer.phone }, { before: visit?.startedAt ?? Date.now() }),
     profile: customerProfile(phones), declined: declinedList(phones),
-    results: (search.trim() ? searchProducts({ q: search }) : popularProducts(8)).slice(0, 8),
+    results: (search.trim() ? searchProducts({ q: search }) : searchProducts()).slice(0, 8),
   };
 }
 

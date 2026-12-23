@@ -1,7 +1,7 @@
-// 商品マスタ選択パネル（探す／人気／ヒアリング）。膨大なマスタから、最短で目的の商品にたどり着くためのUI。
+// 商品マスタ選択パネル（ヒアリング／探す／バーコード）。膨大なマスタから、最短で目的の商品にたどり着くためのUI。
 import { PRODUCTS, CATEGORIES } from './data.js';
 import { esc } from './format.js';
-import { countBy, expectedProducts, highlight, popularProducts, searchProducts, tokensOf } from './search.js';
+import { barcodeDigits, countBy, expectedProducts, highlight, productsByBarcode, searchProducts, tokensOf } from './search.js';
 import { eventById, hearingOf } from './schedule.js';
 
 const PAGE = 40;
@@ -99,11 +99,28 @@ function expectedBody(s) {
     </div>`;
 }
 
+// バーコードを読み取って（手入力も）、商品を絞り込む。人気（買取実績の多い順）のタブは、基幹マスタに実績がないため外して、これに置き換えた
+export const barcodeResultView = (s) => {
+  const d = barcodeDigits(s.mbarcode);
+  if (!d) return '<p class="text-slate-400 text-center py-8">商品やパッケージのバーコードを読み取ってください</p>';
+  const list = productsByBarcode(d);
+  return `<div class="text-xs text-slate-500">読み取ったバーコード <b class="text-slate-900">${esc(d)}</b> ／ 該当 ${list.length}件</div>
+    ${list.map((p) => row(s, p, '')).join('') || '<p class="text-slate-500 text-center py-8">該当する商品マスタがありません。「探す」から選んでください</p>'}`;
+};
+
+function barcodeBody(s) {
+  return `<div class="flex gap-2 shrink-0">
+      <button class="btn btn-primary flex-1 !min-h-[48px]" data-action="mbarcode-scan">バーコードを読み取る</button>
+      <input class="field !py-2 w-48" id="mbarcode" inputmode="numeric" autocomplete="off" placeholder="数字を手入力" value="${esc(s.mbarcode)}" />
+    </div>
+    <div id="mbarcode-result" class="space-y-1.5 overflow-y-auto min-h-0 flex-1" data-scroll="products">${barcodeResultView(s)}</div>`;
+}
+
 export function masterBodyView(s) {
-  const tabs = `<div class="flex gap-2 shrink-0">${tab(s, 'expected', 'ヒアリング')}${tab(s, 'browse', '探す')}${tab(s, 'popular', '人気')}</div>`;
+  const tabs = `<div class="flex gap-2 shrink-0">${tab(s, 'expected', 'ヒアリング')}${tab(s, 'browse', '探す')}${tab(s, 'barcode', 'バーコード')}</div>`;
   let body;
-  if (s.mtab === 'popular') {
-    body = simpleList(s, popularProducts(40), statSub, '');
+  if (s.mtab === 'barcode') {
+    body = barcodeBody(s);
   } else if (s.mtab === 'expected') {
     body = expectedBody(s);
   } else {

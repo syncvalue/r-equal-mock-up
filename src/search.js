@@ -36,7 +36,13 @@ export function countBy(list, key) {
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 }
 
-export const popularProducts = (n = 40) => [...PRODUCTS].sort((a, b) => b.history.count - a.history.count).slice(0, n);
+// バーコード（読み取った数字）から商品を引く。商品コード・商品のバーコード（JANなど）と完全に一致するものだけ。マスタになければ何も出さない
+export const barcodeDigits = (v) => String(v ?? '').normalize('NFKC').replace(/\D/g, '');
+export function productsByBarcode(value) {
+  const d = barcodeDigits(value);
+  if (!d) return [];
+  return PRODUCTS.filter((p) => String(p.code) === d || (p.barcodes ?? []).includes(d));
+}
 
 // 一致箇所をハイライト（<mark>）したHTMLを返す
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
