@@ -227,8 +227,8 @@ function itemInfoPanel(item) {
       <div class="flex flex-wrap gap-1 items-center"><span class="text-xs text-slate-500">${item.qty > 1 ? `×${item.qty}点で入れる:` : '入れる:'}</span>${fill(m.history.min, '実績最安')}${fill(Math.round((m.history.min + m.history.max) / 2 / 1000) * 1000, '実績中間')}${fill(m.history.max, '実績最高')}</div>
     </div>` : '<div class="text-xs text-slate-400">マスタ未登録（参考値なし）</div>'}
     <div class="text-sm font-bold space-y-1"><div class="flex items-center justify-between gap-1"><span>想定販売価格（${item.qty}点分の合計）${helpIcon(`お客様の商品を売った場合の、販売の見込み額です。入力するのは査定部だけです。\n決めると、鑑定士のタブレットに、想定販売価格と、その${base}掛けの買取金額案が出ます。`)}</span>${salesRefButton(`data-ref-open="chat" data-ref-item="${esc(item.id)}"`)}</div>
-      <div class="flex gap-2">${moneyInputHtml({ attrs: 'data-ep', value, placeholder: '円・数量分の合計', cls: `flex-1 border rounded px-3 py-1.5 font-normal ${value ? '' : '!border-rose-400'}` })}
-        <button class="bg-teal-600 text-white font-bold rounded px-4 py-1.5 whitespace-nowrap" data-ep-save="${esc(item.id)}">${ep ? '更新して送る' : '決めて送る'}</button></div>
+      ${moneyInputHtml({ attrs: 'data-ep', value, placeholder: '円・数量分の合計', cls: `w-full border rounded px-3 py-1.5 font-normal ${value ? '' : '!border-rose-400'}` })}
+      <button class="w-full bg-teal-600 text-white font-bold rounded px-4 py-2" data-ep-save="${esc(item.id)}">${ep ? '更新して鑑定士に送る' : '決めて鑑定士に送る'}</button>
       <div class="text-xs font-normal text-slate-500" data-ep-hint>買取金額案（${base}掛け）: <b class="text-slate-900">${value ? yen(suggestedPrice(value)) : '－'}</b>${item.price > 0 && ep ? ` ／ 鑑定士の買取金額 ${yen(item.price)}（${rateLabel(item.price, ep)?.text ?? ''}）` : ''}</div>
     </div>
   </div>`;
