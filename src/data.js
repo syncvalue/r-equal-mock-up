@@ -114,6 +114,8 @@ Object.entries(CATALOG).forEach(([category, brands]) => {
           variant,
           name: [brand, model, variant].filter(Boolean).join(' '),
           aliases: [...brandAlias, ...modelAlias],
+          brandAliases: brandAlias,
+          modelAliases: modelAlias,
           range: { min: r1000(b * 0.6), max: r1000(b * 1.3) },
           history: { min: r1000(b * 0.72), max: r1000(b * 1.18), count: ((seq * 37) % 58) + 3 },
         });

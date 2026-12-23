@@ -107,7 +107,7 @@ const initialState = () => ({
   items: [],
   ai: { status: 'idle', photo: null, candidates: [] },
   search: '',
-  mtab: 'browse',
+  mtab: 'expected', // 最初は、ヒアリングから予想した商品を見せる
   mcat: '',
   mbrand: '',
   mlimit: 40,
@@ -648,6 +648,8 @@ const actions = {
   // 絞り込み: カテゴリ → ブランド の順に掘り下げる（同じものを押すと解除）
   mcat: (el) => set({ mcat: state.mcat === el.dataset.value ? '' : el.dataset.value, mbrand: '', mlimit: 40 }),
   mbrand: (el) => set({ mbrand: state.mbrand === el.dataset.value ? '' : el.dataset.value, mlimit: 40 }),
+  // ヒアリングの候補から「すべて見る」: 探すタブで、そのカテゴリ（・ブランド）を開く
+  mjump: (el) => set({ mtab: 'browse', mcat: el.dataset.cat, mbrand: el.dataset.brand, search: '', mlimit: 40 }),
   mclear: () => set({ mcat: '', mbrand: '', search: '', mlimit: 40 }),
   'mclear-search': () => set({ search: '', mlimit: 40 }),
   more: () => set({ mlimit: state.mlimit + 40 }),

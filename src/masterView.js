@@ -1,7 +1,8 @@
-// 商品マスタ選択パネル（探す／人気／最近）。膨大なマスタから、最短で目的の商品にたどり着くためのUI。
+// 商品マスタ選択パネル（探す／人気／ヒアリング）。膨大なマスタから、最短で目的の商品にたどり着くためのUI。
 import { PRODUCTS, CATEGORIES } from './data.js';
 import { esc } from './format.js';
-import { countBy, highlight, popularProducts, searchProducts, tokensOf } from './search.js';
+import { countBy, expectedProducts, highlight, popularProducts, searchProducts, tokensOf } from './search.js';
+import { eventById, hearingOf } from './schedule.js';
 
 const PAGE = 40;
 
@@ -76,14 +77,29 @@ function simpleList(s, list, sub, empty) {
     ${list.map((p) => row(s, p, '', sub(p))).join('') || `<p class="text-slate-400 text-center py-8">${empty}</p>`}</div>`;
 }
 
+// 受電時のヒアリングの「売りたいもの」から予想した買取商品。最近選んだ商品の一覧（旧「最近」タブ）は、ほぼ使わないため、これに置き換えた
+function expectedBody(s) {
+  const ev = eventById(s.visitEventId);
+  const wants = ev ? hearingOf(ev).wants : '';
+  if (!wants) return '<p class="text-slate-400 text-center py-8">受電時のヒアリングに「売りたいもの」の記録がありません</p>';
+  const groups = expectedProducts(wants);
+  return `<div class="rounded-lg bg-amber-50 px-3 py-2 text-sm shrink-0"><span class="text-xs text-slate-500">受電時のヒアリング（売りたいもの）</span><div class="font-bold">${esc(wants)}</div></div>
+    <div class="space-y-3 overflow-y-auto min-h-0 flex-1" data-scroll="products">
+      ${groups.map((g) => `<div class="space-y-1.5">
+        <div class="flex items-center justify-between gap-2"><h3 class="font-bold text-sm text-slate-700">${esc(g.label)}</h3>
+          ${g.total > g.products.length ? `<button class="text-sm font-bold text-teal-700 underline whitespace-nowrap" data-action="mjump" data-cat="${esc(g.cat)}" data-brand="${esc(g.brand)}">すべて見る（${g.total}件）</button>` : ''}</div>
+        ${g.products.map((p) => row(s, p, '', `${esc(p.brand)} ・ 買取実績 ${p.history.count}件`)).join('')}</div>`).join('')
+      || '<p class="text-slate-400 text-center py-8">ヒアリングの内容から、商品を予想できませんでした。「探す」から選んでください</p>'}
+    </div>`;
+}
+
 export function masterBodyView(s) {
-  const tabs = `<div class="flex gap-2 shrink-0">${tab(s, 'browse', '探す')}${tab(s, 'popular', '人気')}${tab(s, 'recent', '最近')}</div>`;
+  const tabs = `<div class="flex gap-2 shrink-0">${tab(s, 'expected', 'ヒアリング')}${tab(s, 'browse', '探す')}${tab(s, 'popular', '人気')}</div>`;
   let body;
   if (s.mtab === 'popular') {
     body = simpleList(s, popularProducts(40), (p) => `${esc(p.brand)} ・ 買取実績 ${p.history.count}件`, '');
-  } else if (s.mtab === 'recent') {
-    const list = s.recent.map((id) => PRODUCTS.find((p) => p.id === id)).filter(Boolean);
-    body = simpleList(s, list, (p) => `${esc(p.brand)} ・ ${esc(p.category)}`, 'まだ選んだ商品がありません');
+  } else if (s.mtab === 'expected') {
+    body = expectedBody(s);
   } else {
     body = browseBody(s);
   }
