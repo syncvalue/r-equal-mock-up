@@ -15,7 +15,8 @@ const hashOf = (photos) => [...(photos[0] ?? '').slice(0, 400)].reduce((n, c) =>
 
 export function estimateByPhotos(item, photos) {
   const h = hashOf(photos) + photos.length * 13;
-  const master = PRODUCTS.find((p) => p.id === item.id);
+  const found = PRODUCTS.find((p) => p.id === item.id);
+  const master = found?.range ? found : null; // 旧基幹システムのマスタの商品は、実績がないので使わない
   const rank = ['S', 'A', 'A', 'B', 'B', 'C'][h % 6];
   const qty = item.qty || 1;
   // 買取金額は数量分の合計。マスタ実績（1点あたり）を数量分に換算して推定する

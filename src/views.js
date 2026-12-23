@@ -919,7 +919,7 @@ export function rangeWarn(item) {
   const unitLine = item.qty > 1
     ? `<div class="rounded-lg bg-white border px-2 py-1 text-sm">${yen(item.price)} ÷ ${item.qty}点 ＝ <b class="text-base">1点あたり ${yen(u)}</b></div>`
     : '';
-  if (!master) return unitLine;
+  if (!master?.range) return unitLine;
   const { range, history } = master;
   const who = item.qty > 1 ? '1点あたりの金額が' : '';
   let verdict = '<p class="text-sm font-bold text-teal-700">✓ マスタ登録レンジ内です</p>';
@@ -932,6 +932,8 @@ export function rangeWarn(item) {
 export function rangeView(item) {
   const m = PRODUCTS.find((p) => p.id === item.id);
   if (!m) return `<div class="space-y-2"><p class="text-sm text-slate-500">マスタ未登録（参考値なし）</p><div data-warn>${rangeWarn(item)}</div></div>`;
+  // 旧基幹システムのマスタの商品（レンジ・過去実績なし。貴金属は1gあたりの単価だけ）
+  if (!m.range) return `<div class="space-y-2"><p class="text-sm text-slate-500">商品コード ${m.code}${m.unitPrice ? ` ／ 単価 <b class="text-slate-900">${yen(m.unitPrice)}/${m.unit}</b>` : ''}（基幹マスタ。レンジ・過去実績なし）</p><div data-warn>${rangeWarn(item)}</div></div>`;
   const { range, history } = m;
   const { lo, hi, step } = priceAxis(m);
   const u = unitPrice(item);

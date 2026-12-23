@@ -12,12 +12,16 @@ const tab = (s, key, label) =>
 const chip = (active, label, count, action, value) =>
   `<button class="chip !min-h-[40px] !py-1 !px-3 text-sm whitespace-nowrap ${active ? 'active' : ''}" data-action="${action}" data-value="${esc(value)}">${esc(label)}${count != null ? `<span class="opacity-70 ml-1">${count}</span>` : ''}</button>`;
 
+// 商品の下の行。旧基幹システムのマスタの商品は、商品コードと単価を出す
+const legacySub = (p) => `${esc(p.brand)} ・ コード ${p.code}${p.unitPrice ? ` ・ ${p.unitPrice.toLocaleString()}円/${p.unit}` : ''}`;
+const statSub = (p) => (p.code ? legacySub(p) : `${esc(p.brand)} ・ 買取実績 ${p.history.count}件`);
+
 function row(s, p, q, sub) {
   const n = s.items.find((i) => i.id === p.id)?.qty;
   return `
   <button class="w-full text-left flex justify-between items-center gap-2 px-3 py-2 rounded-xl border-2 ${n ? 'border-teal-300 bg-teal-50' : 'border-slate-200'} active:bg-teal-50 min-h-[56px]" data-action="add-item" data-id="${p.id}">
     <span class="min-w-0"><span class="block font-bold leading-tight">${highlight(p.name, q)}</span>
-      <span class="text-xs text-slate-500">${sub ?? `${esc(p.brand)} ・ ${esc(p.category)}`}</span></span>
+      <span class="text-xs text-slate-500">${sub ?? (p.code ? legacySub(p) : `${esc(p.brand)} ・ ${esc(p.category)}`)}</span></span>
     ${n ? `<span class="text-xs font-bold text-teal-700 whitespace-nowrap">追加済 ×${n}</span>` : ''}
     <span class="text-teal-700 font-bold text-2xl">＋</span>
   </button>`;
@@ -88,7 +92,7 @@ function expectedBody(s) {
       ${groups.map((g) => `<div class="space-y-1.5">
         <div class="flex items-center justify-between gap-2"><h3 class="font-bold text-sm text-slate-700">${esc(g.label)}</h3>
           ${g.total > g.products.length ? `<button class="text-sm font-bold text-teal-700 underline whitespace-nowrap" data-action="mjump" data-cat="${esc(g.cat)}" data-brand="${esc(g.brand)}">すべて見る（${g.total}件）</button>` : ''}</div>
-        ${g.products.map((p) => row(s, p, '', `${esc(p.brand)} ・ 買取実績 ${p.history.count}件`)).join('')}</div>`).join('')
+        ${g.products.map((p) => row(s, p, '', statSub(p))).join('')}</div>`).join('')
       || '<p class="text-slate-400 text-center py-8">ヒアリングの内容から、商品を予想できませんでした。「探す」から選んでください</p>'}
     </div>`;
 }
@@ -97,7 +101,7 @@ export function masterBodyView(s) {
   const tabs = `<div class="flex gap-2 shrink-0">${tab(s, 'expected', 'ヒアリング')}${tab(s, 'browse', '探す')}${tab(s, 'popular', '人気')}</div>`;
   let body;
   if (s.mtab === 'popular') {
-    body = simpleList(s, popularProducts(40), (p) => `${esc(p.brand)} ・ 買取実績 ${p.history.count}件`, '');
+    body = simpleList(s, popularProducts(40), statSub, '');
   } else if (s.mtab === 'expected') {
     body = expectedBody(s);
   } else {
