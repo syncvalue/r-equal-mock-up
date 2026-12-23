@@ -1,4 +1,7 @@
 // やり取りの録音。録音データ本体（音声）はブラウザ内のIndexedDB（recordingStore.js）、ここは「いつ・誰の・どの訪問の録音か」の記録（純関数）。
+// 見積もり範囲外のため、録音の機能は画面から隠している（FUTURE_REQUIREMENTS.md の R-11）。true に戻すと、すべて元どおり出る
+export const RECORDING_ENABLED = false;
+
 export const RECORDINGS_KEY = 'rq-mock-recordings';
 
 const MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']; // Chrome・Android は webm、iPhone の Safari は mp4

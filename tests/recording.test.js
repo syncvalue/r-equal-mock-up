@@ -35,18 +35,14 @@ test('録音の形式: 端末が対応しているものを選ぶ（なければ
 });
 
 test('録音できるのは、説明事項で録音の了承を得たあとだけ', () => {
-  assert.ok(BRIEFING_CHECKS.some((c) => c.key === 'record'));
   assert.equal(recordingReady({ checks: {} }), false);
   assert.equal(recordingReady({ checks: { record: true } }), true);
 });
 
-test('録音を始めるまで、説明事項の次へ進めない（録音は必須）', () => {
+test('録音は見積もり範囲外のため隠している（R-11）: 説明事項に録音の了承がなく、録音なしで次へ進める', () => {
+  assert.ok(!BRIEFING_CHECKS.some((c) => c.key === 'record'));
   const checks = Object.fromEntries(BRIEFING_CHECKS.map((c) => [c.key, true]));
   const s = { step: 2, visitId: 'V-X', briefing: { checks, propose: 'yes' }, rec: null };
-  assert.equal(canProceed(s), false);
-  assert.match(briefingView(s), /録音を開始/);
-  assert.equal(canProceed({ ...s, rec: { startedAt: 1 } }), true);
-  mem.set('rq-mock-recordings', JSON.stringify([{ id: 'R', visitId: 'V-X', durationSec: 5 }])); // 登録済みでもよい
   assert.equal(canProceed(s), true);
-  mem.clear();
+  assert.doesNotMatch(briefingView(s), /録音/);
 });

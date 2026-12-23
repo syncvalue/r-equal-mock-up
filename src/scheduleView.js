@@ -1,6 +1,6 @@
 // 今日の予定（Googleカレンダー風の3日表示）と、訪問先までのルート確認（Googleマップ）。
 import { esc, yen, fmtTime } from './format.js';
-import { recordingsOf, loadRecordings, fmtDuration, fmtSize } from './recording.js';
+import { recordingsOf, loadRecordings, fmtDuration, fmtSize, RECORDING_ENABLED } from './recording.js';
 import { helpIcon } from './help.js';
 import { loadLive, loadEvals } from './store.js';
 import { outcomeOf } from './workday.js';
@@ -73,7 +73,7 @@ function eventBlock(s, e, dayN, evals) {
 
 // 訪問が終わった予定をタップしたときの、訪問結果
 // 登録した録音（やり取り）。タップで再生
-const recordRows = (visitId, row) => recordingsOf(loadRecordings(), visitId).map((r) => row('録音', `${fmtDuration(r.durationSec)}（${fmtSize(r.size)}）<button class="ml-2 text-xs underline text-teal-700" data-action="rec-play" data-id="${esc(r.id)}">▶ 再生</button><div data-rec-player></div>`)).join('');
+const recordRows = (visitId, row) => !RECORDING_ENABLED ? '' : recordingsOf(loadRecordings(), visitId).map((r) => row('録音', `${fmtDuration(r.durationSec)}（${fmtSize(r.size)}）<button class="ml-2 text-xs underline text-teal-700" data-action="rec-play" data-id="${esc(r.id)}">▶ 再生</button><div data-rec-player></div>`)).join('');
 
 function resultPanel(s, e, v, evals) {
   const d = dayDate(e.day);

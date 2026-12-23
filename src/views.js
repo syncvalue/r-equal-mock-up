@@ -1,6 +1,6 @@
 import { modalBadgeHtml, TAB_MODAL_IDS } from './screenIds.js';
 import { icon } from './icons.js';
-import { recordingsOf, loadRecordings, fmtDuration, recordingReady } from './recording.js';
+import { recordingsOf, loadRecordings, fmtDuration, recordingReady, RECORDING_ENABLED } from './recording.js';
 import { PRODUCTS, RANKS } from './data.js';
 import { mapView, tileUrl } from './mapView.js';
 import { packTargets, packProgress } from './packing.js';
@@ -80,7 +80,7 @@ const itemWarn = (s, itemId) => {
 };
 
 // 査定の前に、お客様へ説明する事項。説明したことを記録してから査定に進む
-export const BRIEFING_CHECKS = [
+const ALL_BRIEFING_CHECKS = [
   { key: 'flow', text: '買取の流れ（査定→提示→同意→契約・支払い）を説明した' },
   { key: 'refuse', text: '査定額に納得できない場合は、断れることを説明した' },
   { key: 'photo', text: '商品の撮影と、本社への写真送信の了承を得た' },
@@ -88,12 +88,13 @@ export const BRIEFING_CHECKS = [
   { key: 'cooling', text: 'クーリング・オフ制度を説明した（満了日は契約時に再度案内）' },
   { key: 'record', text: 'やり取りを録音することを説明し、了承を得た' },
 ];
+export const BRIEFING_CHECKS = ALL_BRIEFING_CHECKS.filter((c) => RECORDING_ENABLED || c.key !== 'record');
 export const PROPOSE_OPTIONS = [
   { value: 'yes', label: '提案してよい', sub: '他の買取可能な商品もご案内', cls: 'border-teal-600 bg-teal-50' },
   { value: 'no', label: '提案は不要', sub: '依頼商品のみ査定', cls: 'border-slate-500 bg-slate-100' },
 ];
 // 録音は必須。録音を始める（または登録済み）まで、査定に進めない
-const recordingStarted = (s) => Boolean(s.rec) || recordingsOf(loadRecordings(), s.visitId).length > 0;
+const recordingStarted = (s) => !RECORDING_ENABLED || Boolean(s.rec) || recordingsOf(loadRecordings(), s.visitId).length > 0;
 const briefingHint = (s) => {
   const left = BRIEFING_CHECKS.filter((c) => !s.briefing.checks[c.key]).length;
   if (left) return `説明事項があと${left}項目`;
@@ -399,7 +400,7 @@ export function briefingView(s) {
           <button class="rounded-xl border-2 p-3 text-left ${b.propose === o.value ? o.cls + ' ring-2 ring-offset-1 ring-teal-400' : 'border-slate-200'}" data-action="brief-propose" data-value="${o.value}">
             <span class="block font-bold text-lg">${b.propose === o.value ? '✓ ' : ''}${o.label}</span><span class="block text-xs text-slate-500">${o.sub}</span></button>`).join('')}</div>
       </div>
-      ${recordingStarted(s)
+      ${!RECORDING_ENABLED ? '' : recordingStarted(s)
         ? `<div class="rounded-xl border-2 border-rose-300 bg-rose-50 px-3 py-2 font-bold text-rose-700">${s.rec ? '● 録音中です' : '✓ 録音を登録済みです'}</div>`
         : `<div class="rounded-xl border-2 border-amber-400 p-3 flex items-center justify-between gap-2"><span class="font-bold">録音を開始してください<span class="text-rose-700 ml-1 text-sm">必須</span></span>
           <button class="btn btn-primary !min-h-[44px] !py-1" data-action="rec-start" ${recordingReady(s.briefing) ? '' : 'disabled'}>録音を開始</button></div>`}
@@ -668,6 +669,7 @@ function evalModalView(s) {
 
 // 録音の状態（ヘッダー）。了承を得たら開始でき、録音中は時間が進む。停止すると、システムに登録される
 function recordBadge(s) {
+  if (!RECORDING_ENABLED) return '';
   if (!s.visitStartedAt || s.visitEndedAt || s.outcome) return '';
   if (s.rec) return `<span class="rounded-full bg-rose-600 text-white text-sm font-bold px-3 py-1 flex items-center gap-1.5"><span class="animate-pulse">●</span><span class="hidden md:inline">録音中</span> <span class="font-mono" id="rec-timer">${fmtElapsed(s.rec.startedAt)}</span></span>`;
   if (recordingsOf(loadRecordings(), s.visitId).length || !recordingReady(s.briefing)) return '';
@@ -676,6 +678,7 @@ function recordBadge(s) {
 
 // 訪問終了画面の、録音カード。停止すると、録音データがシステムに登録される
 function recordCard(s) {
+  if (!RECORDING_ENABLED) return '';
   const saved = recordingsOf(loadRecordings(), s.visitId);
   if (s.rec) return `<div class="rounded-xl border-2 border-rose-400 bg-rose-50 p-3 space-y-2"><div class="font-bold text-rose-700">● 録音中（<span class="font-mono" id="rec-timer-end">${fmtElapsed(s.rec.startedAt)}</span>）</div>
     <button class="btn w-full bg-rose-600 text-white !min-h-[48px] !py-2" data-action="rec-stop">⏹ 録音を停止して登録</button></div>`;

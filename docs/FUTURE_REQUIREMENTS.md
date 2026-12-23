@@ -241,6 +241,7 @@
 | 機能 | 場所 | 隠し方・戻し方 | 詳細の要件 |
 |---|---|---|---|
 | コールセンター（オペレーター）の音声入力（通話の音声を認識して、ヒアリング項目に入れる。デモ） | 受電タブの「音声入力」ボタン、`?demo=1` | `callcenter/callcenter.js` のボタンと `?demo=1` の処理を戻す。コード（`callcenter/transcript.js`、`view.js` の文字起こし窓）は残してある | [callcenter-intake](features/callcenter-intake/spec.md)、R-8（電話の仕組みの置き換え） |
+| 鑑定士の訪問での、やり取りの録音（説明事項 TAB-23 の録音の了承と「録音を開始」・録音を必須にする条件、ヘッダーの録音中の表示、訪問終了の録音カード、予定の結果での録音の再生） | タブレット（訪問の各画面・予定の結果） | `src/recording.js` の `RECORDING_ENABLED` を `true` に戻す。コード（`recording.js`・`recordingStore.js`・`main.js` の rec-start／rec-stop／rec-play）は残してある（2026-12-23） | [tablet-visit](features/tablet-visit/spec.md)（説明事項・やり取りの録音） |
 
 ---
 
