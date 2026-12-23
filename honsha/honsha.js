@@ -80,7 +80,9 @@ const approvableNow = (v, approvals, aps) => approvable(v, approvals, aps).filte
 
 // 過去の販売実績（倉庫で売れた記録＋ダミー）から、似た商品を探す
 const refRows = (ref) => similarSales([...realPastSales({ units: loadUnits(), records: loadRecords() }), ...DEMO_PAST_SALES], ref);
-const salesRefButton = (attrs) => `<button type="button" class="rounded border border-slate-500 text-slate-700 text-xs font-bold px-2 py-1 hover:bg-slate-100 whitespace-nowrap" ${attrs}>過去の販売実績</button>`;
+// 見積もり範囲外のため、HQ-02（商品の査定のやり取り）の「過去の販売実績」ボタンは隠している（FUTURE_REQUIREMENTS.md の R-11）。true に戻すと出る
+const CHAT_SALES_REF_ENABLED = false;
+const salesRefButton = (attrs) => !CHAT_SALES_REF_ENABLED ? '' : `<button type="button" class="rounded border border-slate-500 text-slate-700 text-xs font-bold px-2 py-1 hover:bg-slate-100 whitespace-nowrap" ${attrs}>過去の販売実績</button>`;
 const requiredBadge = '<span class="ml-1 rounded bg-rose-100 text-rose-700 px-1.5 py-0.5 text-xs font-bold">必須</span>';
 
 const apStatus = (t) => (t ? `<span class="rounded px-2 py-0.5 text-xs font-bold ${AP_BADGE[t.status]}">${t.status === '依頼中' ? '返信待ち' : t.status}</span>` : '<span class="text-slate-400">依頼なし</span>');
@@ -191,7 +193,7 @@ function sendForm(itemId, item, hasThread = false) {
     ${item ? `<div class="grid grid-cols-2 gap-2">
       <div class="text-sm font-bold space-y-1"><div>提案額・買取金額（任意）</div>
         ${moneyInputHtml({ attrs: 'data-f="price"', value: Number(draft.price) || 0, placeholder: '円・数量分の合計', cls: 'w-full border rounded px-3 py-1.5 font-normal' })}</div>
-      <div class="text-sm font-bold space-y-1"><div class="flex items-center justify-between gap-1"><span>想定販売価格${requiredBadge}${helpIcon('お客様に売った場合の、販売の見込み額です。入力するのは査定部だけで、必ず入れます（鑑定士は入れません）。買取金額とは別に、どちらか一方だけでも送れます。迷ったら「過去の販売実績」で、似た商品が売れた額を見られます。')}</span>${salesRefButton(`data-ref-open="chat" data-ref-item="${esc(item.id)}"`)}</div>
+      <div class="text-sm font-bold space-y-1"><div class="flex items-center justify-between gap-1"><span>想定販売価格${requiredBadge}${helpIcon('お客様に売った場合の、販売の見込み額です。入力するのは査定部だけで、必ず入れます（鑑定士は入れません）。買取金額とは別に、どちらか一方だけでも送れます。')}</span>${salesRefButton(`data-ref-open="chat" data-ref-item="${esc(item.id)}"`)}</div>
         ${moneyInputHtml({ attrs: 'data-f="expectedPrice"', value: Number(draft.expectedPrice) || item.expectedPrice || 0, placeholder: '円・数量分の合計', cls: `w-full border rounded px-3 py-1.5 font-normal ${(Number(draft.expectedPrice) || item.expectedPrice) ? '' : '!border-rose-400'}` })}</div></div>` : ''}
     <div class="flex items-center gap-2">
       ${item ? '' : '<div class="flex-1"></div>'}
@@ -406,7 +408,7 @@ function send(itemId) {
   const v = loadLive()[visitId];
   const item = itemId ? v.items.find((i) => i.id === itemId) : null;
   const typed = Number(draft.expectedPrice) || 0;
-  if (item && !typed && !priceSet(v, item, loadAppraisals())) return alert('想定販売価格を入力してください（必須）。迷うときは「過去の販売実績」を見られます。');
+  if (item && !typed && !priceSet(v, item, loadAppraisals())) return alert('想定販売価格を入力してください（必須）。');
   const expectedPrice = typed && typed !== (item?.expectedPrice ?? 0) ? typed : 0; // 商品に入っている額のままなら、提案としては送らない
   if (!text && !price && !expectedPrice) return alert('コメントか、査定額・想定販売価格のどれかを入力してください');
   const rank = item?.rank ?? 'A';
